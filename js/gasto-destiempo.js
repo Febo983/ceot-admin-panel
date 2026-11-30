@@ -7,6 +7,9 @@
 // Liquidación con los mismos endpoints que usa el importador
 // (action=leer / action=import, tipo=dist).
 //
+// Desde el 30/11/2026 también se puede descontar todo de UNA acreditación CM
+// (action=leer / action=import, tipo=cm), elegido en "Descontar de".
+//
 // Cada aplicación queda registrada (ceot_gastos_destiempo, con sync) con los
 // importes exactos restados por cheque, para poder deshacerla.
 // OJO: si después se vuelve a "Calcular distribución" de un mes con el
@@ -61,7 +64,28 @@ function gdInicializarForm() {
     var h = new Date();
     f.value = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
   }
+  // Selector de acreditación CM: mismas opciones que "Mes CM" del importador.
+  var selCM = document.getElementById('gdMesCM'), srcCM = document.getElementById('impMesCM');
+  if (selCM && srcCM && !selCM.options.length) {
+    selCM.innerHTML = srcCM.innerHTML;
+    var mesHoy = typeof cmMesAcreditacionHoy === 'function' ? cmMesAcreditacionHoy() : srcCM.value;
+    selCM.value = selCM.querySelector('option[value="' + mesHoy + '"]') ? mesHoy : srcCM.value;
+  }
+  gdDestinoCambio();
   gdCargar();
+}
+
+// "colon" (repartido en los cheques Colón por acreditar) o "cm" (todo de una acreditación CM).
+function gdDestino() {
+  var el = document.getElementById('gdDestino');
+  return el && el.value === 'cm' ? 'cm' : 'colon';
+}
+function gdDestinoCambio() {
+  var cm = gdDestino() === 'cm';
+  var a = document.getElementById('gdCampoCorte'), b = document.getElementById('gdCampoCM');
+  if (a) a.style.display = cm ? 'none' : '';
+  if (b) b.style.display = cm ? '' : 'none';
+  gdInvalidarPlan();
 }
 
 function gdInvalidarPlan() {
@@ -95,6 +119,59 @@ async function gdLeerMes(mes) {
   return data.cheques || [];
 }
 
+// Acreditación CM de un período: {PROFESIONAL: importe}.
+async function gdLeerCM(mes) {
+  var resp = await fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=cm&mes=' + mes));
+  var data = await resp.json();
+  if (!data.ok) throw new Error(data.error || 'error leyendo CM de ' + mes);
+  var v = data.valores || {}, out = {};
+  Object.keys(v).forEach(function(k) { out[k] = parseFloat(v[k]) || 0; });
+  return out;
+}
+async function gdEscribirCM(mes, valores) {
+  var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=cm&mes=' + mes
+    + '&valores=' + encodeURIComponent(JSON.stringify(valores));
+  var data = await (await fetch(authURL(url))).json();
+  if (!data.ok) throw new Error(data.error || 'error escribiendo CM de ' + mes);
+  return data;
+}
+
+// Vista previa cuando el gasto sale entero de una acreditación CM.
+async function gdPrevisualizarCM(concepto, montos) {
+  var mes = document.getElementById('gdMesCM').value;
+  if (!mes) { gdMensaje('Elegí el período de la acreditación CM.', 'err'); return; }
+  gdMensaje('Leyendo la acreditación CM…');
+  document.getElementById('gdBtnAplicar').style.display = 'none';
+  _gdPlan = null;
+  var actuales;
+  try { actuales = await gdLeerCM(mes); }
+  catch (e) { gdMensaje('✗ ' + gdEsc(e.message), 'err'); return; }
+  var total = Object.keys(actuales).reduce(function(s, k) { return s + actuales[k]; }, 0);
+  if (!(total > 0)) { gdMensaje('No hay acreditación CM cargada para ' + gdEsc(periodoNombre(mes)) + '. Cargala primero.', 'err'); return; }
+
+  var cheque = { mes: mes, fecha: 'CM', tipo: 'cm', d: actuales };
+  _gdPlan = { concepto: concepto, montos: montos, futuros: [cheque], aplicar: [montos], destino: 'cm' };
+
+  var negativos = [];
+  var html = '<div style="font-size:.72rem;margin:6px 0">Se descuenta entero de la <strong>acreditación CM de '
+    + gdEsc(periodoNombre(mes)) + '</strong>.</div>';
+  html += '<div class="imp-table-wrap"><table class="imp-table"><thead><tr><th style="text-align:left">Profesional</th>'
+    + '<th>Descuento</th><th>CM antes</th><th>CM después</th></tr></thead><tbody>';
+  Object.keys(montos).forEach(function(k) {
+    var antes = actuales[k] || 0, despues = antes - montos[k];
+    if (despues < 0) negativos.push(k + ' quedaría en ' + fmtImp(despues));
+    html += '<tr><td class="ipt-name">' + gdEsc(k) + '</td><td class="ipt-num">−' + fmtImp(montos[k]) + '</td>'
+      + '<td class="ipt-num">' + fmtImp(antes) + '</td><td class="ipt-num"' + (despues < 0 ? ' style="color:#b13a2c"' : '') + '>'
+      + fmtImp(despues) + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  if (negativos.length) {
+    html += '<div style="font-size:.68rem;color:#b13a2c;margin-top:6px">⚠ Quedarían en negativo en el CM:<br>' + negativos.map(gdEsc).join('<br>') + '</div>';
+  }
+  gdMensaje(html);
+  document.getElementById('gdBtnAplicar').style.display = 'inline-block';
+}
+
 // "DD/MM" de la pestaña del mes → Date. La pestaña no trae año: se toma el del período
 // (periodoInfo) y se corrige solo si el mes del cheque queda a más de 6 meses de la
 // pestaña (ej. un cheque 05/01 en la pestaña de diciembre es del año siguiente).
@@ -122,6 +199,7 @@ async function gdPrevisualizar() {
   var montos = gdLeerMontos();
   if (!concepto) { gdMensaje('Ponele un concepto al gasto.', 'err'); return; }
   if (!Object.keys(montos).length) { gdMensaje('Cargá el monto de al menos un profesional.', 'err'); return; }
+  if (gdDestino() === 'cm') { await gdPrevisualizarCM(concepto, montos); return; }
   var corteStr = document.getElementById('gdCorte').value;
   if (!corteStr) { gdMensaje('Elegí la fecha de corte.', 'err'); return; }
   var cp = corteStr.split('-');
@@ -215,8 +293,29 @@ async function gdEscribirMes(mes, cheques) {
 // Devuelve [{mes, fecha, d}] de lo realmente escrito.
 async function gdAplicarDeltas(items, signo) {
   var porMes = {};
-  items.forEach(function(it) { (porMes[it.mes] = porMes[it.mes] || []).push(it); });
   var hechos = [];
+  // Ítems de acreditación CM: se releen, se modifica solo lo de cada profesional
+  // y se reescribe el mapa completo del período (así no se pisa a nadie).
+  var itemsCM = items.filter(function(it) { return it.tipo === 'cm'; });
+  for (var j = 0; j < itemsCM.length; j++) {
+    var it = itemsCM[j];
+    var vals = await gdLeerCM(it.mes);
+    var esperadoCM = {};
+    Object.keys(it.d).forEach(function(k) {
+      vals[k] = Math.round(((vals[k] || 0) - signo * it.d[k]) * 100) / 100;
+      esperadoCM[k] = vals[k];
+    });
+    await gdEscribirCM(it.mes, vals);
+    var trasCM = await gdLeerCM(it.mes);
+    Object.keys(esperadoCM).forEach(function(k) {
+      if (Math.abs((trasCM[k] || 0) - esperadoCM[k]) > 1) {
+        throw new Error('la acreditación CM no quedó como se esperaba (' + k + ', ' + it.mes + ') — revisala a mano');
+      }
+    });
+    hechos.push({ mes: it.mes, fecha: 'CM', tipo: 'cm', d: it.d });
+  }
+  items.filter(function(it) { return it.tipo !== 'cm'; })
+    .forEach(function(it) { (porMes[it.mes] = porMes[it.mes] || []).push(it); });
   for (var mes in porMes) {
     var actuales = await gdLeerMes(mes);
     var envio = [], esperado = [];
@@ -250,12 +349,15 @@ async function gdAplicar() {
   if (!_gdPlan) { gdMensaje('Primero armá la vista previa.', 'err'); return; }
   var p = _gdPlan;
   var total = Object.keys(p.montos).reduce(function(s, k) { return s + p.montos[k]; }, 0);
+  var dondeTxt = p.destino === 'cm'
+    ? 'la acreditación CM de ' + periodoNombre(p.futuros[0].mes)
+    : p.futuros.length + ' cheque(s)';
   if (!confirm('¿Descontar «' + p.concepto + '» (' + fmtImp(total) + ' en total, ' + Object.keys(p.montos).length +
-      ' profesional(es)) de ' + p.futuros.length + ' cheque(s) en la planilla de Liquidación?\n\nSe modifican los valores ya cargados. Queda registrado y se puede deshacer.')) return;
+      ' profesional(es)) de ' + dondeTxt + ' en la planilla de Liquidación?\n\nSe modifican los valores ya cargados. Queda registrado y se puede deshacer.')) return;
   var btn = document.getElementById('gdBtnAplicar');
   btn.disabled = true;
   gdMensaje('Escribiendo en la planilla…');
-  var items = p.futuros.map(function(c, idx) { return { mes: c.mes, fecha: c.fecha, d: p.aplicar[idx] }; });
+  var items = p.futuros.map(function(c, idx) { return { mes: c.mes, fecha: c.fecha, tipo: c.tipo, d: p.aplicar[idx] }; });
   try {
     var hechos = await gdAplicarDeltas(items, +1);
     GASTOS_DESTIEMPO.push({
@@ -268,7 +370,8 @@ async function gdAplicar() {
     btn.style.display = 'none';
     document.getElementById('gdConcepto').value = '';
     document.querySelectorAll('#gdSocios .gd-monto').forEach(function(el) { el.value = ''; });
-    gdMensaje('✓ Descontado y verificado en la planilla (' + hechos.length + ' cheque(s)).', 'ok');
+    gdMensaje('✓ Descontado y verificado en la planilla (' + (p.destino === 'cm'
+      ? 'acreditación CM de ' + gdEsc(periodoNombre(p.futuros[0].mes)) : hechos.length + ' cheque(s)') + ').', 'ok');
   } catch (e) {
     gdMensaje('✗ ' + gdEsc(e.message) + ' — puede haber quedado a medias: revisá la planilla antes de reintentar.', 'err');
   }
@@ -300,7 +403,9 @@ function gdRenderHistorial() {
     GASTOS_DESTIEMPO.slice().reverse().map(function(g) {
       var total = Object.keys(g.montos || {}).reduce(function(s, k) { return s + g.montos[k]; }, 0);
       var det = Object.keys(g.montos || {}).map(function(k) { return gdEsc(k) + ' ' + fmtImp(g.montos[k]); }).join(' · ');
-      var cheq = (g.aplicado || []).map(function(a) { return gdEsc(a.fecha); }).join(', ');
+      var cheq = (g.aplicado || []).map(function(a) {
+        return a.tipo === 'cm' ? 'acreditación CM ' + gdEsc(periodoNombre(a.mes)) : gdEsc(a.fecha);
+      }).join(', ');
       var fecha = new Date(g.alta).toLocaleDateString('es-AR');
       var activo = g.estado === 'aplicado';
       return '<div style="font-size:.68rem;padding:6px 0;border-top:1px solid rgba(32,36,31,.1);' + (activo ? '' : 'opacity:.5') + '">'
