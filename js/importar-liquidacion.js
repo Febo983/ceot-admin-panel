@@ -553,6 +553,10 @@ var GASEQ_SOCIOS_CEOT = ['TRIVELLINI', 'CORELICH', 'DEGANUTTI'];
 // Confirmado por Marcelo (20/11/2026): el AY1 SÍ cuenta para el cruce (ej. AY2
 // BRUNI con AY1 GARMENDIA → fondo), pero lo que cobra el propio AY1 es suyo,
 // nunca va al fondo — solo se desvía el importe del AY2.
+// Regla fija (pedido de Marcelo, 30/11/2026): "cada vez que salga como AY2
+// De la Colina es para el fondo CEOT" — en cualquier período, sin importar
+// ESP/AY1 y sin cargar licencia. Lo que cobra como ESP/AY1 sigue siendo suyo.
+var AYUD_AY2_SIEMPRE_FONDO = ['DE LA COLINA'];
 var AYUD_CRUZADA_A = ['BRUNI', 'DE LA COLINA'];
 var AYUD_CRUZADA_B = ['GARMENDIA', 'PERLASCO'];
 
@@ -609,10 +613,11 @@ function billingDesdeRegistros(registros, opts) {
     // licencia en este período, cualquier AY2 suyo es ayudantía cruzada →
     // Fondo CEOT, sin mirar quién es el ESP/AY1. Lo que cobre como ESP/AY1
     // sigue normal.
-    if (esAy2 && licenciados.indexOf(key) !== -1) {
+    var ay2Fijo = esAy2 && AYUD_AY2_SIEMPRE_FONDO.indexOf(key) !== -1;
+    if (ay2Fijo || (esAy2 && licenciados.indexOf(key) !== -1)) {
       if (inst === 'OSDE') ceotAyudantiaOsde += imp * sgn;
       else                 ceotAyudantiaDif  += imp * sgn;
-      ceotAyudantiaDetalle.push({ esp: '', ay2: key, licencia: true, importe: imp * sgn, os: inst, factura: reg.factura, paciente: reg.pacienteNombre || reg.pacienteDni || '' });
+      ceotAyudantiaDetalle.push({ esp: '', ay2: key, licencia: !ay2Fijo, fijo: ay2Fijo, importe: imp * sgn, os: inst, factura: reg.factura, paciente: reg.pacienteNombre || reg.pacienteDni || '' });
       return;
     }
     if (esAy2 && (AYUD_CRUZADA_A.indexOf(key) !== -1 || AYUD_CRUZADA_B.indexOf(key) !== -1)) {
@@ -673,6 +678,7 @@ function billingDesdeRegistros(registros, opts) {
 // "ESP/AY1 X / AY2 Y" para un cruce entre equipos, "AY2 Y (licencia)" para
 // un AY2 de alguien de licencia — compartido con la tabla del Fondo CEOT.
 function ayudCruzadaDetalleQuien(d) {
+  if (d.fijo) return 'AY2 ' + d.ay2 + ' (siempre al fondo)';
   if (d.licencia) return 'AY2 ' + d.ay2 + ' (licencia)';
   return 'ESP/AY1 ' + d.esp + ' / AY2 ' + d.ay2;
 }
