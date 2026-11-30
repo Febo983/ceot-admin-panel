@@ -564,7 +564,11 @@ function ayudPacienteKey(reg) {
   return reg.factura + '|nom:' + String(reg.pacienteNombre || '').trim().toUpperCase();
 }
 
-function billingDesdeRegistros(registros) {
+// opts.licenciados (opcional): apellidos normalizados de profesionales de
+// licencia en el período que se importa (ver ceotAyudLicenciadosEnPeriodo) —
+// todo lo que figuren como AY2 va al Fondo CEOT, sin importar ESP/AY1.
+function billingDesdeRegistros(registros, opts) {
+  var licenciados = (opts && opts.licenciados) || [];
   var osdeBill = {}, difBill = {};
   SOCIOS_IMP.forEach(function(k){ osdeBill[k] = 0; difBill[k] = 0; });
   var gasEqAjenoOsde = 0, gasEqAjenoDif = 0;
@@ -601,6 +605,16 @@ function billingDesdeRegistros(registros) {
     var sgn  = (obs.indexOf('DEB') !== -1 && obs.indexOf('HONORARIOS') !== -1) ? -1 : 1;
 
     var esAy2 = String(reg.rol || '').trim().toUpperCase() === 'AY2';
+    // Licencia (pedido de Marcelo, 30/11/2026): si el profesional está de
+    // licencia en este período, cualquier AY2 suyo es ayudantía cruzada →
+    // Fondo CEOT, sin mirar quién es el ESP/AY1. Lo que cobre como ESP/AY1
+    // sigue normal.
+    if (esAy2 && licenciados.indexOf(key) !== -1) {
+      if (inst === 'OSDE') ceotAyudantiaOsde += imp * sgn;
+      else                 ceotAyudantiaDif  += imp * sgn;
+      ceotAyudantiaDetalle.push({ esp: '', ay2: key, licencia: true, importe: imp * sgn, os: inst, factura: reg.factura, paciente: reg.pacienteNombre || reg.pacienteDni || '' });
+      return;
+    }
     if (esAy2 && (AYUD_CRUZADA_A.indexOf(key) !== -1 || AYUD_CRUZADA_B.indexOf(key) !== -1)) {
       var responsables = (reg.factura && (reg.pacienteDni || reg.pacienteNombre)) ? (responsablesPorPractica[ayudPacienteKey(reg)] || []) : [];
       var rivalEncontrado = null;
@@ -656,12 +670,18 @@ function billingDesdeRegistros(registros) {
 // el resultado final (impResultBody, con los cheques Colón ya cargados, como
 // divs sueltos), para que el aviso no dependa de que Marcelo lo haya visto
 // solo en el paso 1.
+// "ESP/AY1 X / AY2 Y" para un cruce entre equipos, "AY2 Y (licencia)" para
+// un AY2 de alguien de licencia — compartido con la tabla del Fondo CEOT.
+function ayudCruzadaDetalleQuien(d) {
+  if (d.licencia) return 'AY2 ' + d.ay2 + ' (licencia)';
+  return 'ESP/AY1 ' + d.esp + ' / AY2 ' + d.ay2;
+}
 function ayudantiaCruzadaMensajes(osde, dif, detalle, sinEspDetalle) {
   var msgs = [];
   if (osde || dif) {
     var total = osde + dif;
     var det = (detalle || []).map(function(d) {
-      return 'ESP/AY1 ' + d.esp + ' / AY2 ' + d.ay2 + ': ' + fmtImp(d.importe) + ' (' + d.os + (d.paciente ? ', ' + d.paciente : '') + ')';
+      return ayudCruzadaDetalleQuien(d) + ': ' + fmtImp(d.importe) + ' (' + d.os + (d.paciente ? ', ' + d.paciente : '') + ')';
     }).join('<br>');
     msgs.push({ bg: '#fee2e2', color: '#991b1b', texto: '🏛 Ayudantía cruzada acreditada a CEOT (no se paga al AY2): ' + fmtImp(total) +
       ' — OSDE ' + fmtImp(osde) + ' + Diferidos ' + fmtImp(dif) + '.<br>' + det });
@@ -728,11 +748,13 @@ function ceotAyudCruzadaCargar(onDone) {
     }
   } catch (e) {}
   ceotAyudExtrCargarLocal_();
+  ceotAyudLicCargarLocal_();
   if (onDone) onDone();
   if (!_ceotAyudPulled) {
     _ceotAyudPulled = true;
     syncPull('ceot_ayud_cruzada', function() { ceotAyudCruzadaCargar(onDone); });
     syncPull(CEOT_AYUD_EXTR_KEY, function() { ceotAyudCruzadaCargar(onDone); });
+    syncPull(CEOT_AYUD_LIC_KEY, function() { ceotAyudCruzadaCargar(onDone); });
   }
 }
 
@@ -794,6 +816,71 @@ function ceotAyudExtrAnular(id, anular) {
 function ceotAyudExtraidoTotal() {
   return CEOT_AYUD_EXTRACCIONES.reduce(function(s, r) { return s + (r.anulada ? 0 : (r.monto || 0)); }, 0);
 }
+// ── Licencias: AY2 del profesional de licencia → Fondo CEOT ──
+// Pedido de Marcelo, 30/11/2026: "hay ocasiones en donde los profesionales se
+// toman licencias (ej. De la Colina). Cuando figure como AY2 es para el fondo
+// CEOT, es ayudantía cruzada." Cada licencia = profesional + rango de meses
+// de LIQUIDACIÓN (el "Mes a importar"), en formato YYYY-MM. Rige al importar
+// (o reimportar) la liquidación de un mes dentro del rango. Igual que las
+// extracciones: nada se borra, anular la deja en el historial; misma
+// sincronización (localStorage + Sheet).
+var CEOT_AYUD_LIC_KEY = 'ceot_ayud_licencias';
+var CEOT_AYUD_LICENCIAS = [];
+function ceotAyudLicCargarLocal_() {
+  try {
+    var raw = localStorage.getItem(CEOT_AYUD_LIC_KEY);
+    var guardado = raw ? (JSON.parse(raw) || []) : [];
+    var unido = ceotAyudExtrMerge_(CEOT_AYUD_LICENCIAS, guardado);
+    CEOT_AYUD_LICENCIAS = unido;
+    var unidoJson = JSON.stringify(unido);
+    if (unido.length && unidoJson !== raw) {
+      localStorage.setItem(CEOT_AYUD_LIC_KEY, unidoJson);
+      syncPush(CEOT_AYUD_LIC_KEY);
+    }
+  } catch (e) {}
+}
+function ceotAyudLicGuardar_() {
+  try { localStorage.setItem(CEOT_AYUD_LIC_KEY, JSON.stringify(CEOT_AYUD_LICENCIAS)); } catch (e) {}
+  syncPush(CEOT_AYUD_LIC_KEY);
+}
+function ceotAyudLicAgregar(prof, desde, hasta, nota) {
+  ceotAyudLicCargarLocal_();
+  var ahora = new Date().toISOString();
+  CEOT_AYUD_LICENCIAS.push({ id: 'lic_' + Date.now(), prof: prof, desde: desde, hasta: hasta, nota: nota || '', creado: ahora, actualizado: ahora });
+  ceotAyudLicGuardar_();
+}
+function ceotAyudLicAnular(id, anular) {
+  ceotAyudLicCargarLocal_();
+  CEOT_AYUD_LICENCIAS = CEOT_AYUD_LICENCIAS.map(function(r) {
+    if (r.id !== id) return r;
+    var c = {}; Object.keys(r).forEach(function(k) { c[k] = r[k]; });
+    c.anulada = !!anular;
+    c.actualizado = new Date().toISOString();
+    return c;
+  });
+  ceotAyudLicGuardar_();
+}
+// "noviembre-2026" → "2026-11" ('' si no se reconoce).
+function ceotAyudPeriodoYM(periodoKey) {
+  var m = String(periodoKey || '').toLowerCase().match(/^([a-zñ]+)-(\d{4})$/);
+  if (!m) return '';
+  var idx = DEB_MESES.indexOf(m[1]);
+  return idx === -1 ? '' : m[2] + '-' + String(idx + 1).padStart(2, '0');
+}
+// Profesionales (apellido normalizado) con licencia vigente en ese período.
+function ceotAyudLicenciadosEnPeriodo(periodoKey) {
+  ceotAyudLicCargarLocal_();
+  var ym = ceotAyudPeriodoYM(periodoKey);
+  if (!ym) return [];
+  var out = [];
+  CEOT_AYUD_LICENCIAS.forEach(function(l) {
+    if (l.anulada || !l.prof || !l.desde) return;
+    var hasta = l.hasta || l.desde;
+    if (ym >= l.desde && ym <= hasta && out.indexOf(l.prof) === -1) out.push(l.prof);
+  });
+  return out;
+}
+
 // Lo que queda en el fondo: ingresado por ayudantías cruzadas − extracciones.
 function ceotAyudCruzadaSaldo() {
   return ceotAyudCruzadaTotal() - ceotAyudExtraidoTotal();
@@ -1095,31 +1182,9 @@ async function procesarArchivosImport() {
     var registros = await leerRegistrosCeot(fileCEOT);
     if (!registros.length) throw new Error('Archivo vacío o sin filas reconocibles.');
 
-    bill = billingDesdeRegistros(registros);
-    var osdeBill = bill.osdeBill, difBill = bill.difBill;
-    gasEqAjenoOsde = bill.gasEqAjenoOsde; gasEqAjenoDif = bill.gasEqAjenoDif;
-    var ceotAyudantiaOsde = bill.ceotAyudantiaOsde, ceotAyudantiaDif = bill.ceotAyudantiaDif, ceotAyudantiaDetalle = bill.ceotAyudantiaDetalle;
-    var ceotAyudantiaSinEspDetalle = bill.ceotAyudantiaSinEspDetalle;
-    var GASEQ_SOCIOS = GASEQ_SOCIOS_CEOT;
-
-    // ── ART: usar el total del campo editable (detectado o ingresado manualmente)
-    var artTotal = 0;
-    var fileART = document.getElementById('fileART').files[0];
-    if (fileART) {
-      artTotal = parsearMontoImp(document.getElementById('impArtManual').value);
-      if (artTotal > 0) {
-        difBill['DEGANUTTI']  += artTotal * 0.35;
-        difBill['TRIVELLINI'] += artTotal * 0.35;
-        difBill['MAZZOLA']    += artTotal * 0.30;
-      }
-    }
-
-    impOsdeBilling = osdeBill;
-    impDifBilling  = difBill;
-    impArtTotal    = artTotal;
-
     // Período detectado del archivo — se usa tanto para Débitos como para el
-    // Fondo CEOT de Ayudantía cruzada (independiente de si hay débitos o no).
+    // Fondo CEOT de Ayudantía cruzada (independiente de si hay débitos o no),
+    // y antes del billing para saber quién está de licencia en este período.
     // El pPerio de cada registro es el período de ACREDITACIÓN de esa línea
     // puntual (Colón deposita ~2 meses después de lo facturado), no el mes
     // que representa el archivo — por eso el mes elegido en el selector
@@ -1143,6 +1208,30 @@ async function procesarArchivosImport() {
       periodoKeyArchivo = periodoKeyArchivo.toLowerCase();
     }
     impPeriodoActual = periodoKeyArchivo;
+
+    bill = billingDesdeRegistros(registros, { licenciados: ceotAyudLicenciadosEnPeriodo(periodoKeyArchivo) });
+    var osdeBill = bill.osdeBill, difBill = bill.difBill;
+    gasEqAjenoOsde = bill.gasEqAjenoOsde; gasEqAjenoDif = bill.gasEqAjenoDif;
+    var ceotAyudantiaOsde = bill.ceotAyudantiaOsde, ceotAyudantiaDif = bill.ceotAyudantiaDif, ceotAyudantiaDetalle = bill.ceotAyudantiaDetalle;
+    var ceotAyudantiaSinEspDetalle = bill.ceotAyudantiaSinEspDetalle;
+    var GASEQ_SOCIOS = GASEQ_SOCIOS_CEOT;
+
+    // ── ART: usar el total del campo editable (detectado o ingresado manualmente)
+    var artTotal = 0;
+    var fileART = document.getElementById('fileART').files[0];
+    if (fileART) {
+      artTotal = parsearMontoImp(document.getElementById('impArtManual').value);
+      if (artTotal > 0) {
+        difBill['DEGANUTTI']  += artTotal * 0.35;
+        difBill['TRIVELLINI'] += artTotal * 0.35;
+        difBill['MAZZOLA']    += artTotal * 0.30;
+      }
+    }
+
+    impOsdeBilling = osdeBill;
+    impDifBilling  = difBill;
+    impArtTotal    = artTotal;
+
 
     // ── Débitos > $50k (excl. consultas) → pestaña Débitos.
     // Corre para cualquiera de los 2 formatos (antes solo para .txt) — el
