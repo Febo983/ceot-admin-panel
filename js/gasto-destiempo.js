@@ -312,6 +312,7 @@ async function gdAplicarDeltas(items, signo) {
         throw new Error('la acreditación CM no quedó como se esperaba (' + k + ', ' + it.mes + ') — revisala a mano');
       }
     });
+    if (typeof CEM_CRUDO_CACHE !== 'undefined') delete CEM_CRUDO_CACHE[it.mes];
     hechos.push({ mes: it.mes, fecha: 'CM', tipo: 'cm', d: it.d });
   }
   items.filter(function(it) { return it.tipo !== 'cm'; })
