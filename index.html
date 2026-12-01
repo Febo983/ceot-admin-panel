@@ -1530,46 +1530,29 @@ body { background: var(--iv0); color: var(--ink); }
 .sd-tbl { width:100%; }
 .sd-tbl th { font-size:.66rem; }
 .sd-fsub { font-size:.62rem; color:rgba(32,36,31,.5); font-weight:400; margin-top:2px; }
-/* ── Transferencias simple (01/12/2026): una tarjeta por profesional ── */
-.ts-wrap { max-width:640px; }
-.ts-status { background:var(--co-card,#fbf8f0); border:1px solid var(--co-line,#d9d0b8); border-radius:5px; padding:11px 14px; margin-bottom:14px; font-size:.9rem; }
-.ts-status b { font-family:var(--font-num); }
-.ts-status.ok { background:var(--co-accent-soft,#eef2ea); color:#16a34a; font-weight:600; }
-.ts-grupo { font-family:var(--font-display); font-size:1rem; font-weight:700; color:var(--co-ink-dim,#6b6a5a); margin:16px 0 8px; }
-.ts-card { margin-bottom:8px; border:1px solid var(--co-line,#d9d0b8); border-radius:5px; background:var(--co-card,#fbf8f0); }
-.ts-card > summary { list-style:none; cursor:pointer; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; padding:10px 14px; user-select:none; }
-.ts-card > summary::-webkit-details-marker { display:none; }
-.ts-card > summary::after { content:"\25B8"; color:rgba(32,36,31,.45); transition:transform .15s; }
-.ts-card[open] > summary::after { transform:rotate(90deg); }
-.ts-card[open] > summary { border-bottom:1px solid var(--co-line,#d9d0b8); }
-.ts-nm { font-weight:700; min-width:0; }
-.ts-nm small { display:block; font-weight:400; font-size:.74rem; color:var(--co-ink-dim,#6b6a5a); }
-.ts-chip { font-size:.72rem; font-weight:700; border-radius:3px; padding:2px 8px; white-space:nowrap; }
-.ts-chip.pend { background:var(--co-warn-soft,#f6ecd6); color:var(--co-warn,#92610f); }
-.ts-chip.ok { background:var(--co-accent-soft,#eef2ea); color:#16a34a; }
-.ts-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 14px; border-bottom:1px solid var(--co-line,#d9d0b8); font-size:.88rem; }
-.ts-row .ts-num { font-family:var(--font-num); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.ts-pago label { display:flex; align-items:center; gap:10px; cursor:pointer; min-width:0; }
-.ts-pago input[type=checkbox] { width:18px; height:18px; accent-color:#16a34a; flex:none; margin:0; }
-.ts-pago .ts-num { color:var(--co-neg,#b13a2c); }
-.ts-pago.ok .ts-nom { text-decoration:line-through; color:var(--co-ink-dim,#6b6a5a); }
-.ts-pago.ok .ts-num { color:var(--co-ink-dim,#6b6a5a); }
-.ts-sub { display:block; font-size:.72rem; color:var(--co-ink-dim,#6b6a5a); }
-.ts-sub.neg { color:var(--co-neg,#b13a2c); }
-.ts-queda { border-bottom:0; border-top:2px solid var(--co-ink,#20241f); font-weight:700; }
-.ts-queda .ts-num { color:#16a34a; }
-.ts-queda .ts-num.neg { color:var(--co-neg,#b13a2c); }
-.ts-copy, .ts-x { background:none; border:0; cursor:pointer; color:var(--co-ink-dim,#6b6a5a); font-size:.72rem; text-decoration:underline; padding:0 0 0 8px; font-family:inherit; }
-.ts-x { text-decoration:none; color:var(--co-neg,#b13a2c); }
-.ts-pie { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:8px 14px 12px; font-size:.78rem; }
-.ts-pie > details > summary { cursor:pointer; color:var(--co-ink-dim,#6b6a5a); text-decoration:underline; list-style:none; }
-.ts-pie > details > summary::-webkit-details-marker { display:none; }
-.ts-pie table { border-collapse:collapse; margin-top:6px; min-width:240px; }
-.ts-pie td { padding:3px 12px 3px 0; border-bottom:1px dotted var(--co-line,#d9d0b8); }
-.ts-pie td.ts-num { text-align:right; font-family:var(--font-num); }
-.ts-add { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
-.ts-add input { font:inherit; font-size:.8rem; padding:4px 8px; border:1.5px solid var(--co-line,#d9d0b8); border-radius:5px; background:var(--co-card,#fbf8f0); color:inherit; }
-.ts-add button { font:inherit; font-size:.78rem; padding:4px 12px; border:0; border-radius:5px; background:#1c1c1e; color:#fff; cursor:pointer; font-weight:600; }
+/* ── Transferencias: cheques con notas (01/12/2026) ── */
+.tc-box { border:1px solid var(--co-line,#d9d0b8); border-radius:10px; margin-bottom:12px; background:var(--co-card,#fbf8f0); }
+.tc-box[open] > summary { border-bottom:1px solid var(--co-line,#d9d0b8); }
+.tc-box[open] > .sd-acc-head::before { transform:rotate(90deg); }
+.tc-cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 22px; padding:4px 14px 8px; }
+@media (max-width:900px) { .tc-cols { grid-template-columns:minmax(0,1fr); } }
+.tc-col { min-width:0; }
+.ts-grupo { font-family:var(--font-display); font-size:1rem; font-weight:700; color:var(--co-ink-dim,#6b6a5a); margin:12px 0 6px; }
+.tc-prof { border:1px solid var(--co-line,#d9d0b8); border-radius:5px; padding:6px 10px 8px; margin-bottom:8px; }
+.tc-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding-bottom:4px; border-bottom:1px solid var(--co-line,#d9d0b8); margin-bottom:2px; }
+.tc-sub { font-size:.72rem; color:var(--co-ink-dim,#6b6a5a); font-family:var(--font-num); }
+.tc-fila { display:grid; grid-template-columns:18px 52px auto minmax(0,1fr); gap:8px; align-items:center; padding:3px 0; border-bottom:1px dotted var(--co-line,#d9d0b8); font-size:.8rem; }
+.tc-fila:last-child { border-bottom:0; }
+.tc-fila input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:#16a34a; }
+.tc-fecha { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tc-monto { font-family:var(--font-num); font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; min-width:118px; }
+.tc-pend { color:var(--co-warn,#92610f); font-family:inherit; font-style:italic; }
+.tc-copy { border:none; background:none; cursor:pointer; font-size:.68rem; padding:0 0 0 4px; opacity:.55; }
+.tc-copy:hover { opacity:1; }
+.tc-nota { min-width:0; width:100%; box-sizing:border-box; font:inherit; font-size:.76rem; padding:3px 6px; border:1px solid transparent; border-radius:4px; background:rgba(32,36,31,.04); color:inherit; }
+.tc-nota:hover { border-color:var(--co-line,#d9d0b8); }
+.tc-nota:focus { outline:none; border-color:var(--co-ink,#20241f); background:var(--co-card,#fbf8f0); }
+.tc-fila.ok .tc-fecha, .tc-fila.ok .tc-monto { color:var(--co-ink-dim,#6b6a5a); text-decoration:line-through; }
 .ts-vista { font-size:.74rem; color:var(--co-ink-dim,#6b6a5a); text-decoration:underline; cursor:pointer; background:none; border:0; padding:0; font-family:inherit; }
 .tf-add { opacity:.4; }
 tr:hover .tf-add { opacity:1; }
@@ -2435,35 +2418,35 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/portal-render.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/backup.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/admin-home.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/gastos-obra.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/coberturas.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/convenios-datos.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/convenios.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/cirugias.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/presentacion.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/sueldo-b.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/retencion-reporte.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/dla.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/redsom.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/conciliacion.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/nun-data.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/accesos-debitos.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/protocolos-nun.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/tareas-hoy.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/estadisticas.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/estadisticas-export.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/buzon.js?v=2026-12-01-transferencias-simple"></script>
-<script src="js/gastos-casa.js?v=2026-12-01-transferencias-simple"></script>
+<script src="js/datos.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/portal-render.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/backup.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/admin-home.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/gastos-obra.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/coberturas.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/convenios-datos.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/convenios.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/cirugias.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/presentacion.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/sueldo-b.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/retencion-reporte.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/dla.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/redsom.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/conciliacion.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/nun-data.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/accesos-debitos.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/protocolos-nun.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/tareas-hoy.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/estadisticas.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/estadisticas-export.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/buzon.js?v=2026-12-01-cheques-con-notas"></script>
+<script src="js/gastos-casa.js?v=2026-12-01-cheques-con-notas"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -3664,6 +3647,7 @@ async function entrarConSesion(resp, esRestauracion) {
     restoProfHechoCargar();
     transfDerivCargar();
     movLibroCargar();
+    chequeNotasCargar();
     gastoEquipoCargar();
     renderSidenavLinks();
     renderAdmHome();
@@ -4237,221 +4221,118 @@ function renderSueldoDirector() {
   });
 }
 
-// ── Transferencias — vista simple ───────────────────────────────────
+// ── Transferencias — cheques con notas ──────────────────────────────
 // Pedido de Marcelo, 01/12/2026: la pantalla mostraba lo mismo en tres
-// lugares (Anotaciones con checklist de cheques, Movimientos aplicados y la
-// columna "Va para") con tres "saldos" distintos que no descontaban lo
-// mismo, y "me hago lío". Ahora, por profesional, una sola tarjeta:
-//   Neto del mes        (suma de cheques ya cargados, con overrides de neto)
-//   ☐ pago / ☐ pago     (sueldo, sueldo BBVA, familiares, transferencia del mes)
-//   Queda               (neto − todos los pagos)
-// No cambia ningún cálculo ni ningún dato guardado: lee
-// calcularDetalleChequesProfesional/calcularSueldoDirector (los mismos que la
-// vista anterior, así que OSDE/CEM y los gastos a destiempo entran solos) y
-// los tildes escriben en los mismos stores de siempre (SUELDO_DIRECTOR_HECHO,
-// SUELDO_BBVA_HECHO, TRANSF_FAM/TRANSF_FAM_HECHO, RESTO_PROF_HECHO), así el
-// portal del profesional sigue viendo el "ya transferido".
-// Única novedad de datos: en RESTO_PROF_HECHO se guarda el IMPORTE que se
-// transfirió (antes `true`). Si después entra más plata (OSDE, CEM) aparece
-// un pago "Diferencia" para tildar. Un `true` viejo se toma como "todo".
+// lugares (Anotaciones con checklist, Movimientos aplicados, columna "Va
+// para") y "me hago lío". Primera vuelta: una tarjeta por profesional con
+// pagos a tildar. Segunda vuelta (mismo día): "el sueldo o la transferencia
+// lo veo en el momento, lo que me sirve es interactuar con los cheques y
+// dejar notas al lado de cada uno" → un solo desplegable, Directores y Resto
+// de profesionales en dos columnas lado a lado, y en cada profesional sus
+// cheques del mes con un tilde y una nota libre por cheque.
+// Los netos salen de calcularDetalleChequesProfesional + netoEfectivo (los
+// mismos de siempre: OSDE/CEM y gastos a destiempo entran solos). Tilde y
+// nota viven en CHEQUE_NOTAS (ceot_cheque_notas, con sync), clave
+// periodo|apellido|cheque; CEM y OSDE usan "CEM"/"OSDE" como cheque para que
+// la nota no se pierda cuando pasan de pendiente a cargado (el rótulo cambia).
+// La vista anterior sigue disponible con el link de abajo.
 var TS_VISTA_DETALLE = false;
-var TS_ABIERTOS = {};
+var TS_ABIERTO = true;
+var CHEQUE_NOTAS = {};
+function chequeNotasCargar() {
+  try {
+    var raw = localStorage.getItem("ceot_cheque_notas");
+    CHEQUE_NOTAS = raw ? (JSON.parse(raw) || {}) : {};
+  } catch (e) { CHEQUE_NOTAS = {}; }
+  syncPull("ceot_cheque_notas", function() {
+    try { CHEQUE_NOTAS = JSON.parse(localStorage.getItem("ceot_cheque_notas") || "{}") || {}; } catch (e) {}
+    // No repintar si se está escribiendo una nota (perdería el foco).
+    var act = document.activeElement;
+    if (act && act.classList && act.classList.contains('tc-nota')) return;
+    if (document.getElementById('sueldoDirectorScreenRoot') && !TS_VISTA_DETALLE) renderSueldoDirector();
+  });
+}
+function chequeNotasGuardar() {
+  try { localStorage.setItem("ceot_cheque_notas", JSON.stringify(CHEQUE_NOTAS)); } catch (e) {}
+  syncPush("ceot_cheque_notas");
+}
+function chequeNotaClave(periodo, apellido, fecha) {
+  var c = /OSDE/.test(fecha) ? 'OSDE' : (/CEM/.test(fecha) ? 'CEM' : fecha);
+  return periodo + "|" + apellido + "|" + c;
+}
+function chequeNotaSet(clave, campo, valor) {
+  var e = CHEQUE_NOTAS[clave] || {};
+  if (campo === 'ok') e.ok = !!valor; else e.nota = String(valor || '').trim();
+  if (!e.ok) delete e.ok;
+  if (!e.nota) delete e.nota;
+  if (Object.keys(e).length) CHEQUE_NOTAS[clave] = e; else delete CHEQUE_NOTAS[clave];
+  chequeNotasGuardar();
+}
+// Tilde: se guarda y se marca la fila sin repintar toda la pantalla, así no
+// se cierra nada ni se pierde lo que se esté escribiendo en otra nota.
+function chequeNotaTilde(el, clave) {
+  chequeNotaSet(clave, 'ok', el.checked);
+  var fila = el.closest('.tc-fila');
+  if (fila) fila.classList.toggle('ok', el.checked);
+}
 function transfSimpleVista(detalle) {
   TS_VISTA_DETALLE = !!detalle;
   renderSueldoDirector();
 }
 function tsJs(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
 
-function transfSimpleDatos(periodo, apellido, esDirector) {
+function transfChequesProfHtml(periodo, apellido) {
   var doc = DOCTORES.filter(function(d) { return d.apellido === apellido; })[0];
-  if (!doc) return null;
+  if (!doc) return '';
   var base = calcularDetalleChequesProfesional(periodo, doc);
-  if (!base) return { ap: apellido, sinDatos: true, pagos: [] };
-  var apJs = tsJs(apellido), perJs = tsJs(periodo);
-
-  var cheques = [], pendientes = [], neto = 0;
-  base.detalle.forEach(function(d) {
-    if (d.pendiente) { pendientes.push(d.fecha); return; }
-    var n = netoEfectivo(transfFamKey(periodo, apellido, d.fecha), d.neto);
-    neto += n;
-    cheques.push({ fecha: d.fecha, neto: n });
-  });
-
-  var pagos = [];
-  function sueldoPago(nombre, monto, hecho, toggleJs) {
-    var s = calcularSueldoDirector(periodo, doc, monto);
-    var p = { nombre: nombre, monto: monto, ok: hecho, toggle: toggleJs };
-    if (!hecho && s && !s.alcanza) { p.disabled = true; p.sub = 'todavía no alcanza · faltan ' + fmt(s.faltante); p.subNeg = true; }
-    else if (!hecho && s && !sueldoDirectorFechaPaso(s.fechaCompleta)) p.sub = 'disponible el ' + s.fechaCompleta;
-    return p;
+  if (!base) {
+    return '<div class="tc-prof"><div class="tc-head"><b>' + escAttr(apellido) + '</b><span class="tc-sub">sin datos cargados</span></div></div>';
   }
-  if (esDirector) {
-    pagos.push(sueldoPago('Sueldo', SUELDO_DIRECTOR_MONTO, sueldoDirectorEstaHecho(periodo, apellido),
-      "sueldoDirectorToggleHecho('" + perJs + "','" + apJs + "')"));
-  }
-  var esBbva = SUELDO_BBVA_LISTA.indexOf(apellido) !== -1;
-  if (!esDirector && esBbva) {
-    pagos.push(sueldoPago('Sueldo BBVA', SUELDO_BBVA_MONTO, sueldoBbvaEstaHecho(periodo, apellido),
-      "sueldoBbvaToggleHecho('" + perJs + "','" + apJs + "')"));
-  }
-
-  // Familiares: las anotaciones (se repiten todos los meses) + cualquier
-  // transferencia a familiar cargada a mano este mes que no sea de una anotación.
-  var profKey = transfFamProfKey(periodo, apellido);
-  var famArr = TRANSF_FAM[profKey] || [];
-  var anot = TRANSF_DERIV[apellido] || [];
-  anot.forEach(function(e, i) {
-    var famIdx = -1;
-    famArr.forEach(function(fe, fi) { if (fe.nombre === e.nombre) famIdx = fi; });
-    pagos.push({ nombre: e.nombre, monto: e.importe, sub: 'se repite todos los meses',
-      ok: famIdx !== -1 && transfFamEstaTransferido(profKey, famIdx),
-      toggle: "transfSimpleFamToggle('" + perJs + "','" + apJs + "'," + i + ")",
-      quitar: "transfDerivQuitar('" + apJs + "'," + i + ")" });
-  });
-  famArr.forEach(function(fe, fi) {
-    if (anot.some(function(e) { return e.nombre === fe.nombre; })) return;
-    pagos.push({ nombre: fe.nombre, monto: fe.importe || 0, sub: fe.concepto || 'solo este mes',
-      ok: transfFamEstaTransferido(profKey, fi),
-      toggle: "transfFamToggleTransferido('" + tsJs(profKey) + "'," + fi + ")" });
-  });
-
-  // Resto de profesionales: se les transfiere todo lo que queda del neto.
-  if (!esDirector) {
-    var yaComprometido = pagos.reduce(function(a, p) { return a + p.monto; }, 0);
-    var montoMes = Math.round((neto - yaComprometido) * 100) / 100;
-    var guardado = RESTO_PROF_HECHO[restoProfHechoKey(periodo, apellido)];
-    var ok = !!guardado;
-    var transferido = typeof guardado === 'number' ? guardado : montoMes;
-    var pm = { nombre: esBbva ? 'Dividendos' : 'Transferencia del mes', monto: ok ? transferido : montoMes, ok: ok,
-      toggle: "transfSimpleRestoToggle('" + perJs + "','" + apJs + "'," + montoMes + ")" };
-    if (!ok && !sueldoDirectorFechaPaso(base.ultimaFecha)) pm.sub = 'puede sumar hasta el ' + (base.ultimaFecha || '—');
-    if (ok && transferido - montoMes > 0.5) { pm.sub = 'se transfirieron ' + fmt(transferido - montoMes) + ' de más'; pm.subNeg = true; }
-    pagos.push(pm);
-    if (ok && montoMes - transferido > 0.5) {
-      pagos.push({ nombre: 'Diferencia', sub: 'entró plata después de transferir', monto: Math.round((montoMes - transferido) * 100) / 100, ok: false,
-        toggle: "transfSimpleRestoDif('" + perJs + "','" + apJs + "'," + montoMes + ")" });
+  var neto = 0;
+  var filas = base.detalle.map(function(d) {
+    var esCem = /CEM/.test(d.fecha), esOsde = /OSDE/.test(d.fecha);
+    // IIBB/CPSM "pendiente" no son cheques (son descuentos esperando su cheque).
+    if (d.pendiente && !esCem && !esOsde) return '';
+    var rotulo = esCem ? 'CEM' : (esOsde ? 'OSDE' : d.fecha);
+    var clave = chequeNotaClave(periodo, apellido, d.fecha);
+    var cJs = tsJs(clave);
+    var est = CHEQUE_NOTAS[clave] || {};
+    var montoHtml;
+    if (d.pendiente) {
+      montoHtml = '<span class="tc-monto tc-pend" title="' + escAttr(d.fecha) + '">pendiente</span>';
+    } else {
+      var n = netoEfectivo(transfFamKey(periodo, apellido, d.fecha), d.neto);
+      neto += n;
+      montoHtml = '<span class="tc-monto">' + fmt(n)
+        + '<button type="button" class="tc-copy" title="Copiar" onclick="copiarTexto(\'' + numParaPegar(n) + '\', this)">📋</button></span>';
     }
-  }
-
-  var queda = neto - pagos.reduce(function(a, p) { return a + p.monto; }, 0);
-  return { ap: apellido, neto: neto, cheques: cheques, pendientes: pendientes, pagos: pagos, queda: queda };
-}
-
-function transfSimpleCardHtml(periodo, d) {
-  var ap = d.ap, apJs = tsJs(ap), safeId = transfDerivSafeId_(ap);
-  if (d.sinDatos) {
-    return '<div class="ts-card"><div class="ts-row" style="border:0"><b>' + escAttr(ap) + '</b><span class="ts-sub">sin datos cargados para ' + periodoNombre(periodo) + '</span></div></div>';
-  }
-  var falta = d.pagos.filter(function(p) { return !p.ok; }).length;
-  var chip = falta ? '<span class="ts-chip pend">falta ' + falta + '</span>' : '<span class="ts-chip ok">✓ al día</span>';
-  var faltaEntrar = [];
-  d.pendientes.forEach(function(f) {
-    var n = /OSDE/.test(f) ? 'OSDE' : (/CEM/.test(f) ? 'CEM' : null);
-    if (n && faltaEntrar.indexOf(n) === -1) faltaEntrar.push(n);
-  });
-  var subNm = 'neto ' + fmt(d.neto) + (faltaEntrar.length ? ' · falta entrar ' + faltaEntrar.join(' y ') : '');
-
-  var pagosHtml = d.pagos.map(function(p) {
-    return '<div class="ts-row ts-pago' + (p.ok ? ' ok' : '') + '">'
-      + '<label><input type="checkbox"' + (p.ok ? ' checked' : '') + (p.disabled ? ' disabled' : '') + ' onchange="' + p.toggle + '">'
-      +   '<span class="ts-nom">' + escAttr(p.nombre)
-      +     (p.sub ? '<span class="ts-sub' + (p.subNeg ? ' neg' : '') + '">' + escAttr(p.sub) + '</span>' : '')
-      +   '</span></label>'
-      + '<span class="ts-num">−' + fmt(p.monto)
-      +   '<button type="button" class="ts-copy" onclick="copiarTexto(\'' + numParaPegar(p.monto) + '\', this)">copiar</button>'
-      +   (p.quitar ? '<button type="button" class="ts-x" title="Quitar" onclick="' + p.quitar + '">✕</button>' : '')
-      + '</span></div>';
+    return '<div class="tc-fila' + (est.ok ? ' ok' : '') + '">'
+      + '<input type="checkbox" title="Marcar"' + (est.ok ? ' checked' : '') + (d.pendiente ? ' disabled' : '') + ' onchange="chequeNotaTilde(this,\'' + cJs + '\')">'
+      + '<span class="tc-fecha" title="' + escAttr(d.fecha) + '">' + escAttr(rotulo) + '</span>'
+      + montoHtml
+      + '<input type="text" class="tc-nota" placeholder="nota…" value="' + escAttr(est.nota || '') + '" onchange="chequeNotaSet(\'' + cJs + '\',\'nota\',this.value)">'
+      + '</div>';
   }).join('');
-
-  var chequesHtml = d.cheques.map(function(c) {
-    return '<tr><td>' + escAttr(c.fecha) + '</td><td class="ts-num">' + fmt(c.neto) + '</td></tr>';
-  }).join('') + d.pendientes.map(function(f) {
-    return '<tr><td>' + escAttr(f) + '</td><td class="ts-num" style="color:#92610f">pendiente</td></tr>';
-  }).join('');
-
-  return '<details class="ts-card"' + (TS_ABIERTOS[ap] ? ' open' : '') + ' ontoggle="TS_ABIERTOS[\'' + apJs + '\']=this.open">'
-    + '<summary><span class="ts-nm">' + escAttr(ap) + '<small>' + subNm + '</small></span>' + chip + '</summary>'
-    + '<div class="ts-row"><span>Neto del mes</span><span class="ts-num">' + fmt(d.neto) + '</span></div>'
-    + pagosHtml
-    + '<div class="ts-row ts-queda"><span>Queda</span><span class="ts-num' + (d.queda < -0.5 ? ' neg' : '') + '">' + fmt(d.queda)
-    +   '<button type="button" class="ts-copy" onclick="copiarTexto(\'' + numParaPegar(d.queda) + '\', this)">copiar</button></span></div>'
-    + '<div class="ts-pie">'
-    +   '<details><summary>ver cheques (' + (d.cheques.length + d.pendientes.length) + ')</summary><table>' + chequesHtml + '</table></details>'
-    +   '<details><summary>+ pago</summary><div class="ts-add">'
-    +     '<input type="text" id="tdNombre_' + safeId + '" placeholder="Nombre y apellido">'
-    +     '<input type="text" inputmode="decimal" id="tdImporte_' + safeId + '" placeholder="Importe $" style="width:110px">'
-    +     '<button type="button" onclick="transfDerivAgregar(\'' + apJs + '\')">Agregar</button>'
-    +   '</div><span class="ts-sub" style="margin-top:4px">Se repite todos los meses hasta que lo quites con ✕.</span></details>'
-    + '</div>'
-    + '</details>';
-}
-
-function transfSimpleHtml(periodo) {
-  var dir = SUELDO_DIRECTOR_LISTA.map(function(ap) { return transfSimpleDatos(periodo, ap, true); }).filter(Boolean);
-  var resto = PRESTAMO_CASA_SOCIOS.map(function(ap) { return transfSimpleDatos(periodo, ap, false); }).filter(Boolean);
-  var pend = [];
-  dir.concat(resto).forEach(function(d) {
-    d.pagos.forEach(function(p) { if (!p.ok && !p.disabled) pend.push(p); });
-  });
-  var totalPend = pend.reduce(function(a, p) { return a + p.monto; }, 0);
-  var hayDatos = dir.concat(resto).some(function(d) { return !d.sinDatos; });
-  var status = !hayDatos
-    ? '<div class="ts-status">Todavía no hay cheques cargados para ' + periodoNombre(periodo) + '.</div>'
-    : pend.length
-    ? '<div class="ts-status">Falta transferir <b>' + pend.length + '</b> pago' + (pend.length === 1 ? '' : 's') + ' · <b>' + fmt(totalPend) + '</b></div>'
-    : '<div class="ts-status ok">✓ Todo transferido en ' + periodoNombre(periodo) + '</div>';
-  return '<div class="ts-wrap">'
-    + status
-    + '<div class="ts-grupo">Directores</div>'
-    + dir.map(function(d) { return transfSimpleCardHtml(periodo, d); }).join('')
-    + '<div class="ts-grupo">Resto de profesionales</div>'
-    + resto.map(function(d) { return transfSimpleCardHtml(periodo, d); }).join('')
-    + '<div style="margin-top:14px"><button type="button" class="ts-vista" onclick="transfSimpleVista(true)">Ver la vista anterior (detalle por cheque, bajar reparto .txt)</button></div>'
+  return '<div class="tc-prof">'
+    + '<div class="tc-head"><b>' + escAttr(apellido) + '</b><span class="tc-sub">neto ' + fmt(neto) + '</span></div>'
+    + (filas || '<div class="tc-sub" style="padding:6px 0">Sin cheques este mes.</div>')
     + '</div>';
 }
 
-// Tilde de un familiar de las anotaciones. Si todavía no tenía su entrada en
-// TRANSF_FAM este mes (antes se creaba tildando cheques en la checklist), se
-// crea acá con el importe de la anotación, sin cheques asignados. Nunca se
-// borra la entrada al destildar: los tildes de TRANSF_FAM_HECHO van por
-// índice, y borrar correría los de las entradas siguientes.
-function transfSimpleFamToggle(periodo, apellido, idx) {
-  var entry = (TRANSF_DERIV[apellido] || [])[idx];
-  if (!entry) return;
-  var profKey = transfFamProfKey(periodo, apellido);
-  if (!TRANSF_FAM[profKey]) TRANSF_FAM[profKey] = [];
-  var famArr = TRANSF_FAM[profKey];
-  var famIdx = -1;
-  famArr.forEach(function(fe, fi) { if (fe.nombre === entry.nombre) famIdx = fi; });
-  var hk = transfFamHechoKey(profKey, famIdx);
-  if (famIdx !== -1 && TRANSF_FAM_HECHO[hk]) {
-    delete TRANSF_FAM_HECHO[hk];
-  } else {
-    if (famIdx === -1) {
-      famArr.push({ nombre: entry.nombre, aliasCbu: entry.aliasCbu || '', importe: entry.importe, concepto: '', cheques: [] });
-      famIdx = famArr.length - 1;
-    } else {
-      famArr[famIdx].importe = entry.importe;
-    }
-    TRANSF_FAM_HECHO[transfFamHechoKey(profKey, famIdx)] = true;
-  }
-  transfFamGuardarTodo();
-  transfFamHechoGuardarTodo();
-  renderSueldoDirector();
-}
-
-// Resto de profesionales: guarda cuánto se transfirió (no solo "sí").
-function transfSimpleRestoToggle(periodo, apellido, monto) {
-  var k = restoProfHechoKey(periodo, apellido);
-  if (RESTO_PROF_HECHO[k]) delete RESTO_PROF_HECHO[k];
-  else RESTO_PROF_HECHO[k] = monto > 0 ? monto : true;
-  restoProfHechoGuardarTodo();
-  renderSueldoDirector();
-}
-function transfSimpleRestoDif(periodo, apellido, montoMes) {
-  RESTO_PROF_HECHO[restoProfHechoKey(periodo, apellido)] = montoMes > 0 ? montoMes : true;
-  restoProfHechoGuardarTodo();
-  renderSueldoDirector();
+function transfSimpleHtml(periodo) {
+  var col = function(titulo, lista) {
+    return '<div class="tc-col"><div class="ts-grupo">' + titulo + '</div>'
+      + lista.map(function(ap) { return transfChequesProfHtml(periodo, ap); }).join('')
+      + '</div>';
+  };
+  return '<details class="tc-box"' + (TS_ABIERTO ? ' open' : '') + ' ontoggle="TS_ABIERTO=this.open">'
+    + '<summary class="sd-acc-head">🧾 Cheques del mes — ' + periodoNombre(periodo) + '</summary>'
+    + '<div class="tc-cols">'
+    +   col('Directores', SUELDO_DIRECTOR_LISTA)
+    +   col('Resto de profesionales', PRESTAMO_CASA_SOCIOS)
+    + '</div>'
+    + '<div style="padding:4px 14px 12px"><button type="button" class="ts-vista" onclick="transfSimpleVista(true)">Ver la vista anterior (sueldos, familiares, bajar reparto .txt)</button></div>'
+    + '</details>';
 }
 
 // ── Gastos A — reparto contra cheques elegidos ──────────────────────
@@ -9245,7 +9126,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-01-transferencias-simple';
+  var CURRENT_BUILD = '2026-12-01-cheques-con-notas';
   function mostrarBannerActualizacion() {
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
