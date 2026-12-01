@@ -4319,7 +4319,32 @@ function transfChequesProfHtml(periodo, apellido) {
     + '</div>';
 }
 
+// Una sola vez (pedido de Marcelo, 01/12/2026): en Noviembre tildar todos los
+// cheques ya cargados menos el 30/11. La marca __tilde_nov_2026 viaja con el
+// resto de CHEQUE_NOTAS, así no se repite en otra computadora ni pisa lo que
+// se destilde después. Si un syncPull viejo pisa la marca, se vuelve a correr
+// (es idempotente).
+function chequeNotasTildeNoviembreUnaVez() {
+  if (CHEQUE_NOTAS.__tilde_nov_2026) return;
+  var n = 0;
+  SUELDO_DIRECTOR_LISTA.concat(PRESTAMO_CASA_SOCIOS).forEach(function(ap) {
+    var doc = DOCTORES.filter(function(d) { return d.apellido === ap; })[0];
+    var base = doc ? calcularDetalleChequesProfesional('noviembre', doc) : null;
+    if (!base) return;
+    base.detalle.forEach(function(d) {
+      if (d.pendiente || d.fecha === '30/11') return;
+      var k = chequeNotaClave('noviembre', ap, d.fecha);
+      CHEQUE_NOTAS[k] = Object.assign({}, CHEQUE_NOTAS[k], { ok: true });
+      n++;
+    });
+  });
+  if (!n) return; // los cheques de Noviembre todavía no cargaron: reintenta en el próximo render
+  CHEQUE_NOTAS.__tilde_nov_2026 = 1;
+  chequeNotasGuardar();
+}
+
 function transfSimpleHtml(periodo) {
+  if (periodo === 'noviembre') chequeNotasTildeNoviembreUnaVez();
   var col = function(titulo, lista) {
     return '<div class="tc-col"><div class="ts-grupo">' + titulo + '</div>'
       + lista.map(function(ap) { return transfChequesProfHtml(periodo, ap); }).join('')
