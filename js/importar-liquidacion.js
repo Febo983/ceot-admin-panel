@@ -17,7 +17,15 @@ const MAPE_MAP = {
 };
 
 var impOsdeBilling = {}, impDifBilling = {}, impOsdeNeto = {};
-var impColonCheques = [], impArtTotal = 0;
+var impColonCheques = [], impArtTotal = 0, impArtGasEquipo = 0;
+
+// ART (grupo 9008): la liquidación no dice qué profesional operó, así que el
+// total se reparte con porcentajes fijos. Pedido de Marcelo, 01/12/2026: los
+// honorarios por gastos de equipo de ART son de los dueños del equipo — se
+// reparten igual que los honorarios (35/35/30), pero como Mazzola no es dueño,
+// su 30% va en partes iguales a los 3 dueños (+10% cada uno).
+var ART_HON_PCT   = { DEGANUTTI: 0.35, TRIVELLINI: 0.35, MAZZOLA: 0.30 };
+var ART_GASEQ_PCT = { DEGANUTTI: 0.45, TRIVELLINI: 0.45, CORELICH: 0.10 }; // 35% + 10% / 35% + 10% / 10%
 // bill/gasEqAjenoOsde/gasEqAjenoDif: resultado de billingDesdeRegistros() del
 // último "Procesar archivos" — calcularDistribucionFinal() los necesita para
 // el historial de Gasto de Equipos (ver gastoEquipoGuardarMes), pero es una
@@ -32,7 +40,7 @@ var impPeriodoActual = '';
 
 function abrirImportModal() {
   impOsdeBilling = {}; impDifBilling = {}; impOsdeNeto = {};
-  impColonCheques = []; impArtTotal = 0;
+  impColonCheques = []; impArtTotal = 0; impArtGasEquipo = 0;
   impCMTotales = {}; impCMUndo = { tipo: null, mes: null, data: null };
   document.getElementById('impStep2').style.display      = 'none';
   document.getElementById('impResultados').style.display = 'none';
@@ -200,14 +208,16 @@ function gastoEquipoGuardarTodo() {
   localStorage.setItem('ceot_gasto_equipo_hist', JSON.stringify(GASTO_EQUIPO_HIST));
   syncPush('ceot_gasto_equipo_hist');
 }
-// datos: { gasto, gastoDetalle:[{concepto,importe}], recuperadoOsde, recuperadoDif }
+// datos: { gasto, gastoDetalle:[{concepto,importe}], recuperadoOsde, recuperadoDif, recuperadoArt }
 function gastoEquipoGuardarMes(periodo, datos) {
   if (!periodo) return;
   GASTO_EQUIPO_HIST[periodo] = {
     gasto: datos.gasto || 0,
     gastoDetalle: datos.gastoDetalle || [],
     recuperadoOsde: datos.recuperadoOsde || 0,
-    recuperadoDif: datos.recuperadoDif || 0
+    recuperadoDif: datos.recuperadoDif || 0,
+    // Gastos de equipo de ART (neto), parte que va a los dueños — desde 01/12/2026.
+    recuperadoArt: datos.recuperadoArt || 0
   };
   gastoEquipoGuardarTodo();
 }
@@ -219,7 +229,7 @@ function gastoEquipoSectionHtml() {
   var filas = '', totGasto = 0, totRecup = 0;
   periodos.forEach(function(p) {
     var e = GASTO_EQUIPO_HIST[p];
-    var recup = (e.recuperadoOsde || 0) + (e.recuperadoDif || 0);
+    var recup = (e.recuperadoOsde || 0) + (e.recuperadoDif || 0) + (e.recuperadoArt || 0);
     var dif = recup - (e.gasto || 0);
     totGasto += (e.gasto || 0); totRecup += recup;
     var pEsc = p.replace(/'/g, "\\'");
@@ -261,7 +271,7 @@ function gastoEquipoSectionHtml() {
 
   return '<div style="font-size:.65rem;color:rgba(32,36,31,.5);margin-bottom:8px">'
     + 'Gasto = Storz compra + torre laparoscópica (ver "Otros gastos del mes" del importador). Recuperado = honorarios facturados '
-    + 'como GAS.EQUIPO ese mes (bruto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
+    + 'como GAS.EQUIPO ese mes (bruto) + gastos de equipo de ART (neto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
     + acumHtml
     + tablaHtml
     + '<div id="gastoEquipoForm" style="display:none;margin-top:10px;padding:8px;border:1px dashed rgba(32,36,31,.3);border-radius:6px">'
@@ -281,7 +291,7 @@ function gastoEquipoAbrirForm(periodo) {
   var e = periodo ? GASTO_EQUIPO_HIST[periodo] : null;
   document.getElementById('geFormMes').value = periodo || periodoDeFecha(new Date());
   document.getElementById('geFormGasto').value = e ? e.gasto : '';
-  document.getElementById('geFormRecuperado').value = e ? ((e.recuperadoOsde || 0) + (e.recuperadoDif || 0)) : '';
+  document.getElementById('geFormRecuperado').value = e ? ((e.recuperadoOsde || 0) + (e.recuperadoDif || 0) + (e.recuperadoArt || 0)) : '';
 }
 function gastoEquipoCerrarForm() {
   document.getElementById('gastoEquipoForm').style.display = 'none';
@@ -1154,8 +1164,10 @@ async function detectarTotalART() {
   if (!fileART) return;
   var row = document.getElementById('impArtTotalRow');
   var inp = document.getElementById('impArtManual');
+  var gasInp = document.getElementById('impArtGasManual');
   row.style.display = 'block';
   inp.value = 'Leyendo...';
+  if (gasInp) gasInp.value = 'Leyendo...';
   try {
     var artRows = await leerXLSX(fileART, { csvTexto: true });
     // Sumar todos los valores numéricos de columna P (índice 15), saltar encabezado
@@ -1165,12 +1177,41 @@ async function detectarTotalART() {
       var val = typeof v === 'number' ? v : parsearMontoImp(v);
       if (val > 0) totalVal += val;
     }
-    inp.value = totalVal > 0
-      ? totalVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : '';
+    inp.value = totalVal > 0 ? fmtMontoArt(totalVal) : '';
+    var gasNeto = artGasEquipoDeFilas(artRows);
+    if (gasInp) gasInp.value = gasNeto > 0 ? fmtMontoArt(gasNeto) : '';
   } catch(e) {
     inp.value = '';
+    if (gasInp) gasInp.value = '';
   }
+}
+
+function fmtMontoArt(v) {
+  return v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Gastos de equipo netos del archivo ART: columna GAS.EQUIP menos
+// DEB.GAS/EQUIPOS (por nombre de encabezado; si no están, posiciones 11 y 13
+// del formato actual de Colón). Ya están incluidos en el TOTAL de la
+// columna P, así que no se suman aparte: solo se separan para repartirlos
+// distinto (ver ART_GASEQ_PCT).
+function artGasEquipoDeFilas(rows) {
+  if (!rows || !rows.length) return 0;
+  var hdr = (rows[0] || []).map(function(h) { return String(h || '').replace(/\s+/g, '').toUpperCase(); });
+  var iGas = -1, iDeb = -1;
+  hdr.forEach(function(h, i) {
+    if (iDeb === -1 && h.indexOf('DEB.GAS') === 0) iDeb = i;
+    else if (iGas === -1 && h.indexOf('GAS.EQUIP') === 0) iGas = i;
+  });
+  if (iGas === -1) iGas = 11;
+  if (iDeb === -1) iDeb = 13;
+  var num = function(v) { return typeof v === 'number' ? v : (parsearMontoImp(v) || 0); };
+  var tot = 0;
+  for (var r = 1; r < rows.length; r++) {
+    if (!rows[r]) continue;
+    tot += num(rows[r][iGas]) - num(rows[r][iDeb]);
+  }
+  return Math.round(tot * 100) / 100;
 }
 
 async function procesarArchivosImport() {
@@ -1223,20 +1264,27 @@ async function procesarArchivosImport() {
     var GASEQ_SOCIOS = GASEQ_SOCIOS_CEOT;
 
     // ── ART: usar el total del campo editable (detectado o ingresado manualmente)
-    var artTotal = 0;
+    // El total ART incluye los gastos de equipo; esa parte se separa y se
+    // reparte con ART_GASEQ_PCT (ver arriba), el resto con ART_HON_PCT.
+    var artTotal = 0, artGasEq = 0;
     var fileART = document.getElementById('fileART').files[0];
     if (fileART) {
-      artTotal = parsearMontoImp(document.getElementById('impArtManual').value);
+      artTotal = parsearMontoImp(document.getElementById('impArtManual').value) || 0;
+      var artGasEl = document.getElementById('impArtGasManual');
+      artGasEq = artGasEl ? (parsearMontoImp(artGasEl.value) || 0) : 0;
+      if (artGasEq < 0) artGasEq = 0;
+      if (artGasEq > artTotal) artGasEq = artTotal;
       if (artTotal > 0) {
-        difBill['DEGANUTTI']  += artTotal * 0.35;
-        difBill['TRIVELLINI'] += artTotal * 0.35;
-        difBill['MAZZOLA']    += artTotal * 0.30;
+        var artHon = artTotal - artGasEq;
+        Object.keys(ART_HON_PCT).forEach(function(k)   { difBill[k] = (difBill[k] || 0) + artHon   * ART_HON_PCT[k]; });
+        Object.keys(ART_GASEQ_PCT).forEach(function(k) { difBill[k] = (difBill[k] || 0) + artGasEq * ART_GASEQ_PCT[k]; });
       }
     }
 
     impOsdeBilling = osdeBill;
     impDifBilling  = difBill;
     impArtTotal    = artTotal;
+    impArtGasEquipo = artGasEq;
 
 
     // ── Débitos > $50k (excl. consultas) → pestaña Débitos.
@@ -1329,7 +1377,9 @@ async function procesarArchivosImport() {
     var tfootRows = '';
     if (artTotal > 0) {
       tfootRows += '<tr style="background:#f0fdf4"><td colspan="4" style="padding:6px 10px;font-size:0.7rem;color:#16a34a;font-weight:600;">' +
-        'ART incluida: ' + fmtImp(artTotal) + ' → DEG 35% + TRI 35% + MAZ 30%</td></tr>';
+        'ART incluida: ' + fmtImp(artTotal) + '. Honorarios ' + fmtImp(artTotal - artGasEq) + ' → DEG 35% + TRI 35% + MAZ 30%' +
+        (artGasEq > 0 ? '. Gastos de equipo ' + fmtImp(artGasEq) + ' → DEG 35% + TRI 35%, y el 30% de MAZ va a los dueños: +10% DEG, +10% TRI, +10% COR' : '') +
+        '</td></tr>';
     }
     if (gasEqAjenoOsde || gasEqAjenoDif) {
       var gasEqTotal = gasEqAjenoOsde + gasEqAjenoDif;
@@ -1719,7 +1769,8 @@ function calcularDistribucionFinal() {
       gasto: gastosExtraDetalleEquipo.reduce(function(s, g) { return s + g.importe; }, 0),
       gastoDetalle: gastosExtraDetalleEquipo,
       recuperadoOsde: gasEqAjenoOsde + bill.gasEqPropioOsde,
-      recuperadoDif: gasEqAjenoDif + bill.gasEqPropioDif
+      recuperadoDif: gasEqAjenoDif + bill.gasEqPropioDif,
+      recuperadoArt: impArtGasEquipo || 0
     });
     var gastoEquipoEl = document.getElementById('gastoEquipoBody');
     if (gastoEquipoEl) gastoEquipoEl.innerHTML = gastoEquipoSectionHtml();
