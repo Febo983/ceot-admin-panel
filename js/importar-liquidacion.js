@@ -271,7 +271,7 @@ function gastoEquipoSectionHtml() {
 
   return '<div style="font-size:.65rem;color:rgba(32,36,31,.5);margin-bottom:8px">'
     + 'Gasto = Storz compra + torre laparoscópica (ver "Otros gastos del mes" del importador). Recuperado = honorarios facturados '
-    + 'como GAS.EQUIPO ese mes (bruto) + gastos de equipo de ART (neto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
+    + 'como GAS.EQUIPO ese mes, menos DEB. GASTOS, + gastos de equipo de ART (neto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
     + acumHtml
     + tablaHtml
     + '<div id="gastoEquipoForm" style="display:none;margin-top:10px;padding:8px;border:1px dashed rgba(32,36,31,.3);border-radius:6px">'
@@ -616,7 +616,11 @@ function billingDesdeRegistros(registros, opts) {
     var obs  = reg.obs;
     var key  = normDocImp(reg.profNombre);
     if (!key) return;
-    var sgn  = (obs.indexOf('DEB') !== -1 && obs.indexOf('HONORARIOS') !== -1) ? -1 : 1;
+    // Todo débito resta: DEB. HONORARIOS y también DEB. GASTOS (débito de gastos
+    // de equipo). Los dos vienen con importe positivo en el archivo; antes solo
+    // se restaba DEB. HONORARIOS y los DEB. GASTOS se SUMABAN a la facturación
+    // (corregido 01/12/2026).
+    var sgn  = obs.indexOf('DEB') !== -1 ? -1 : 1;
 
     var esAy2 = String(reg.rol || '').trim().toUpperCase() === 'AY2';
     // Licencia (pedido de Marcelo, 30/11/2026): si el profesional está de
@@ -654,7 +658,10 @@ function billingDesdeRegistros(registros, opts) {
       }
     }
 
-    var esGasEquipo = obs.replace(/\s+/g, '').indexOf('GAS.EQUIPO') !== -1;
+    // DEB. GASTOS se trata igual que GAS. EQUIPO (resta de lo mismo): si es de
+    // alguien fuera de los 3 dueños, el débito también se reparte en tercios.
+    var obsSinEsp = obs.replace(/\s+/g, '');
+    var esGasEquipo = obsSinEsp.indexOf('GAS.EQUIPO') !== -1 || obsSinEsp.indexOf('DEB.GAS') !== -1;
     var esGasEquipoAjeno = esGasEquipo && GASEQ_SOCIOS_CEOT.indexOf(key) === -1;
     if (esGasEquipoAjeno) {
       if (inst === 'OSDE') gasEqAjenoOsde += imp * sgn;
