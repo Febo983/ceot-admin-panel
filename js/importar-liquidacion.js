@@ -17,7 +17,15 @@ const MAPE_MAP = {
 };
 
 var impOsdeBilling = {}, impDifBilling = {}, impOsdeNeto = {};
-var impColonCheques = [], impArtTotal = 0;
+var impColonCheques = [], impArtTotal = 0, impArtGasEquipo = 0;
+
+// ART (grupo 9008): la liquidación no dice qué profesional operó, así que el
+// total se reparte con porcentajes fijos. Pedido de Marcelo, 01/12/2026: los
+// honorarios por gastos de equipo de ART son de los dueños del equipo — se
+// reparten igual que los honorarios (35/35/30), pero como Mazzola no es dueño,
+// su 30% va en partes iguales a los 3 dueños (+10% cada uno).
+var ART_HON_PCT   = { DEGANUTTI: 0.35, TRIVELLINI: 0.35, MAZZOLA: 0.30 };
+var ART_GASEQ_PCT = { DEGANUTTI: 0.45, TRIVELLINI: 0.45, CORELICH: 0.10 }; // 35% + 10% / 35% + 10% / 10%
 // bill/gasEqAjenoOsde/gasEqAjenoDif: resultado de billingDesdeRegistros() del
 // último "Procesar archivos" — calcularDistribucionFinal() los necesita para
 // el historial de Gasto de Equipos (ver gastoEquipoGuardarMes), pero es una
@@ -32,7 +40,7 @@ var impPeriodoActual = '';
 
 function abrirImportModal() {
   impOsdeBilling = {}; impDifBilling = {}; impOsdeNeto = {};
-  impColonCheques = []; impArtTotal = 0;
+  impColonCheques = []; impArtTotal = 0; impArtGasEquipo = 0;
   impCMTotales = {}; impCMUndo = { tipo: null, mes: null, data: null };
   document.getElementById('impStep2').style.display      = 'none';
   document.getElementById('impResultados').style.display = 'none';
@@ -200,14 +208,16 @@ function gastoEquipoGuardarTodo() {
   localStorage.setItem('ceot_gasto_equipo_hist', JSON.stringify(GASTO_EQUIPO_HIST));
   syncPush('ceot_gasto_equipo_hist');
 }
-// datos: { gasto, gastoDetalle:[{concepto,importe}], recuperadoOsde, recuperadoDif }
+// datos: { gasto, gastoDetalle:[{concepto,importe}], recuperadoOsde, recuperadoDif, recuperadoArt }
 function gastoEquipoGuardarMes(periodo, datos) {
   if (!periodo) return;
   GASTO_EQUIPO_HIST[periodo] = {
     gasto: datos.gasto || 0,
     gastoDetalle: datos.gastoDetalle || [],
     recuperadoOsde: datos.recuperadoOsde || 0,
-    recuperadoDif: datos.recuperadoDif || 0
+    recuperadoDif: datos.recuperadoDif || 0,
+    // Gastos de equipo de ART (neto), parte que va a los dueños — desde 01/12/2026.
+    recuperadoArt: datos.recuperadoArt || 0
   };
   gastoEquipoGuardarTodo();
 }
@@ -219,7 +229,7 @@ function gastoEquipoSectionHtml() {
   var filas = '', totGasto = 0, totRecup = 0;
   periodos.forEach(function(p) {
     var e = GASTO_EQUIPO_HIST[p];
-    var recup = (e.recuperadoOsde || 0) + (e.recuperadoDif || 0);
+    var recup = (e.recuperadoOsde || 0) + (e.recuperadoDif || 0) + (e.recuperadoArt || 0);
     var dif = recup - (e.gasto || 0);
     totGasto += (e.gasto || 0); totRecup += recup;
     var pEsc = p.replace(/'/g, "\\'");
@@ -261,7 +271,7 @@ function gastoEquipoSectionHtml() {
 
   return '<div style="font-size:.65rem;color:rgba(32,36,31,.5);margin-bottom:8px">'
     + 'Gasto = Storz compra + torre laparoscópica (ver "Otros gastos del mes" del importador). Recuperado = honorarios facturados '
-    + 'como GAS.EQUIPO ese mes (bruto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
+    + 'como GAS.EQUIPO ese mes, menos DEB. GASTOS, + gastos de equipo de ART (neto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
     + acumHtml
     + tablaHtml
     + '<div id="gastoEquipoForm" style="display:none;margin-top:10px;padding:8px;border:1px dashed rgba(32,36,31,.3);border-radius:6px">'
@@ -281,7 +291,7 @@ function gastoEquipoAbrirForm(periodo) {
   var e = periodo ? GASTO_EQUIPO_HIST[periodo] : null;
   document.getElementById('geFormMes').value = periodo || periodoDeFecha(new Date());
   document.getElementById('geFormGasto').value = e ? e.gasto : '';
-  document.getElementById('geFormRecuperado').value = e ? ((e.recuperadoOsde || 0) + (e.recuperadoDif || 0)) : '';
+  document.getElementById('geFormRecuperado').value = e ? ((e.recuperadoOsde || 0) + (e.recuperadoDif || 0) + (e.recuperadoArt || 0)) : '';
 }
 function gastoEquipoCerrarForm() {
   document.getElementById('gastoEquipoForm').style.display = 'none';
@@ -553,6 +563,10 @@ var GASEQ_SOCIOS_CEOT = ['TRIVELLINI', 'CORELICH', 'DEGANUTTI'];
 // Confirmado por Marcelo (20/11/2026): el AY1 SÍ cuenta para el cruce (ej. AY2
 // BRUNI con AY1 GARMENDIA → fondo), pero lo que cobra el propio AY1 es suyo,
 // nunca va al fondo — solo se desvía el importe del AY2.
+// Regla fija (pedido de Marcelo, 30/11/2026): "cada vez que salga como AY2
+// De la Colina es para el fondo CEOT" — en cualquier período, sin importar
+// ESP/AY1 y sin cargar licencia. Lo que cobra como ESP/AY1 sigue siendo suyo.
+var AYUD_AY2_SIEMPRE_FONDO = ['DE LA COLINA'];
 var AYUD_CRUZADA_A = ['BRUNI', 'DE LA COLINA'];
 var AYUD_CRUZADA_B = ['GARMENDIA', 'PERLASCO'];
 
@@ -564,7 +578,11 @@ function ayudPacienteKey(reg) {
   return reg.factura + '|nom:' + String(reg.pacienteNombre || '').trim().toUpperCase();
 }
 
-function billingDesdeRegistros(registros) {
+// opts.licenciados (opcional): apellidos normalizados de profesionales de
+// licencia en el período que se importa (ver ceotAyudLicenciadosEnPeriodo) —
+// todo lo que figuren como AY2 va al Fondo CEOT, sin importar ESP/AY1.
+function billingDesdeRegistros(registros, opts) {
+  var licenciados = (opts && opts.licenciados) || [];
   var osdeBill = {}, difBill = {};
   SOCIOS_IMP.forEach(function(k){ osdeBill[k] = 0; difBill[k] = 0; });
   var gasEqAjenoOsde = 0, gasEqAjenoDif = 0;
@@ -598,9 +616,24 @@ function billingDesdeRegistros(registros) {
     var obs  = reg.obs;
     var key  = normDocImp(reg.profNombre);
     if (!key) return;
-    var sgn  = (obs.indexOf('DEB') !== -1 && obs.indexOf('HONORARIOS') !== -1) ? -1 : 1;
+    // Todo débito resta: DEB. HONORARIOS y también DEB. GASTOS (débito de gastos
+    // de equipo). Los dos vienen con importe positivo en el archivo; antes solo
+    // se restaba DEB. HONORARIOS y los DEB. GASTOS se SUMABAN a la facturación
+    // (corregido 01/12/2026).
+    var sgn  = obs.indexOf('DEB') !== -1 ? -1 : 1;
 
     var esAy2 = String(reg.rol || '').trim().toUpperCase() === 'AY2';
+    // Licencia (pedido de Marcelo, 30/11/2026): si el profesional está de
+    // licencia en este período, cualquier AY2 suyo es ayudantía cruzada →
+    // Fondo CEOT, sin mirar quién es el ESP/AY1. Lo que cobre como ESP/AY1
+    // sigue normal.
+    var ay2Fijo = esAy2 && AYUD_AY2_SIEMPRE_FONDO.indexOf(key) !== -1;
+    if (ay2Fijo || (esAy2 && licenciados.indexOf(key) !== -1)) {
+      if (inst === 'OSDE') ceotAyudantiaOsde += imp * sgn;
+      else                 ceotAyudantiaDif  += imp * sgn;
+      ceotAyudantiaDetalle.push({ esp: '', ay2: key, licencia: !ay2Fijo, fijo: ay2Fijo, importe: imp * sgn, os: inst, factura: reg.factura, paciente: reg.pacienteNombre || reg.pacienteDni || '' });
+      return;
+    }
     if (esAy2 && (AYUD_CRUZADA_A.indexOf(key) !== -1 || AYUD_CRUZADA_B.indexOf(key) !== -1)) {
       var responsables = (reg.factura && (reg.pacienteDni || reg.pacienteNombre)) ? (responsablesPorPractica[ayudPacienteKey(reg)] || []) : [];
       var rivalEncontrado = null;
@@ -625,7 +658,10 @@ function billingDesdeRegistros(registros) {
       }
     }
 
-    var esGasEquipo = obs.replace(/\s+/g, '').indexOf('GAS.EQUIPO') !== -1;
+    // DEB. GASTOS se trata igual que GAS. EQUIPO (resta de lo mismo): si es de
+    // alguien fuera de los 3 dueños, el débito también se reparte en tercios.
+    var obsSinEsp = obs.replace(/\s+/g, '');
+    var esGasEquipo = obsSinEsp.indexOf('GAS.EQUIPO') !== -1 || obsSinEsp.indexOf('DEB.GAS') !== -1;
     var esGasEquipoAjeno = esGasEquipo && GASEQ_SOCIOS_CEOT.indexOf(key) === -1;
     if (esGasEquipoAjeno) {
       if (inst === 'OSDE') gasEqAjenoOsde += imp * sgn;
@@ -656,12 +692,19 @@ function billingDesdeRegistros(registros) {
 // el resultado final (impResultBody, con los cheques Colón ya cargados, como
 // divs sueltos), para que el aviso no dependa de que Marcelo lo haya visto
 // solo en el paso 1.
+// "ESP/AY1 X / AY2 Y" para un cruce entre equipos, "AY2 Y (licencia)" para
+// un AY2 de alguien de licencia — compartido con la tabla del Fondo CEOT.
+function ayudCruzadaDetalleQuien(d) {
+  if (d.fijo) return 'AY2 ' + d.ay2 + ' (siempre al fondo)';
+  if (d.licencia) return 'AY2 ' + d.ay2 + ' (licencia)';
+  return 'ESP/AY1 ' + d.esp + ' / AY2 ' + d.ay2;
+}
 function ayudantiaCruzadaMensajes(osde, dif, detalle, sinEspDetalle) {
   var msgs = [];
   if (osde || dif) {
     var total = osde + dif;
     var det = (detalle || []).map(function(d) {
-      return 'ESP/AY1 ' + d.esp + ' / AY2 ' + d.ay2 + ': ' + fmtImp(d.importe) + ' (' + d.os + (d.paciente ? ', ' + d.paciente : '') + ')';
+      return ayudCruzadaDetalleQuien(d) + ': ' + fmtImp(d.importe) + ' (' + d.os + (d.paciente ? ', ' + d.paciente : '') + ')';
     }).join('<br>');
     msgs.push({ bg: '#fee2e2', color: '#991b1b', texto: '🏛 Ayudantía cruzada acreditada a CEOT (no se paga al AY2): ' + fmtImp(total) +
       ' — OSDE ' + fmtImp(osde) + ' + Diferidos ' + fmtImp(dif) + '.<br>' + det });
@@ -727,11 +770,143 @@ function ceotAyudCruzadaCargar(onDone) {
       syncPush('ceot_ayud_cruzada');
     }
   } catch (e) {}
+  ceotAyudExtrCargarLocal_();
+  ceotAyudLicCargarLocal_();
   if (onDone) onDone();
   if (!_ceotAyudPulled) {
     _ceotAyudPulled = true;
     syncPull('ceot_ayud_cruzada', function() { ceotAyudCruzadaCargar(onDone); });
+    syncPull(CEOT_AYUD_EXTR_KEY, function() { ceotAyudCruzadaCargar(onDone); });
+    syncPull(CEOT_AYUD_LIC_KEY, function() { ceotAyudCruzadaCargar(onDone); });
   }
+}
+
+// ── Extracciones del Fondo CEOT ──
+// Pedido de Marcelo, 25/11/2026: "cada tanto voy a usar ese dinero" — cada
+// extracción lleva fecha, monto y motivo, y el saldo del fondo es lo ingresado
+// por ayudantías cruzadas menos lo extraído. Nada se borra: anular una
+// extracción la marca como anulada (deja de restar) pero queda en el historial.
+// Se guarda en su propia clave (localStorage + Sheet) para no mezclarse con los
+// períodos que reescribe el importador.
+var CEOT_AYUD_EXTR_KEY = 'ceot_ayud_cruzada_extr';
+var CEOT_AYUD_EXTRACCIONES = [];
+// Une por id (nunca pierde un registro de ningún lado); si el mismo id está en
+// los dos, gana el de "actualizado" más nuevo (ej. una anulación).
+function ceotAyudExtrMerge_(base, extra) {
+  var porId = {}, orden = [];
+  (base || []).concat(extra || []).forEach(function(r) {
+    if (!r || !r.id) return;
+    var a = porId[r.id];
+    if (!a) { porId[r.id] = r; orden.push(r.id); return; }
+    if (String(r.actualizado || '') > String(a.actualizado || '')) porId[r.id] = r;
+  });
+  return orden.map(function(id) { return porId[id]; });
+}
+function ceotAyudExtrCargarLocal_() {
+  try {
+    var raw = localStorage.getItem(CEOT_AYUD_EXTR_KEY);
+    var guardado = raw ? (JSON.parse(raw) || []) : [];
+    var unido = ceotAyudExtrMerge_(CEOT_AYUD_EXTRACCIONES, guardado);
+    CEOT_AYUD_EXTRACCIONES = unido;
+    var unidoJson = JSON.stringify(unido);
+    if (unido.length && unidoJson !== raw) {
+      localStorage.setItem(CEOT_AYUD_EXTR_KEY, unidoJson);
+      syncPush(CEOT_AYUD_EXTR_KEY);
+    }
+  } catch (e) {}
+}
+function ceotAyudExtrGuardar_() {
+  try { localStorage.setItem(CEOT_AYUD_EXTR_KEY, JSON.stringify(CEOT_AYUD_EXTRACCIONES)); } catch (e) {}
+  syncPush(CEOT_AYUD_EXTR_KEY);
+}
+function ceotAyudExtrAgregar(fecha, monto, motivo) {
+  ceotAyudExtrCargarLocal_();
+  var ahora = new Date().toISOString();
+  CEOT_AYUD_EXTRACCIONES.push({ id: 'extr_' + Date.now(), fecha: fecha, monto: monto, motivo: motivo, creado: ahora, actualizado: ahora });
+  ceotAyudExtrGuardar_();
+}
+function ceotAyudExtrAnular(id, anular) {
+  ceotAyudExtrCargarLocal_();
+  CEOT_AYUD_EXTRACCIONES = CEOT_AYUD_EXTRACCIONES.map(function(r) {
+    if (r.id !== id) return r;
+    var c = {}; Object.keys(r).forEach(function(k) { c[k] = r[k]; });
+    c.anulada = !!anular;
+    c.actualizado = new Date().toISOString();
+    return c;
+  });
+  ceotAyudExtrGuardar_();
+}
+function ceotAyudExtraidoTotal() {
+  return CEOT_AYUD_EXTRACCIONES.reduce(function(s, r) { return s + (r.anulada ? 0 : (r.monto || 0)); }, 0);
+}
+// ── Licencias: AY2 del profesional de licencia → Fondo CEOT ──
+// Pedido de Marcelo, 30/11/2026: "hay ocasiones en donde los profesionales se
+// toman licencias (ej. De la Colina). Cuando figure como AY2 es para el fondo
+// CEOT, es ayudantía cruzada." Cada licencia = profesional + rango de meses
+// de LIQUIDACIÓN (el "Mes a importar"), en formato YYYY-MM. Rige al importar
+// (o reimportar) la liquidación de un mes dentro del rango. Igual que las
+// extracciones: nada se borra, anular la deja en el historial; misma
+// sincronización (localStorage + Sheet).
+var CEOT_AYUD_LIC_KEY = 'ceot_ayud_licencias';
+var CEOT_AYUD_LICENCIAS = [];
+function ceotAyudLicCargarLocal_() {
+  try {
+    var raw = localStorage.getItem(CEOT_AYUD_LIC_KEY);
+    var guardado = raw ? (JSON.parse(raw) || []) : [];
+    var unido = ceotAyudExtrMerge_(CEOT_AYUD_LICENCIAS, guardado);
+    CEOT_AYUD_LICENCIAS = unido;
+    var unidoJson = JSON.stringify(unido);
+    if (unido.length && unidoJson !== raw) {
+      localStorage.setItem(CEOT_AYUD_LIC_KEY, unidoJson);
+      syncPush(CEOT_AYUD_LIC_KEY);
+    }
+  } catch (e) {}
+}
+function ceotAyudLicGuardar_() {
+  try { localStorage.setItem(CEOT_AYUD_LIC_KEY, JSON.stringify(CEOT_AYUD_LICENCIAS)); } catch (e) {}
+  syncPush(CEOT_AYUD_LIC_KEY);
+}
+function ceotAyudLicAgregar(prof, desde, hasta, nota) {
+  ceotAyudLicCargarLocal_();
+  var ahora = new Date().toISOString();
+  CEOT_AYUD_LICENCIAS.push({ id: 'lic_' + Date.now(), prof: prof, desde: desde, hasta: hasta, nota: nota || '', creado: ahora, actualizado: ahora });
+  ceotAyudLicGuardar_();
+}
+function ceotAyudLicAnular(id, anular) {
+  ceotAyudLicCargarLocal_();
+  CEOT_AYUD_LICENCIAS = CEOT_AYUD_LICENCIAS.map(function(r) {
+    if (r.id !== id) return r;
+    var c = {}; Object.keys(r).forEach(function(k) { c[k] = r[k]; });
+    c.anulada = !!anular;
+    c.actualizado = new Date().toISOString();
+    return c;
+  });
+  ceotAyudLicGuardar_();
+}
+// "noviembre-2026" → "2026-11" ('' si no se reconoce).
+function ceotAyudPeriodoYM(periodoKey) {
+  var m = String(periodoKey || '').toLowerCase().match(/^([a-zñ]+)-(\d{4})$/);
+  if (!m) return '';
+  var idx = DEB_MESES.indexOf(m[1]);
+  return idx === -1 ? '' : m[2] + '-' + String(idx + 1).padStart(2, '0');
+}
+// Profesionales (apellido normalizado) con licencia vigente en ese período.
+function ceotAyudLicenciadosEnPeriodo(periodoKey) {
+  ceotAyudLicCargarLocal_();
+  var ym = ceotAyudPeriodoYM(periodoKey);
+  if (!ym) return [];
+  var out = [];
+  CEOT_AYUD_LICENCIAS.forEach(function(l) {
+    if (l.anulada || !l.prof || !l.desde) return;
+    var hasta = l.hasta || l.desde;
+    if (ym >= l.desde && ym <= hasta && out.indexOf(l.prof) === -1) out.push(l.prof);
+  });
+  return out;
+}
+
+// Lo que queda en el fondo: ingresado por ayudantías cruzadas − extracciones.
+function ceotAyudCruzadaSaldo() {
+  return ceotAyudCruzadaTotal() - ceotAyudExtraidoTotal();
 }
 // Total acumulado histórico de todos los períodos — usado tanto en el panel
 // admin (detalle completo) como en la home del portal profesional (solo el
@@ -996,8 +1171,10 @@ async function detectarTotalART() {
   if (!fileART) return;
   var row = document.getElementById('impArtTotalRow');
   var inp = document.getElementById('impArtManual');
+  var gasInp = document.getElementById('impArtGasManual');
   row.style.display = 'block';
   inp.value = 'Leyendo...';
+  if (gasInp) gasInp.value = 'Leyendo...';
   try {
     var artRows = await leerXLSX(fileART, { csvTexto: true });
     // Sumar todos los valores numéricos de columna P (índice 15), saltar encabezado
@@ -1007,12 +1184,41 @@ async function detectarTotalART() {
       var val = typeof v === 'number' ? v : parsearMontoImp(v);
       if (val > 0) totalVal += val;
     }
-    inp.value = totalVal > 0
-      ? totalVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : '';
+    inp.value = totalVal > 0 ? fmtMontoArt(totalVal) : '';
+    var gasNeto = artGasEquipoDeFilas(artRows);
+    if (gasInp) gasInp.value = gasNeto > 0 ? fmtMontoArt(gasNeto) : '';
   } catch(e) {
     inp.value = '';
+    if (gasInp) gasInp.value = '';
   }
+}
+
+function fmtMontoArt(v) {
+  return v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// Gastos de equipo netos del archivo ART: columna GAS.EQUIP menos
+// DEB.GAS/EQUIPOS (por nombre de encabezado; si no están, posiciones 11 y 13
+// del formato actual de Colón). Ya están incluidos en el TOTAL de la
+// columna P, así que no se suman aparte: solo se separan para repartirlos
+// distinto (ver ART_GASEQ_PCT).
+function artGasEquipoDeFilas(rows) {
+  if (!rows || !rows.length) return 0;
+  var hdr = (rows[0] || []).map(function(h) { return String(h || '').replace(/\s+/g, '').toUpperCase(); });
+  var iGas = -1, iDeb = -1;
+  hdr.forEach(function(h, i) {
+    if (iDeb === -1 && h.indexOf('DEB.GAS') === 0) iDeb = i;
+    else if (iGas === -1 && h.indexOf('GAS.EQUIP') === 0) iGas = i;
+  });
+  if (iGas === -1) iGas = 11;
+  if (iDeb === -1) iDeb = 13;
+  var num = function(v) { return typeof v === 'number' ? v : (parsearMontoImp(v) || 0); };
+  var tot = 0;
+  for (var r = 1; r < rows.length; r++) {
+    if (!rows[r]) continue;
+    tot += num(rows[r][iGas]) - num(rows[r][iDeb]);
+  }
+  return Math.round(tot * 100) / 100;
 }
 
 async function procesarArchivosImport() {
@@ -1030,31 +1236,9 @@ async function procesarArchivosImport() {
     var registros = await leerRegistrosCeot(fileCEOT);
     if (!registros.length) throw new Error('Archivo vacío o sin filas reconocibles.');
 
-    bill = billingDesdeRegistros(registros);
-    var osdeBill = bill.osdeBill, difBill = bill.difBill;
-    gasEqAjenoOsde = bill.gasEqAjenoOsde; gasEqAjenoDif = bill.gasEqAjenoDif;
-    var ceotAyudantiaOsde = bill.ceotAyudantiaOsde, ceotAyudantiaDif = bill.ceotAyudantiaDif, ceotAyudantiaDetalle = bill.ceotAyudantiaDetalle;
-    var ceotAyudantiaSinEspDetalle = bill.ceotAyudantiaSinEspDetalle;
-    var GASEQ_SOCIOS = GASEQ_SOCIOS_CEOT;
-
-    // ── ART: usar el total del campo editable (detectado o ingresado manualmente)
-    var artTotal = 0;
-    var fileART = document.getElementById('fileART').files[0];
-    if (fileART) {
-      artTotal = parsearMontoImp(document.getElementById('impArtManual').value);
-      if (artTotal > 0) {
-        difBill['DEGANUTTI']  += artTotal * 0.35;
-        difBill['TRIVELLINI'] += artTotal * 0.35;
-        difBill['MAZZOLA']    += artTotal * 0.30;
-      }
-    }
-
-    impOsdeBilling = osdeBill;
-    impDifBilling  = difBill;
-    impArtTotal    = artTotal;
-
     // Período detectado del archivo — se usa tanto para Débitos como para el
-    // Fondo CEOT de Ayudantía cruzada (independiente de si hay débitos o no).
+    // Fondo CEOT de Ayudantía cruzada (independiente de si hay débitos o no),
+    // y antes del billing para saber quién está de licencia en este período.
     // El pPerio de cada registro es el período de ACREDITACIÓN de esa línea
     // puntual (Colón deposita ~2 meses después de lo facturado), no el mes
     // que representa el archivo — por eso el mes elegido en el selector
@@ -1078,6 +1262,37 @@ async function procesarArchivosImport() {
       periodoKeyArchivo = periodoKeyArchivo.toLowerCase();
     }
     impPeriodoActual = periodoKeyArchivo;
+
+    bill = billingDesdeRegistros(registros, { licenciados: ceotAyudLicenciadosEnPeriodo(periodoKeyArchivo) });
+    var osdeBill = bill.osdeBill, difBill = bill.difBill;
+    gasEqAjenoOsde = bill.gasEqAjenoOsde; gasEqAjenoDif = bill.gasEqAjenoDif;
+    var ceotAyudantiaOsde = bill.ceotAyudantiaOsde, ceotAyudantiaDif = bill.ceotAyudantiaDif, ceotAyudantiaDetalle = bill.ceotAyudantiaDetalle;
+    var ceotAyudantiaSinEspDetalle = bill.ceotAyudantiaSinEspDetalle;
+    var GASEQ_SOCIOS = GASEQ_SOCIOS_CEOT;
+
+    // ── ART: usar el total del campo editable (detectado o ingresado manualmente)
+    // El total ART incluye los gastos de equipo; esa parte se separa y se
+    // reparte con ART_GASEQ_PCT (ver arriba), el resto con ART_HON_PCT.
+    var artTotal = 0, artGasEq = 0;
+    var fileART = document.getElementById('fileART').files[0];
+    if (fileART) {
+      artTotal = parsearMontoImp(document.getElementById('impArtManual').value) || 0;
+      var artGasEl = document.getElementById('impArtGasManual');
+      artGasEq = artGasEl ? (parsearMontoImp(artGasEl.value) || 0) : 0;
+      if (artGasEq < 0) artGasEq = 0;
+      if (artGasEq > artTotal) artGasEq = artTotal;
+      if (artTotal > 0) {
+        var artHon = artTotal - artGasEq;
+        Object.keys(ART_HON_PCT).forEach(function(k)   { difBill[k] = (difBill[k] || 0) + artHon   * ART_HON_PCT[k]; });
+        Object.keys(ART_GASEQ_PCT).forEach(function(k) { difBill[k] = (difBill[k] || 0) + artGasEq * ART_GASEQ_PCT[k]; });
+      }
+    }
+
+    impOsdeBilling = osdeBill;
+    impDifBilling  = difBill;
+    impArtTotal    = artTotal;
+    impArtGasEquipo = artGasEq;
+
 
     // ── Débitos > $50k (excl. consultas) → pestaña Débitos.
     // Corre para cualquiera de los 2 formatos (antes solo para .txt) — el
@@ -1169,7 +1384,9 @@ async function procesarArchivosImport() {
     var tfootRows = '';
     if (artTotal > 0) {
       tfootRows += '<tr style="background:#f0fdf4"><td colspan="4" style="padding:6px 10px;font-size:0.7rem;color:#16a34a;font-weight:600;">' +
-        'ART incluida: ' + fmtImp(artTotal) + ' → DEG 35% + TRI 35% + MAZ 30%</td></tr>';
+        'ART incluida: ' + fmtImp(artTotal) + '. Honorarios ' + fmtImp(artTotal - artGasEq) + ' → DEG 35% + TRI 35% + MAZ 30%' +
+        (artGasEq > 0 ? '. Gastos de equipo ' + fmtImp(artGasEq) + ' → DEG 35% + TRI 35%, y el 30% de MAZ va a los dueños: +10% DEG, +10% TRI, +10% COR' : '') +
+        '</td></tr>';
     }
     if (gasEqAjenoOsde || gasEqAjenoDif) {
       var gasEqTotal = gasEqAjenoOsde + gasEqAjenoDif;
@@ -1559,7 +1776,8 @@ function calcularDistribucionFinal() {
       gasto: gastosExtraDetalleEquipo.reduce(function(s, g) { return s + g.importe; }, 0),
       gastoDetalle: gastosExtraDetalleEquipo,
       recuperadoOsde: gasEqAjenoOsde + bill.gasEqPropioOsde,
-      recuperadoDif: gasEqAjenoDif + bill.gasEqPropioDif
+      recuperadoDif: gasEqAjenoDif + bill.gasEqPropioDif,
+      recuperadoArt: impArtGasEquipo || 0
     });
     var gastoEquipoEl = document.getElementById('gastoEquipoBody');
     if (gastoEquipoEl) gastoEquipoEl.innerHTML = gastoEquipoSectionHtml();

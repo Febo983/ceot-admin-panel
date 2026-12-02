@@ -1178,9 +1178,10 @@ function renderMiPanel(doctor) {
     });
   }
 
-  // Fondo CEOT — Ayudantía cruzada: mismo total que ve el admin en "Sueldo
-  // Director" (ceotAyudCruzadaTotal, js/importar-liquidacion.js), sin el
-  // detalle por profesional/práctica.
+  // Fondo CEOT — Ayudantía cruzada: total acumulado histórico (ceotAyudCruzadaTotal,
+  // js/importar-liquidacion.js), sin el detalle por profesional/práctica. A los
+  // profesionales se les muestra lo ingresado, no el saldo: las extracciones
+  // solo se ven en el panel admin (pedido de Marcelo, 25/11/2026).
   var elFondoCeot = document.getElementById('mp-fondo-ceot');
   if (elFondoCeot && typeof ceotAyudCruzadaCargar === 'function') {
     var repintarFondoCeot = function() {
