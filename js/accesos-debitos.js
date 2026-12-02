@@ -620,6 +620,15 @@ function renderDebitos(mes) {
         ? '<button class="deb-btn" style="font-size:0.72rem;padding:4px 8px;background:rgba(220,80,60,.15);color:#c44" onclick="debEliminarGuardado(\'' + debMesActual.replace('__g__','') + '\')">🗑 Eliminar período</button>'
         : '')
     + '<button class="deb-btn deb-btn-pri" onclick="actionFeedback(this); imprimirDebitos()" style="margin-left:4px">🖨 Imprimir</button>'
+    + (modoImport
+        ? '<select id="debTxtAgrupar" class="deb-mes-sel" title="Cómo agrupar el TXT" style="font-size:0.76rem">'
+          + '<option value="">TXT sin agrupar</option>'
+          + '<option value="prof">TXT por profesional</option>'
+          + '<option value="fact">TXT por factura</option>'
+          + '<option value="os">TXT por obra social</option>'
+          + '</select>'
+        : '')
+    + '<button class="deb-btn" onclick="actionFeedback(this); debExportarTxt()">📄 Exportar TXT</button>'
     + '<span class="deb-saved-msg" id="debSavedMsg">Guardado ✓</span>'
     + '</div>';
 
@@ -816,6 +825,152 @@ function debSetEstado(sel) {
 
 function imprimirDebitos() {
   window.print();
+}
+
+/* ── EXPORTAR TXT ─────────────────────────────────────────────────
+   Baja un .txt con el detalle del período en pantalla, caso por caso
+   (factura, período, obra social, profesional y rol, paciente y DNI,
+   práctica, tipo, importe, estado y análisis si lo hay), opcionalmente
+   agrupado por profesional, factura u obra social, con subtotales y
+   resúmenes al final. Pensado para pegar en WhatsApp o mandar por mail. */
+var DEB_TXT_ESTADOS = { I: 'Improcedente (reclamar)', R: 'Se refactura', P: 'Procedente', A: 'Auditoría médica' };
+var DEB_TXT_VEREDICTOS = { improcedente: 'IMPROCEDENTE — reclamar', refacturar: 'Hay que REFACTURAR', procedente: 'PROCEDENTE', auditoria: 'Requiere AUDITORÍA médica', indeterminado: 'Indeterminado' };
+var DEB_TXT_GRUPOS = { prof: 'PROFESIONAL', fact: 'FACTURA', os: 'OBRA SOCIAL' };
+
+function debTxtPesos(n) { return '$ ' + Math.round(n || 0).toLocaleString('es-AR'); }
+function debTxtPct(x, tot) { return tot ? ((x / tot) * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
+function debTxtPeriodo() {
+  return (debMesActual || 'periodo').replace('__g__', '');
+}
+function debTxtAgrupar(items, campo, monto) {
+  var m = {}, orden = [];
+  items.forEach(function(d) {
+    var k = (d[campo] || '').toString().trim() || '(sin dato)';
+    if (!m[k]) { m[k] = { nom: k, n: 0, t: 0, items: [] }; orden.push(k); }
+    m[k].n++; m[k].t += monto(d); m[k].items.push(d);
+  });
+  return orden.map(function(k) { return m[k]; }).sort(function(a, b) { return b.t - a.t; });
+}
+function debTxtDescargar(texto, nombre) {
+  var blob = new Blob(['﻿' + texto], { type: 'text/plain;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function debExportarTxt() {
+  var periodo = debTxtPeriodo();
+  var L = [], RAYA = '============================================================';
+  var SUB = '------------------------------------------------------------';
+  var agr = '';
+
+  // Período histórico (tabla por factura, sin detalle por paciente)
+  if (!debImportData) {
+    var filas = DEBITOS[debMesActual] || [];
+    if (!filas.length) { alert('No hay débitos para exportar en este período.'); return; }
+    var tH = 0, tG = 0, tT = 0;
+    filas.forEach(function(d) { tH += d.dh; tG += d.dg; tT += d.total; });
+    L.push(RAYA, 'CEOT — DETALLE DE DÉBITOS', 'Período: ' + periodo, 'Generado: ' + new Date().toLocaleString('es-AR'), RAYA);
+    L.push('Facturas:         ' + filas.length);
+    L.push('Déb. honorarios:  ' + debTxtPesos(tH));
+    L.push('Déb. gastos:      ' + (tG ? debTxtPesos(tG) : '—'));
+    L.push('Total debitado:   ' + debTxtPesos(tT), RAYA, '');
+    filas.forEach(function(d, i) {
+      var nota = debLeerNota(debMesActual, d.f + '_' + i).trim();
+      L.push((i + 1) + ') Factura ' + d.f + ' · ' + d.os);
+      L.push('   - Déb. honorarios: ' + (d.dh ? debTxtPesos(d.dh) : '—'));
+      L.push('   - Déb. gastos: ' + (d.dg ? debTxtPesos(d.dg) : '—'));
+      L.push('   - Total: ' + debTxtPesos(d.total) + (tT ? ' (' + debTxtPct(d.total, tT) + ')' : ''));
+      if (d.nota_fija) L.push('   - Nota: ' + d.nota_fija);
+      if (nota) L.push('   - Anotación: ' + nota.replace(/\s*\n\s*/g, ' / '));
+      L.push('');
+    });
+    L.push(SUB, 'RESUMEN POR OBRA SOCIAL');
+    debTxtAgrupar(filas, 'os', function(d) { return d.total; }).forEach(function(g) {
+      L.push('  ' + g.nom + ': ' + g.n + ' factura(s) — ' + debTxtPesos(g.t) + ' (' + debTxtPct(g.t, tT) + ')');
+    });
+    L.push(RAYA, 'TOTAL: ' + filas.length + ' facturas — ' + debTxtPesos(tT), RAYA);
+  } else {
+    // Período importado: detalle por registro
+    var datos = debImportData;
+    if (!datos.length) { alert('No hay débitos para exportar en este período.'); return; }
+    var sel = document.getElementById('debTxtAgrupar');
+    agr = sel && DEB_TXT_GRUPOS[sel.value] ? sel.value : '';
+    var totH = 0, totG = 0;
+    datos.forEach(function(d) { if (d.tipo === 'HON') totH += d.imp; else totG += d.imp; });
+    var tot = totH + totG, sinAnalizar = 0;
+    var porEstado = {};
+
+    var items = datos.map(function(d, i) {
+      var est = localStorage.getItem('deb_est_' + d.fact + '_' + d.nprest) || '';
+      var an = null;
+      try { an = JSON.parse(localStorage.getItem(debAnalisisKey(d.fact, d.nprest)) || 'null'); } catch (e) {}
+      var tiene = debTieneAnalisis(d.fact, d.nprest);
+      if (!tiene) sinAnalizar++;
+      var estLbl = DEB_TXT_ESTADOS[est] || 'Sin estado';
+      porEstado[estLbl] = porEstado[estLbl] || { n: 0, t: 0 };
+      porEstado[estLbl].n++; porEstado[estLbl].t += d.imp || 0;
+      return { n: i + 1, d: d, prof: d.prof, fact: d.fact, os: d.os, imp: d.imp || 0, est: est, an: an, tiene: tiene };
+    });
+
+    var ficha = function(it) {
+      var d = it.d;
+      L.push(it.n + ') Factura ' + (d.fact || '—') + ' · Período ' + (d.periodo || '—') + ' · ' + (d.os || '—'));
+      L.push('   - Profesional: ' + (d.prof || '—') + (d.rol ? ' (' + d.rol + ')' : ''));
+      L.push('   - Paciente: ' + (d.paciente || '—') + (d.dni ? ' — DNI ' + d.dni : ''));
+      if (d.prac) L.push('   - Práctica: ' + d.prac);
+      L.push('   - Tipo: ' + (d.tipo || '—'));
+      L.push('   - Importe: ' + debTxtPesos(it.imp));
+      L.push('   - Estado: ' + (DEB_TXT_ESTADOS[it.est] || 'Sin estado') + ' · ' + (it.tiene ? 'Con análisis' : 'Sin analizar'));
+      if (it.an) {
+        L.push('   - Análisis: ' + (DEB_TXT_VEREDICTOS[it.an.veredicto] || 'Indeterminado') + (it.an.confianza ? ' (confianza ' + it.an.confianza + ')' : ''));
+        if (it.an.resumen) L.push('     ' + String(it.an.resumen).replace(/\s*\n\s*/g, ' '));
+        if (it.an.codigoCorrecto) L.push('     Código que correspondería: ' + it.an.codigoCorrecto);
+      } else if (it.tiene) {
+        L.push('   - Análisis: abrir "Ver análisis" en el portal para incluir el detalle');
+      }
+      L.push('');
+    };
+
+    L.push(RAYA, 'CEOT — DETALLE DE DÉBITOS', 'Período: ' + periodo);
+    if (agr) L.push('Agrupado por: ' + DEB_TXT_GRUPOS[agr].toLowerCase());
+    L.push('Generado: ' + new Date().toLocaleString('es-AR'), RAYA);
+    L.push('Registros:        ' + datos.length);
+    L.push('Déb. honorarios:  ' + debTxtPesos(totH));
+    L.push('Déb. gastos:      ' + (totG ? debTxtPesos(totG) : '—'));
+    L.push('Total debitado:   ' + debTxtPesos(tot), RAYA, '');
+
+    if (agr) {
+      debTxtAgrupar(items, agr, function(it) { return it.imp; }).forEach(function(g) {
+        L.push('############################################################');
+        L.push(DEB_TXT_GRUPOS[agr] + ': ' + g.nom);
+        L.push(g.n + ' caso(s) — Subtotal ' + debTxtPesos(g.t) + ' (' + debTxtPct(g.t, tot) + ')');
+        L.push('############################################################', '');
+        g.items.forEach(ficha);
+      });
+    } else {
+      items.forEach(ficha);
+    }
+
+    [['RESUMEN POR PROFESIONAL', 'prof'], ['RESUMEN POR FACTURA', 'fact'], ['RESUMEN POR OBRA SOCIAL', 'os']].forEach(function(r) {
+      L.push(SUB, r[0]);
+      debTxtAgrupar(items, r[1], function(it) { return it.imp; }).forEach(function(g) {
+        L.push('  ' + g.nom + ': ' + g.n + ' caso(s) — ' + debTxtPesos(g.t) + ' (' + debTxtPct(g.t, tot) + ')');
+      });
+    });
+    L.push(SUB, 'RESUMEN POR ESTADO');
+    Object.keys(porEstado).sort(function(a, b) { return porEstado[b].t - porEstado[a].t; }).forEach(function(k) {
+      L.push('  ' + k + ': ' + porEstado[k].n + ' caso(s) — ' + debTxtPesos(porEstado[k].t));
+    });
+    L.push(RAYA, 'TOTAL: ' + datos.length + ' casos — ' + debTxtPesos(tot), 'Sin analizar: ' + sinAnalizar, RAYA);
+  }
+
+  var nombre = 'debitos-' + periodo.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, '-')
+    + (agr ? '-por-' + { prof: 'profesional', fact: 'factura', os: 'obra-social' }[agr] : '') + '.txt';
+  debTxtDescargar(L.join('\r\n'), nombre);
 }
 
 /* ── NORMAS NUN — referencia rápida de % de recargo ──────────────
