@@ -89,7 +89,9 @@ var GC_APERTURA_FECHA = "2026-03-01";
 // Último "Saldo Actual" que declaraba el Sheet (fila del 03/09/2026) — sólo
 // como referencia para el cartel de abajo, ya no se usa para calcular nada.
 var GC_SALDO_SHEET_FINAL = 35515331;
-var GC_TC_USD = 1455; // tipo de cambio usado para valuar el aporte en USD de Garmendia
+// 02/12/2026: 1450, no 1455 — es el que da el TOTAL del Sheet (12.680 × 1450 = 18.386.000;
+// 18.386.000 + 3.740.000 + 4.599.000 = 26.725.000) y el que usa el resumen de Préstamos Casa.
+var GC_TC_USD = 1450; // tipo de cambio usado para valuar el aporte en USD de Garmendia
 
 // ── Rubros (orden fijo + color para torta/barras) ──────────────────
 var GC_RUBROS = [
