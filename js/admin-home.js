@@ -1471,3 +1471,53 @@ function renderPendientes() {
   document.getElementById("adm-content").innerHTML = html;
 }
 
+
+// ══════ RECORDAR LA PANTALLA AL RECARGAR (F5) ═════════════════════
+// Pedido de Marcelo, 02/12/2026: al actualizar la página volvía siempre al
+// arranque, en vez de quedarse en el módulo donde estaba. Se envuelven las
+// funciones que abren cada módulo (menú lateral y mosaicos del Inicio) para
+// anotar cuál fue la última, con sus argumentos, en sessionStorage (dura lo
+// que la pestaña: sobrevive al F5 y muere al cerrarla, igual que la sesión).
+// Al restaurar la sesión tras un F5 se vuelve a llamar a esa función.
+// Abrir el Inicio borra lo anotado.
+var ADM_PANTALLA_KEY = "ceot_adm_pantalla";
+var ADM_PANTALLA_FNS = [
+  "renderAdminPanelPage", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
+  "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
+  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderLicenciasHon",
+  "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun",
+  "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
+];
+var _admPantallaInstalada = false;
+function admPantallaInstalar() {
+  if (_admPantallaInstalada) return;
+  _admPantallaInstalada = true;
+  ADM_PANTALLA_FNS.forEach(function(nombre) {
+    var orig = window[nombre];
+    if (typeof orig !== "function") return;
+    window[nombre] = function() {
+      try {
+        var args = Array.prototype.slice.call(arguments).filter(function(a) {
+          return a == null || typeof a === "string" || typeof a === "number" || typeof a === "boolean";
+        });
+        sessionStorage.setItem(ADM_PANTALLA_KEY, JSON.stringify({ fn: nombre, args: args }));
+      } catch (e) {}
+      return orig.apply(this, arguments);
+    };
+  });
+  var home = window.renderAdmHome;
+  if (typeof home === "function") {
+    window.renderAdmHome = function() {
+      try { sessionStorage.removeItem(ADM_PANTALLA_KEY); } catch (e) {}
+      return home.apply(this, arguments);
+    };
+  }
+}
+// Vuelve a la última pantalla anotada. Devuelve true si abrió algo.
+function admPantallaRestaurar() {
+  var s = null;
+  try { s = JSON.parse(sessionStorage.getItem(ADM_PANTALLA_KEY) || "null"); } catch (e) { s = null; }
+  if (!s || ADM_PANTALLA_FNS.indexOf(s.fn) < 0 || typeof window[s.fn] !== "function") return false;
+  try { window[s.fn].apply(null, s.args || []); return true; }
+  catch (e) { try { sessionStorage.removeItem(ADM_PANTALLA_KEY); } catch (e2) {} return false; }
+}
