@@ -398,7 +398,23 @@ function gcCalcularAportes() {
     if (r.segundoCpsm) totCpsm += gcNum(r.segundo);
     totTotal += gcNum(r.total);
   });
-  return { filas: filas, totPrimerArs: totPrimerArs, totSegundo: totSegundo, totTercer: totTercer, totCuarto: totCuarto, totCpsm: totCpsm, totTotal: totTotal };
+  // Reparto del primer aporte de Garmendia (US$, valuado a GC_TC_USD) — pedido
+  // de Marcelo, 02/12/2026: queda registrado tal cual en su fila, pero cuenta
+  // como un ingreso a CEOT que se reparte en partes iguales entre los otros
+  // 10 socios. A ella se le resta de su total y a cada uno de los demás se le
+  // suma su parte. Se calcula acá (no se guarda), así el total editable del
+  // Sheet no cambia; "Total con reparto" es el que vale por profesional.
+  var g = filas.filter(function (r) { return r.k === "GARMENDIA"; })[0];
+  var otros = filas.filter(function (r) { return r.k !== "GARMENDIA"; });
+  var garmArs = g ? Math.round((Number(g.primerUsd) || 0) * GC_TC_USD) : 0;
+  var parte = otros.length ? garmArs / otros.length : 0;
+  var reparto = {}, totalAj = {};
+  filas.forEach(function (r) {
+    reparto[r.k] = r.k === "GARMENDIA" ? -garmArs : parte;
+    totalAj[r.k] = gcNum(r.total) + reparto[r.k];
+  });
+  return { filas: filas, totPrimerArs: totPrimerArs, totSegundo: totSegundo, totTercer: totTercer, totCuarto: totCuarto, totCpsm: totCpsm, totTotal: totTotal,
+    garmArs: garmArs, parteGarm: parte, nOtros: otros.length, reparto: reparto, totalAj: totalAj };
 }
 
 // ── comparación contra el "Saldo Actual" que declaraba el Sheet ─────
@@ -465,13 +481,15 @@ function renderGastosCasa() {
       '<td style="text-align:right"><input value="' + gcNum(r.tercer) + '" onchange="gcAporteSet(\'' + r.k + '\',\'tercer\',this.value)" style="width:110px;text-align:right"></td>' +
       '<td style="text-align:right"><input value="' + gcNum(r.cuarto) + '" onchange="gcAporteSet(\'' + r.k + '\',\'cuarto\',this.value)" style="width:110px;text-align:right"></td>' +
       '<td style="text-align:right"><input value="' + gcNum(r.total) + '" onchange="gcAporteSet(\'' + r.k + '\',\'total\',this.value)" style="width:120px;text-align:right;font-weight:700"></td>' +
+      '<td style="text-align:right;color:' + (ap.reparto[r.k] < 0 ? '#b13a2c' : '#1d6b62') + '">' + (ap.reparto[r.k] < 0 ? '− ' + gcFmt(-ap.reparto[r.k]) : '+ ' + gcFmt(ap.reparto[r.k])) + '</td>' +
+      '<td style="text-align:right;font-weight:800">' + gcFmt(ap.totalAj[r.k]) + '</td>' +
       '</tr>';
   }).join("");
   var tablaAportes =
     '<div class="adm-sec-title" style="margin-top:6px">Aportes de capital</div>' +
     '<div style="font-size:.68rem;color:rgba(32,36,31,.45);margin-bottom:8px">Igual que la grilla "APORTES PARA 14 DE JULIO 2067" del Sheet — un renglón por profesional, editable. Garmendia aportó en dólares (US$ 12.680) + $3.740.000, valuado al ' + gcNum(GC_TC_USD).toLocaleString("es-AR") + ' del día. La marca CPSM indica que ese 2º aporte se financió con un préstamo CPSM (se devuelve por las cuotas del módulo Préstamos). Los demás aportes todavía no tienen criterio de devolución definido.</div>' +
     '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' +
-    '<th>Profesional</th><th style="text-align:right">Primer aporte</th><th style="text-align:right">Segundo aporte</th><th style="text-align:right">Tercer aporte</th><th style="text-align:right">4º aporte</th><th style="text-align:right">Total</th>' +
+    '<th>Profesional</th><th style="text-align:right">Primer aporte</th><th style="text-align:right">Segundo aporte</th><th style="text-align:right">Tercer aporte</th><th style="text-align:right">4º aporte</th><th style="text-align:right">Total</th><th style="text-align:right">Reparto 1º aporte Garmendia</th><th style="text-align:right">Total con reparto</th>' +
     '</tr></thead><tbody>' + filasAp + '</tbody><tfoot><tr class="adm-totals">' +
     '<td style="text-align:right;font-weight:800">Total general</td>' +
     '<td style="text-align:right;font-weight:800">' + gcFmt(ap.totPrimerArs) + ' + US$</td>' +
@@ -479,7 +497,10 @@ function renderGastosCasa() {
     '<td style="text-align:right;font-weight:800">' + gcFmt(ap.totTercer) + '</td>' +
     '<td style="text-align:right;font-weight:800">' + gcFmt(ap.totCuarto) + '</td>' +
     '<td style="text-align:right;font-weight:800">' + gcFmt(ap.totTotal) + '</td>' +
-    '</tr></tfoot></table></div>';
+    '<td style="text-align:right;font-weight:800">' + gcFmt(0) + '</td>' +
+    '<td style="text-align:right;font-weight:800">' + gcFmt(ap.totTotal) + '</td>' +
+    '</tr></tfoot></table></div>' +
+    '<div style="font-size:.68rem;color:rgba(32,36,31,.5);margin-top:6px">Reparto del 1º aporte de Garmendia: US$ ' + (Number((ap.filas.filter(function (r) { return r.k === "GARMENDIA"; })[0] || {}).primerUsd) || 0).toLocaleString("es-AR") + ' × ' + gcNum(GC_TC_USD).toLocaleString("es-AR") + ' = ' + gcFmt(ap.garmArs) + ', ingreso a CEOT repartido en partes iguales entre los otros ' + ap.nOtros + ' socios (' + gcFmt(ap.parteGarm) + ' cada uno). Sigue registrado en su fila tal cual; no se le cuenta a ella.</div>';
 
   // —— agenda de proveedores (Proveedor · Alias/CBU, sin método) ——
   var agenda = gcAgendaProveedoresHtml();
@@ -626,12 +647,12 @@ function gcPintarCharts(c, ap) {
 
   var cv2 = document.getElementById("gcChartSocio");
   if (cv2 && ap.filas.length) {
-    var ordenado = ap.filas.slice().sort(function (a, b) { return gcNum(b.total) - gcNum(a.total); });
+    var ordenado = ap.filas.slice().sort(function (a, b) { return ap.totalAj[b.k] - ap.totalAj[a.k]; });
     _gcCharts.socio = new Chart(cv2, {
       type: "bar",
       data: {
         labels: ordenado.map(function (s) { return s.k; }),
-        datasets: [{ label: "Aporte total", data: ordenado.map(function (s) { return Math.round(gcNum(s.total)); }), backgroundColor: "#1f3a2e", borderRadius: 3 }]
+        datasets: [{ label: "Aporte total", data: ordenado.map(function (s) { return Math.round(ap.totalAj[s.k]); }), backgroundColor: "#1f3a2e", borderRadius: 3 }]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
@@ -877,11 +898,11 @@ function gcExportExcel() {
   var ap = gcCalcularAportes();
   var wb = XLSX.utils.book_new();
 
-  var apSheet = [["Profesional", "Primer aporte", "Segundo aporte", "2º con CPSM", "Tercer aporte", "4º aporte", "Total"]];
+  var apSheet = [["Profesional", "Primer aporte", "Segundo aporte", "2º con CPSM", "Tercer aporte", "4º aporte", "Total", "Reparto 1º aporte Garmendia", "Total con reparto"]];
   ap.filas.forEach(function (r) {
-    apSheet.push([r.n, r.k === "GARMENDIA" ? ("US$ " + (r.primerUsd || 0)) : gcNum(r.primer), gcNum(r.segundo), r.segundoCpsm ? "SÍ" : "", gcNum(r.tercer), gcNum(r.cuarto), gcNum(r.total)]);
+    apSheet.push([r.n, r.k === "GARMENDIA" ? ("US$ " + (r.primerUsd || 0)) : gcNum(r.primer), gcNum(r.segundo), r.segundoCpsm ? "SÍ" : "", gcNum(r.tercer), gcNum(r.cuarto), gcNum(r.total), Math.round(ap.reparto[r.k]), Math.round(ap.totalAj[r.k])]);
   });
-  apSheet.push(["TOTAL", "", ap.totSegundo, ap.totCpsm, ap.totTercer, ap.totCuarto, ap.totTotal]);
+  apSheet.push(["TOTAL", "", ap.totSegundo, ap.totCpsm, ap.totTercer, ap.totCuarto, ap.totTotal, 0, ap.totTotal]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(apSheet), "Aportes de capital");
 
   var mov = [["Fecha", "Concepto", "Tipo", "Socio", "Rubro", "Método", "Alias/CBU", "Factura", "Moneda", "Importe", "Saldo (recalculado)", "Saldo planilla (referencia)"]];
