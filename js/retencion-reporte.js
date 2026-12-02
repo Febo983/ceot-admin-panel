@@ -45,7 +45,8 @@ function retRepCobertura(d) {
   var calOrig = incidenciaCalendario(inm, d30, cuota, plan.nc || 0, ant, plan.na || 0);
   var pagos = incidenciaPagosCargar();
   var invData = (typeof invAcumuladoProfesionalData === "function") ? invAcumuladoProfesionalData() : { acum: {} };
-  var acum = (getAporteCeotAcumuladoPorApellido([ap])[ap] || 0) + ((invData.acum[ap] || {}).interes || 0);
+  var acum = (getAporteCeotAcumuladoPorApellido([ap])[ap] || 0) + ((invData.acum[ap] || {}).interes || 0)
+    - (((typeof invRetiradoPorApellido === "function") ? invRetiradoPorApellido() : {})[ap] || 0);
   var cal = calOrig.slice();
   calOrig.forEach(function(v, i) { if (pagos[i]) { acum -= v; cal[i] = 0; } });
   var pendiente = 0;
