@@ -17,7 +17,8 @@
     var pct = INCIDENCIA_FONDO_PCT[ap] || 0, pctAnt = incidenciaAnticipoPct(ap);
     var cal = incidenciaCalendario(Math.round((plan.inm || 0) * pct), Math.round((plan.d30 || 0) * pct),
       Math.round((plan.cuota || 0) * pct), plan.nc || 0, Math.round((plan.ant || 0) * pctAnt), plan.na || 0);
-    var acum = (getAporteCeotAcumuladoPorApellido([ap])[ap] || 0) + ((inv.acum[ap] || {}).interes || 0) - ((inv.acum[ap] || {}).retirado || 0);
+    var acum = (getAporteCeotAcumuladoPorApellido([ap])[ap] || 0) + ((inv.acum[ap] || {}).interes || 0)
+      - ((typeof retUsadoPorApellido === 'function' ? retUsadoPorApellido() : {})[ap] || 0);
     cal = cal.map(function (v, i) { if (pagos[i]) { acum -= v; return 0; } return v; });
     var pend = 0;
     APORTE_CEOT_DESDE.forEach(function (p) {

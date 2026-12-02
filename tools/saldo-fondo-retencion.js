@@ -44,6 +44,11 @@
     totRet += m;
     retTxt.push('  ' + r.fecha + ' ' + f(m) + ' — ' + (r.motivo || ''));
   });
+  // Usos del fondo (préstamos) cargados en Retención Ganancias.
+  (typeof retUsosCargar === 'function' ? retUsosCargar() : []).forEach(function (u) {
+    totRet += Number(u.monto) || 0;
+    retTxt.push('  ' + u.fecha + ' ' + f(u.monto) + ' — ' + u.apellido + ': ' + (u.motivo || ''));
+  });
 
   var banco = totAcr - totPag - totRet - capActivo + intVencido;
   var out = [
@@ -52,7 +57,7 @@
     'Retención ya acreditada en el banco:        + ' + f(totAcr),
     'Vencimientos de Ganancias tildados pagados: − ' + f(totPag),
   ].concat(Object.keys(porMes).map(function (i) { return '  ' + incidenciaMesCorto(+i) + ' (' + pagos[i] + '): ' + f(porMes[i]); }))
-   .concat(['Retiros registrados:                        − ' + f(totRet)]).concat(retTxt)
+   .concat(['Retiros y préstamos registrados:            − ' + f(totRet)]).concat(retTxt)
    .concat(['Capital en plazos fijos sin vencer:         − ' + f(capActivo),
             'Intereses de plazos fijos ya vencidos:      + ' + f(intVencido),
             '(intereses de plazos fijos sin vencer, todavía no cobrados: ' + f(intPendiente) + ')'])

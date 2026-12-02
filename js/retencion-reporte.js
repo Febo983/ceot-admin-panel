@@ -45,8 +45,7 @@ function retRepCobertura(d) {
   var calOrig = incidenciaCalendario(inm, d30, cuota, plan.nc || 0, ant, plan.na || 0);
   var pagos = incidenciaPagosCargar();
   var invData = (typeof invAcumuladoProfesionalData === "function") ? invAcumuladoProfesionalData() : { acum: {} };
-  var acum = (getAporteCeotAcumuladoPorApellido([ap])[ap] || 0) + ((invData.acum[ap] || {}).interes || 0)
-    - (((typeof invRetiradoPorApellido === "function") ? invRetiradoPorApellido() : {})[ap] || 0);
+  var acum = (getAporteCeotAcumuladoPorApellido([ap])[ap] || 0) + ((invData.acum[ap] || {}).interes || 0) - (retUsadoPorApellido()[ap] || 0);
   var cal = calOrig.slice();
   calOrig.forEach(function(v, i) { if (pagos[i]) { acum -= v; cal[i] = 0; } });
   var pendiente = 0;
@@ -435,4 +434,88 @@ async function retRepAplicarPct(ids) {
   } catch (err) {
     alert("No se pudo guardar: " + err.message);
   }
+}
+
+// ══════ USOS DEL FONDO (PRÉSTAMOS) ════════════════════════════════
+// Pedido de Marcelo, 02/12/2026: el Dr. De la Colina usó $3.500.000 de su
+// fondo de Retención Ganancias para prestarle a la casa (remodelación). Se
+// registra ACÁ (no en Inversiones, que solo ve lo que está en plazos fijos) y
+// se descuenta del acumulado de ese profesional: Registro mensual → TOTAL
+// REAL, Reparto del fondo (Acumulado / cobertura) y el aviso "Retención en
+// riesgo". La fila ACUMULADO (devengado, el número del contador) no cambia.
+// Sincronizado entre PCs. El préstamo a la casa en sí se carga en Préstamos Casa.
+var RET_USOS_KEY = "ceot_retencion_usos";
+var _retUsosPulled = false;
+function retUsosCargar() {
+  if (!_retUsosPulled && typeof syncPull === "function") {
+    _retUsosPulled = true;
+    syncPull(RET_USOS_KEY, function() {
+      var a = document.getElementById("adm-sidenav-aporteceot");
+      if (a && a.className.indexOf("active") >= 0) renderAporteCeot();
+      if (typeof admHomeAlertaRetRender === "function") admHomeAlertaRetRender();
+    });
+  }
+  var o = null;
+  try { o = JSON.parse(localStorage.getItem(RET_USOS_KEY) || "null"); } catch (e) { o = null; }
+  return Array.isArray(o) ? o : [];
+}
+function retUsosGuardar(arr) {
+  try { localStorage.setItem(RET_USOS_KEY, JSON.stringify(arr)); } catch (e) {}
+  if (typeof syncPush === "function") syncPush(RET_USOS_KEY);
+}
+// { "DE LA COLINA": 3500000, ... }
+function retUsadoPorApellido() {
+  var out = {};
+  retUsosCargar().forEach(function(u) { out[u.apellido] = (out[u.apellido] || 0) + (Number(u.monto) || 0); });
+  return out;
+}
+
+function retUsosHtml() {
+  var hoy = new Date().toISOString().slice(0, 10);
+  var inp = "padding:6px 8px;border:1px solid rgba(32,36,31,.2);border-radius:6px;font-size:.85rem;font-family:inherit";
+  var opts = retRepSocios().map(function(d) { return '<option value="' + escAttr(d.apellido) + '">' + escAttr(d.nombre) + '</option>'; }).join("");
+  var lista = retUsosCargar().slice().sort(function(a, b) { return a.fecha < b.fecha ? 1 : -1; });
+  var filas = lista.map(function(u) {
+    var d = DOCTORES.filter(function(x) { return x.apellido === u.apellido; })[0];
+    return '<tr><td>' + escAttr(u.fecha) + '</td><td style="text-align:left">' + escAttr(d ? d.nombre : u.apellido) + '</td>'
+      + '<td style="text-align:left">' + escAttr(u.motivo || "") + '</td>'
+      + '<td style="font-weight:700;color:#b13a2c">− ' + fmt(u.monto) + '</td>'
+      + '<td><a href="javascript:void(0)" onclick="retUsoEliminar(\'' + escAttr(u.id) + '\')" style="font-size:.7rem;color:#b13a2c">eliminar</a></td></tr>';
+  }).join("");
+  return '<div class="adm-sec-title" style="margin-top:20px">Usos del fondo — préstamos y otros</div>'
+    + '<div style="font-size:.72rem;color:rgba(32,36,31,.55);margin-bottom:8px">Plata que un profesional sacó de su fondo de Retención Ganancias (ej. préstamo a la casa). Se descuenta de su TOTAL REAL y del Acumulado de "Reparto del fondo".</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+    +   '<select id="ret-uso-ap" style="' + inp + ';min-width:190px">' + opts + '</select>'
+    +   '<input type="date" id="ret-uso-fecha" value="' + hoy + '" style="' + inp + '">'
+    +   '<input type="text" inputmode="decimal" id="ret-uso-monto" placeholder="Monto" style="' + inp + ';width:130px;text-align:right">'
+    +   '<input type="text" id="ret-uso-motivo" placeholder="Motivo (ej. Préstamo a la casa)" style="' + inp + ';flex:1;min-width:200px">'
+    +   '<button class="cpsm-calc-btn" onclick="retUsoRegistrar()">Registrar</button>'
+    + '</div>'
+    + '<div id="ret-uso-status" style="margin-top:6px;font-size:.8rem;color:rgba(32,36,31,.55)"></div>'
+    + (filas ? '<div class="adm-table-wrap" style="margin-top:8px"><table class="adm-table"><thead><tr><th>Fecha</th><th style="text-align:left">Profesional</th><th style="text-align:left">Motivo</th><th>Monto</th><th></th></tr></thead><tbody>' + filas + '</tbody></table></div>' : '');
+}
+
+function retUsoRegistrar() {
+  var st = document.getElementById("ret-uso-status");
+  var ap = (document.getElementById("ret-uso-ap") || {}).value;
+  var fecha = (document.getElementById("ret-uso-fecha") || {}).value || new Date().toISOString().slice(0, 10);
+  var motivo = ((document.getElementById("ret-uso-motivo") || {}).value || "").trim();
+  var txt = ((document.getElementById("ret-uso-monto") || {}).value || "").replace(/[$\s]/g, "");
+  // "3.500.000" / "3500000" / "3.500.000,50"
+  var monto = Number(txt.replace(/\./g, "").replace(",", "."));
+  if (!ap) { if (st) st.textContent = "⚠ Elegí el profesional."; return; }
+  if (!(monto > 0)) { if (st) st.textContent = "⚠ Cargá un monto válido."; return; }
+  if (!motivo) { if (st) st.textContent = "⚠ Poné un motivo (ej. Préstamo a la casa)."; return; }
+  var d = DOCTORES.filter(function(x) { return x.apellido === ap; })[0];
+  if (!confirm("¿Descontar $ " + fmt(monto) + " del fondo de " + (d ? d.nombre : ap) + "?\n\nMotivo: " + motivo)) return;
+  var arr = retUsosCargar();
+  arr.push({ id: "uso_" + Date.now(), apellido: ap, fecha: fecha, monto: Math.round(monto * 100) / 100, motivo: motivo, creado: new Date().toISOString() });
+  retUsosGuardar(arr);
+  renderAporteCeot();
+}
+
+function retUsoEliminar(id) {
+  if (!confirm("¿Eliminar este uso del fondo? El acumulado del profesional vuelve a subir.")) return;
+  retUsosGuardar(retUsosCargar().filter(function(u) { return u.id !== id; }));
+  renderAporteCeot();
 }

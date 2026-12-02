@@ -2004,8 +2004,8 @@ function incidenciaFondoWrapHtml(plan) {
   // acumulado". El reparto de interés por profesional ya viene bien calculado
   // desde ese módulo (proporcional a lo que cada uno aportó al PF).
   var invData = (typeof invAcumuladoProfesionalData === "function") ? invAcumuladoProfesionalData() : { acum: {}, totInt: 0 };
-  // Lo usado del fondo (retiros de Inversiones) se descuenta del Acumulado.
-  var retirado = (typeof invRetiradoPorApellido === "function") ? invRetiradoPorApellido() : {};
+  // Usos del fondo (préstamos, módulo Retención Ganancias) se descuentan del Acumulado.
+  var usado = (typeof retUsadoPorApellido === "function") ? retUsadoPorApellido() : {};
 
   var ROJO = "#b13a2c", VERDE = "#1d6b62";
   var T = { monto:0, acum:0, inm:0, d30:0, cuota:0, ant:0, falta:0 };
@@ -2020,7 +2020,7 @@ function incidenciaFondoWrapHtml(plan) {
     // van con el % propio de anticipos, donde sí entra.
     var pct    = INCIDENCIA_FONDO_PCT[ap] || 0;
     var pctAnt = incidenciaAnticipoPct(ap);
-    var acum  = (acumulado[ap] || 0) + ((invData.acum[ap] || {}).interes || 0) - (retirado[ap] || 0);
+    var acum  = (acumulado[ap] || 0) + ((invData.acum[ap] || {}).interes || 0) - (usado[ap] || 0);
     var inm   = Math.round((plan.inm   || 0) * pct);
     var d30   = Math.round((plan.d30   || 0) * pct);
     var cuota = Math.round((plan.cuota || 0) * pct);
@@ -2385,7 +2385,7 @@ function incidenciaFondoHtml() {
   return '<div class="adm-sec-title" style="margin-top:20px">Reparto del fondo — Impuesto a las Ganancias y Dividendos</div>'
     + '<div style="font-size:.68rem;color:rgba(32,36,31,.45);padding:0 2px 8px 2px">'
     +   'Son dos repartos distintos: el plan se divide entre los 10 socios con el % de incidencia de siempre, y los 9 anticipos de Ganancias 2027 entre 11, porque la Dra. Garmendia entra solo en esos (su alta es de agosto 2026 y el plan es de ejercicio anterior). El importe de cada uno es la suma de lo que le toca de cada reparto. '
-    +   '"Acumulado" incluye los intereses ya generados por los plazos fijos de Inversiones y descuenta lo usado del fondo (retiros registrados en Inversiones). '
+    +   '"Acumulado" incluye los intereses ya generados por los plazos fijos de Inversiones y descuenta los usos del fondo (préstamos, en Retención Ganancias). '
     +   'El "2° pago del plan" son los $ 41.223.946,47 del VEP (antes figuraban como $ 44.917.035 "dividendos", el estimado): es el segundo tramo del plan, no un pago aparte, y va junto con el pago a cuenta. '
     +   'Los anticipos de Ganancias 2027 no son impuesto nuevo: son deducibles como pagos a cuenta del impuesto que se determine en 2027, pero hay que ponerlos igual, así que entran al total.'
     + '</div>'
