@@ -78,12 +78,20 @@ function gpAPagar(mes) {
   var g = { efectivo: [], pagofacil: [], transf: [], otros: [] };
   if (!d) return g;
   d.filas.forEach(function (f) {
-    if (f.importe == null || gpEsDebitoAut(f.metodo)) return;
+    if (gpEsDebitoAut(f.metodo)) return;
+    if (f.importe == null && f.ref == null && !gpGrupoPago(f.metodo)) return;
     (g[gpGrupoPago(f.metodo)] || g.otros).push(f);
   });
   return g;
 }
-function gpSuma(arr) { return arr.reduce(function (a, f) { return a + f.importe; }, 0); }
+// Importe a usar en el listado: el real, o si falta el último conocido (estimado).
+function gpImp(f) { return f.importe != null ? f.importe : (f.ref != null ? f.ref : null); }
+function gpSuma(arr) { return arr.reduce(function (a, f) { return a + (gpImp(f) || 0); }, 0); }
+function gpHayEstim(arr) { return arr.some(function (f) { return f.importe == null; }); }
+function gpNotaImp(f) {
+  if (f.importe != null) return "";
+  return f.ref != null ? "estimado (último: " + periodoNombre(f.refMes) + ")" : "sin importe";
+}
 function gpExportarAPagar(mes) {
   mes = mes || _gpMesAct;
   if (!GP_DATA || !mes) return;
@@ -97,21 +105,24 @@ function gpExportarAPagar(mes) {
     if (!filas.length) return;
     bold.push(aoa.length);
     aoa.push([gr.lbl.toUpperCase()]);
-    aoa.push(["Rubro", "Detalle / N° de cuenta / destinatario", "Método", "Importe", "Pagado"]);
+    aoa.push(["Rubro", "Detalle / N° de cuenta / destinatario", "Método", "Importe", "Pagado", "Nota"]);
     filas.forEach(function (f) {
       money.push(aoa.length);
-      aoa.push([gpLimpio(f.rubro), gpLimpio(f.detalle), gpLimpio(f.metodo), f.importe, ""]);
+      var im = gpImp(f);
+      aoa.push([gpLimpio(f.rubro), gpLimpio(f.detalle), gpLimpio(f.metodo), im == null ? "" : im, "", gpNotaImp(f)]);
     });
     var st = gpSuma(filas); total += st;
     money.push(aoa.length); bold.push(aoa.length);
-    aoa.push(["Subtotal " + gr.lbl, "", filas.length + " gastos", st, ""]);
+    aoa.push(["Subtotal " + gr.lbl, "", filas.length + " gastos", st, "", gpHayEstim(filas) ? "incluye estimados" : ""]);
     aoa.push([]);
   });
   money.push(aoa.length); bold.push(aoa.length);
   aoa.push(["TOTAL A PAGAR", "", "", total, ""]);
+  if (GP_DATA.porMes[mes].proyectado) aoa.splice(1, 0, ["Mes todavía no cargado en el sheet: rubros y métodos de " + periodoNombre(GP_DATA.porMes[mes].base) + ", importes estimados."]);
   var ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = [{ wch: 34 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 10 }];
-  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }];
+  ws["!cols"] = [{ wch: 34 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 10 }, { wch: 30 }];
+  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }];
+  if (GP_DATA.porMes[mes].proyectado) money = money.map(function (r) { return r + 1; });
   money.forEach(function (r) {
     var c = ws[XLSX.utils.encode_cell({ r: r, c: 3 })];
     if (c && typeof c.v === "number") c.z = '"$" #,##0.00';
@@ -120,8 +131,47 @@ function gpExportarAPagar(mes) {
   XLSX.utils.book_append_sheet(wb, ws, "A pagar");
   XLSX.writeFile(wb, "Servicios_a_pagar_" + mes + ".xlsx");
 }
+// Meses que se arman en el panel más allá del último bloque del sheet.
+var GP_MESES_EXTRA = 12;
+// 1) Extiende un año: después del último bloque del sheet agrega los meses
+//    siguientes (hasta GP_MESES_EXTRA) con los mismos rubros, detalle y método
+//    del último mes cargado, sin importe (proyectado:true). Cuando se cargue el
+//    bloque en el sheet, el del sheet reemplaza al proyectado.
+// 2) A cada gasto sin importe le pone f.ref = último importe conocido del
+//    mismo rubro en un mes anterior (f.refMes = de qué mes), para poder armar
+//    el listado a pagar a principio de mes antes de tener las facturas.
+function gpCompletar(data) {
+  var meses = data.meses, porMes = data.porMes;
+  if (meses.length) {
+    var base = meses[meses.length - 1], info = periodoInfo(base);
+    if (info) {
+      var anio = info.anio, idx = info.idx;
+      for (var k = 0; k < GP_MESES_EXTRA; k++) {
+        idx++; if (idx > 11) { idx = 0; anio++; }
+        var id = MESES_NOMBRES[idx] + (anio === PERIODOS_ANIO_BASE ? "" : String(anio));
+        if (porMes[id]) continue;
+        porMes[id] = {
+          filas: porMes[base].filas.map(function (f) {
+            return { rubro: f.rubro, detalle: f.detalle, importe: null, metodo: f.metodo, estado: "sindato" };
+          }),
+          total: null, emp: [], sec: {}, proyectado: true, base: base
+        };
+        meses.push(id);
+      }
+    }
+  }
+  var ultimo = {};
+  meses.forEach(function (m) {
+    porMes[m].filas.forEach(function (f) {
+      var key = gpLimpio(f.rubro).toLowerCase();
+      if (f.importe != null) ultimo[key] = { imp: f.importe, mes: m };
+      else if (ultimo[key]) { f.ref = ultimo[key].imp; f.refMes = ultimo[key].mes; }
+    });
+  });
+  return data;
+}
 function gpParse(rows) {
-  var MESES_RE = /^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(2026|2027|26|27)\b/i;
+  var MESES_RE = /^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(20\d\d|\d\d)\b/i;
   var meses = [], porMes = {}, cur = null;
   rows.forEach(function (r) {
     var c = r.c || [];
@@ -129,7 +179,8 @@ function gpParse(rows) {
     var a = v(0);
     var mm = a.match(MESES_RE);
     if (mm) {
-      cur = mm[1].toLowerCase() + (/27$/.test(mm[2]) ? "2027" : "");   // mismo formato de id que el registro de períodos
+      var anioB = mm[2].length === 2 ? 2000 + parseInt(mm[2], 10) : parseInt(mm[2], 10);
+      cur = mm[1].toLowerCase() + (anioB === PERIODOS_ANIO_BASE ? "" : String(anioB));   // mismo formato de id que el registro de períodos
       if (!porMes[cur]) { porMes[cur] = { filas: [], total: null, emp: [], sec: {} }; meses.push(cur); }
       return;
     }
@@ -165,7 +216,7 @@ function gpParse(rows) {
     }
     if (v(15).toUpperCase().indexOf("TOTAL FINAL") === 0) { var tf = gpNum(v(16)); if (tf != null) S.sueldoTot = tf; }
   });
-  return { meses: meses, porMes: porMes };
+  return gpCompletar({ meses: meses, porMes: porMes });
 }
 function gpFetch(cb) {
   var cbName = "__gpCb" + (_gpCbSeq++);
@@ -297,7 +348,12 @@ function gpRender(mes) {
   if (!mes) {
     mes = _gpMesAct;
     if (!mes || meses.indexOf(mes) === -1) {
+      // Por defecto el mes en curso (a principio de mes es el que hay que pagar).
+      var hoy = new Date();
+      var idHoy = MESES_NOMBRES[hoy.getMonth()] + (hoy.getFullYear() === PERIODOS_ANIO_BASE ? "" : String(hoy.getFullYear()));
       mes = meses[meses.length - 1];
+      if (meses.indexOf(idHoy) !== -1) mes = idHoy;
+      else
       for (var i = meses.length - 1; i >= 0; i--) {
         if (GP_DATA.porMes[meses[i]].filas.some(function (f) { return f.importe != null; })) { mes = meses[i]; break; }
       }
@@ -319,13 +375,18 @@ function gpRender(mes) {
   var nSd = d.filas.filter(function (f) { return f.estado === "sindato"; }).length;
   var gAP = gpAPagar(mes);
   var nAP = gAP.efectivo.length + gAP.pagofacil.length + gAP.transf.length;
-  var nDeb = d.filas.filter(function (f) { return f.importe != null && gpEsDebitoAut(f.metodo); }).length;
+  var nDeb = d.filas.filter(function (f) { return gpEsDebitoAut(f.metodo); }).length;
+  var fmtImp = function (f) {
+    if (f.importe != null) return fmt(f.importe);
+    if (f.ref != null) return '<span style="font-style:italic;font-weight:400;color:rgba(32,36,31,.55)" title="Estimado: último importe (' + periodoNombre(f.refMes) + ')">≈ ' + fmt(f.ref) + '</span>';
+    return '—';
+  };
   var rows = d.filas.map(function (f) {
     var deb = gpEsDebitoAut(f.metodo);
     return '<tr style="background:' + stBg[f.estado] + (deb ? ';opacity:.55' : '') + '"' + (deb ? ' title="Débito automático — no entra en el listado a pagar"' : '') + '>' +
       '<td>' + f.rubro + '</td>' +
       '<td style="color:rgba(32,36,31,.5);font-size:.72rem">' + (f.detalle || "") + '</td>' +
-      '<td style="text-align:right;font-weight:700">' + (f.importe != null ? fmt(f.importe) : "—") + '</td>' +
+      '<td style="text-align:right;font-weight:700">' + fmtImp(f) + '</td>' +
       '<td style="font-size:.72rem;color:rgba(32,36,31,.6)">' + (f.metodo || "") + '</td>' +
       '<td style="text-align:center;font-size:.68rem;font-weight:700;color:' + stColor[f.estado] + '">' + stLbl[f.estado] + '</td>' +
       '</tr>';
@@ -363,10 +424,13 @@ function gpRender(mes) {
   body.innerHTML =
     '<div style="font-size:.68rem;color:rgba(32,36,31,.45);margin-bottom:8px">Espejo de la pestaña <b>GASTOS MENSUALES</b> del sheet Gastos y Pagos CEOT. Solo lectura — se edita en el sheet. El estado sale del Método de Pago.</div>' +
     '<div class="adm-sf-wrap" id="gpChipsWrap" style="margin-bottom:12px"><div id="gpChipsScroll" style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">' + chips + '</div></div>' +
+    (d.proyectado
+      ? '<div style="background:rgba(217,160,40,.1);border:1px solid rgba(217,160,40,.4);border-radius:8px;padding:7px 12px;margin-bottom:10px;font-size:.74rem">Este mes todavía no está en el sheet: se muestran los rubros y métodos de <b>' + cap(d.base) + '</b> (el último cargado) con los importes estimados. Cuando agregues el bloque <b>' + cap(mes) + '</b> en el sheet, se usa ese.</div>'
+      : '') +
     '<div style="background:rgba(31,58,46,.06);border:1px solid rgba(31,58,46,.18);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.76rem">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
         '<span><b>A pagar ' + cap(mes) + ':</b> ' + GP_GRUPOS.map(function (gr) {
-          return gr.lbl + ' <b>' + fmt(gpSuma(gAP[gr.k])) + '</b> (' + gAP[gr.k].length + ')';
+          return gr.lbl + ' <b>' + (gpHayEstim(gAP[gr.k]) ? '≈ ' : '') + fmt(gpSuma(gAP[gr.k])) + '</b> (' + gAP[gr.k].length + ')';
         }).join(' · ') +
         (nDeb ? ' <span style="color:rgba(32,36,31,.5)">· ' + nDeb + ' por débito automático, no incluidos</span>' : '') +
         (gAP.otros.length ? ' <span style="color:rgba(32,36,31,.5)">· ' + gAP.otros.length + ' con otro método (' + gAP.otros.map(function (f) { return gpLimpio(f.metodo) || '—'; }).join(', ') + '), no incluidos</span>' : '') + '</span>' +
@@ -375,9 +439,9 @@ function gpRender(mes) {
       (gAP.transf.length
         ? '<div style="margin-top:8px;font-weight:700;color:#1f3a2e">Transferencias a hacer (' + gAP.transf.length + ')</div>' +
           '<table class="adm-table" style="margin-top:4px"><tbody>' + gAP.transf.map(function (f) {
-            return '<tr><td>' + gpLimpio(f.rubro) + '</td><td style="font-size:.72rem;color:rgba(32,36,31,.6)">' + gpLimpio(f.detalle) + '</td><td style="font-size:.72rem">' + gpLimpio(f.metodo) + '</td><td style="text-align:right;font-weight:700">' + fmt(f.importe) + '</td></tr>';
+            return '<tr><td>' + gpLimpio(f.rubro) + '</td><td style="font-size:.72rem;color:rgba(32,36,31,.6)">' + gpLimpio(f.detalle) + '</td><td style="font-size:.72rem">' + gpLimpio(f.metodo) + '</td><td style="text-align:right;font-weight:700">' + fmtImp(f) + '</td></tr>';
           }).join('') +
-          '<tr><td colspan="3" style="font-weight:700">Total transferencias</td><td style="text-align:right;font-weight:700">' + fmt(gpSuma(gAP.transf)) + '</td></tr></tbody></table>'
+          '<tr><td colspan="3" style="font-weight:700">Total transferencias</td><td style="text-align:right;font-weight:700">' + (gpHayEstim(gAP.transf) ? '≈ ' : '') + fmt(gpSuma(gAP.transf)) + '</td></tr></tbody></table>'
         : '') +
     '</div>' +
     '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' +
