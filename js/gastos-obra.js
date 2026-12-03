@@ -45,6 +45,51 @@ function gpEstado(metodo, importe) {
   if (/pendiente|espera|tr[aá]mite/.test(m)) return "pendiente";
   return "pagado";
 }
+// Débito automático: en el sheet figura como "🏦Adherido a Deb.Aut" (también
+// acepta "débito automático" / "deb. aut." escrito a mano).
+function gpEsDebitoAut(metodo) {
+  return /d[eé]b(ito)?\.?\s*aut/i.test(metodo || "");
+}
+// Saca emojis y símbolos del texto del sheet para el Excel ("🏪 Pago fácil" → "Pago fácil").
+function gpLimpio(s) {
+  return String(s || "").replace(/[^\p{L}\p{N}\s.,:;\/()°#%$+-]/gu, "").replace(/\s+/g, " ").trim();
+}
+// Listado del mes de todo lo que hay que pagar a mano = todo lo que NO es
+// débito automático y tiene importe. Se usa a principio de cada mes.
+function gpFilasAPagar(mes) {
+  var d = GP_DATA && GP_DATA.porMes[mes];
+  if (!d) return [];
+  return d.filas.filter(function (f) { return f.importe != null && !gpEsDebitoAut(f.metodo); });
+}
+function gpExportarAPagar(mes) {
+  mes = mes || _gpMesAct;
+  if (!GP_DATA || !mes) return;
+  var filas = gpFilasAPagar(mes);
+  var info = periodoInfo(mes);
+  var lbl = info ? info.labelLargo : mes;
+  var aoa = [
+    ["CEOT — Gastos a pagar (sin débito automático) — " + lbl],
+    [],
+    ["Rubro", "Detalle / N° de cuenta", "Método de pago", "Importe", "Pagado"]
+  ];
+  var tot = 0;
+  filas.forEach(function (f) {
+    aoa.push([gpLimpio(f.rubro), gpLimpio(f.detalle), gpLimpio(f.metodo), f.importe, ""]);
+    tot += f.importe;
+  });
+  aoa.push([]);
+  aoa.push(["TOTAL A PAGAR", "", filas.length + " gastos", tot, ""]);
+  var ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{ wch: 34 }, { wch: 30 }, { wch: 22 }, { wch: 16 }, { wch: 10 }];
+  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }];
+  for (var r = 3; r < aoa.length; r++) {
+    var c = ws[XLSX.utils.encode_cell({ r: r, c: 3 })];
+    if (c && typeof c.v === "number") c.z = '"$" #,##0.00';
+  }
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "A pagar");
+  XLSX.writeFile(wb, "Gastos_a_pagar_" + mes + ".xlsx");
+}
 function gpParse(rows) {
   var MESES_RE = /^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(2026|2027|26|27)\b/i;
   var meses = [], porMes = {}, cur = null;
@@ -242,8 +287,12 @@ function gpRender(mes) {
   var stLbl = { pagado: "Pagado", pendiente: "Pendiente", sindato: "Sin dato" };
   var nPend = d.filas.filter(function (f) { return f.estado === "pendiente"; }).length;
   var nSd = d.filas.filter(function (f) { return f.estado === "sindato"; }).length;
+  var aPagar = gpFilasAPagar(mes);
+  var totAPagar = aPagar.reduce(function (a, f) { return a + f.importe; }, 0);
+  var nDeb = d.filas.filter(function (f) { return f.importe != null && gpEsDebitoAut(f.metodo); }).length;
   var rows = d.filas.map(function (f) {
-    return '<tr style="background:' + stBg[f.estado] + '">' +
+    var deb = gpEsDebitoAut(f.metodo);
+    return '<tr style="background:' + stBg[f.estado] + (deb ? ';opacity:.55' : '') + '"' + (deb ? ' title="Débito automático — no entra en el listado a pagar"' : '') + '>' +
       '<td>' + f.rubro + '</td>' +
       '<td style="color:rgba(32,36,31,.5);font-size:.72rem">' + (f.detalle || "") + '</td>' +
       '<td style="text-align:right;font-weight:700">' + (f.importe != null ? fmt(f.importe) : "—") + '</td>' +
@@ -284,6 +333,11 @@ function gpRender(mes) {
   body.innerHTML =
     '<div style="font-size:.68rem;color:rgba(32,36,31,.45);margin-bottom:8px">Espejo de la pestaña <b>GASTOS MENSUALES</b> del sheet Gastos y Pagos CEOT. Solo lectura — se edita en el sheet. El estado sale del Método de Pago.</div>' +
     '<div class="adm-sf-wrap" id="gpChipsWrap" style="margin-bottom:12px"><div id="gpChipsScroll" style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">' + chips + '</div></div>' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:rgba(31,58,46,.06);border:1px solid rgba(31,58,46,.18);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.76rem">' +
+      '<span><b>A pagar ' + cap(mes) + ':</b> ' + aPagar.length + ' gastos · <b>' + fmt(totAPagar) + '</b>' +
+        (nDeb ? ' <span style="color:rgba(32,36,31,.5)">(' + nDeb + ' por débito automático, no incluidos)</span>' : '') + '</span>' +
+      '<button onclick="gpExportarAPagar(\'' + mes + '\')"' + (aPagar.length ? '' : ' disabled') + ' style="border:1px solid #1f3a2e;background:#1f3a2e;color:#fff;border-radius:7px;padding:5px 12px;font-size:.72rem;font-weight:700;cursor:pointer;font-family:inherit">⬇ Descargar listado a pagar (Excel)</button>' +
+    '</div>' +
     '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' +
     '<th>Rubro</th><th>Detalle</th><th style="text-align:right">Importe</th><th>Método</th><th style="text-align:center">Estado</th>' +
     '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
