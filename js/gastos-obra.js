@@ -92,44 +92,82 @@ function gpNotaImp(f) {
   if (f.importe != null) return "";
   return f.ref != null ? "estimado (último: " + periodoNombre(f.refMes) + ")" : "sin importe";
 }
+// Listado a pagar del mes en PDF (A4): Efectivo, Pago fácil y Transferencias,
+// con subtotales, total y un casillero "Pagado" para tildar a mano.
+function gpPdfMoneda(n) {
+  return "$ " + Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 function gpExportarAPagar(mes) {
   mes = mes || _gpMesAct;
   if (!GP_DATA || !mes) return;
-  var g = gpAPagar(mes);
-  var info = periodoInfo(mes);
-  var lbl = info ? info.labelLargo : mes;
-  var aoa = [["CEOT — Servicios a pagar — " + lbl], []];
-  var money = [], bold = [0], total = 0;
+  if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
+  var g = gpAPagar(mes), d = GP_DATA.porMes[mes];
+  var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  var LM = 14, RM = 196, y = 18, hayEstim = false, total = 0;
+  var X = { rubro: LM, det: 72, met: 128, imp: 180, chk: 186 };
+  var corta = function (t, w) { return doc.splitTextToSize(String(t || ""), w)[0] || ""; };
+  var salto = function (h) { if (y + h > 282) { doc.addPage(); y = 18; } };
+
+  doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(31, 58, 46);
+  doc.text("CEOT - Servicios a pagar", LM, y);
+  doc.setFontSize(11); doc.setTextColor(60);
+  doc.text(periodoNombre(mes), RM, y, { align: "right" });
+  y += 6;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(120);
+  doc.text("Sin débitos automáticos. Generado el " + new Date().toLocaleDateString("es-AR") + ".", LM, y);
+  if (d.proyectado) {
+    y += 4.5;
+    doc.setTextColor(160, 110, 0);
+    doc.text("Mes todavía no cargado en el sheet: rubros y métodos de " + periodoNombre(d.base) + ", importes estimados.", LM, y);
+  }
+  y += 4;
+  doc.setDrawColor(31, 58, 46); doc.setLineWidth(0.5); doc.line(LM, y, RM, y);
+  y += 7;
+
   GP_GRUPOS.forEach(function (gr) {
     var filas = g[gr.k];
     if (!filas.length) return;
-    bold.push(aoa.length);
-    aoa.push([gr.lbl.toUpperCase()]);
-    aoa.push(["Rubro", "Detalle / N° de cuenta / destinatario", "Método", "Importe", "Pagado", "Nota"]);
+    salto(20);
+    doc.setFillColor(232, 238, 234); doc.rect(LM, y - 4.5, RM - LM, 6.5, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(31, 58, 46);
+    doc.text(gr.lbl.toUpperCase() + "  (" + filas.length + ")", LM + 2, y);
+    y += 6;
+    doc.setFontSize(7); doc.setTextColor(120);
+    doc.text("RUBRO", X.rubro, y); doc.text(gr.k === "transf" ? "DESTINATARIO / REFERENCIA" : "DETALLE / N° DE CUENTA", X.det, y);
+    doc.text("MÉTODO", X.met, y); doc.text("IMPORTE", X.imp, y, { align: "right" }); doc.text("PAGADO", RM, y, { align: "right" });
+    y += 1.5; doc.setDrawColor(200); doc.setLineWidth(0.2); doc.line(LM, y, RM, y); y += 4.5;
     filas.forEach(function (f) {
-      money.push(aoa.length);
-      var im = gpImp(f);
-      aoa.push([gpLimpio(f.rubro), gpLimpio(f.detalle), gpLimpio(f.metodo), im == null ? "" : im, "", gpNotaImp(f)]);
+      salto(7);
+      var im = gpImp(f), est = f.importe == null;
+      if (est) hayEstim = true;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(30);
+      doc.text(corta(gpLimpio(f.rubro), X.det - X.rubro - 3), X.rubro, y);
+      doc.setFontSize(8); doc.setTextColor(90);
+      doc.text(corta(gpLimpio(f.detalle), X.met - X.det - 3), X.det, y);
+      doc.text(corta(gpLimpio(f.metodo), 30), X.met, y);
+      doc.setFontSize(9);
+      if (im == null) { doc.setTextColor(150); doc.text("-", X.imp, y, { align: "right" }); }
+      else if (est) { doc.setFont("helvetica", "italic"); doc.setTextColor(120); doc.text(gpPdfMoneda(im) + " *", X.imp, y, { align: "right" }); }
+      else { doc.setFont("helvetica", "bold"); doc.setTextColor(30); doc.text(gpPdfMoneda(im), X.imp, y, { align: "right" }); }
+      doc.setDrawColor(150); doc.setLineWidth(0.3); doc.rect(RM - 4.5, y - 3.3, 3.8, 3.8);
+      y += 2; doc.setDrawColor(235); doc.setLineWidth(0.1); doc.line(LM, y, RM, y); y += 4.5;
     });
     var st = gpSuma(filas); total += st;
-    money.push(aoa.length); bold.push(aoa.length);
-    aoa.push(["Subtotal " + gr.lbl, "", filas.length + " gastos", st, "", gpHayEstim(filas) ? "incluye estimados" : ""]);
-    aoa.push([]);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(31, 58, 46);
+    doc.text("Subtotal " + gr.lbl, X.imp - 34, y, { align: "right" }); doc.text(gpPdfMoneda(st) + (gpHayEstim(filas) ? " *" : ""), X.imp, y, { align: "right" });
+    y += 9;
   });
-  money.push(aoa.length); bold.push(aoa.length);
-  aoa.push(["TOTAL A PAGAR", "", "", total, ""]);
-  if (GP_DATA.porMes[mes].proyectado) aoa.splice(1, 0, ["Mes todavía no cargado en el sheet: rubros y métodos de " + periodoNombre(GP_DATA.porMes[mes].base) + ", importes estimados."]);
-  var ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = [{ wch: 34 }, { wch: 34 }, { wch: 22 }, { wch: 16 }, { wch: 10 }, { wch: 30 }];
-  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }];
-  if (GP_DATA.porMes[mes].proyectado) money = money.map(function (r) { return r + 1; });
-  money.forEach(function (r) {
-    var c = ws[XLSX.utils.encode_cell({ r: r, c: 3 })];
-    if (c && typeof c.v === "number") c.z = '"$" #,##0.00';
-  });
-  var wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "A pagar");
-  XLSX.writeFile(wb, "Servicios_a_pagar_" + mes + ".xlsx");
+
+  salto(14);
+  doc.setDrawColor(31, 58, 46); doc.setLineWidth(0.5); doc.line(LM, y - 4, RM, y - 4);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(31, 58, 46);
+  doc.text("TOTAL A PAGAR", LM, y + 1); doc.text(gpPdfMoneda(total) + (hayEstim ? " *" : ""), X.imp, y + 1, { align: "right" });
+  if (hayEstim) {
+    y += 7;
+    doc.setFont("helvetica", "italic"); doc.setFontSize(7.5); doc.setTextColor(120);
+    doc.text("* Importe estimado: todavía no está cargado en el sheet, se usa el último importe conocido de ese gasto.", LM, y);
+  }
+  doc.save("Servicios_a_pagar_" + mes + ".pdf");
 }
 // Meses que se arman en el panel más allá del último bloque del sheet.
 var GP_MESES_EXTRA = 12;
@@ -434,7 +472,7 @@ function gpRender(mes) {
         }).join(' · ') +
         (nDeb ? ' <span style="color:rgba(32,36,31,.5)">· ' + nDeb + ' por débito automático, no incluidos</span>' : '') +
         (gAP.otros.length ? ' <span style="color:rgba(32,36,31,.5)">· ' + gAP.otros.length + ' con otro método (' + gAP.otros.map(function (f) { return gpLimpio(f.metodo) || '—'; }).join(', ') + '), no incluidos</span>' : '') + '</span>' +
-        '<button onclick="gpExportarAPagar(\'' + mes + '\')"' + (nAP ? '' : ' disabled') + ' style="border:1px solid #1f3a2e;background:#1f3a2e;color:#fff;border-radius:7px;padding:5px 12px;font-size:.72rem;font-weight:700;cursor:pointer;font-family:inherit">⬇ Descargar listado a pagar (Excel)</button>' +
+        '<button onclick="gpExportarAPagar(\'' + mes + '\')"' + (nAP ? '' : ' disabled') + ' style="border:1px solid #1f3a2e;background:#1f3a2e;color:#fff;border-radius:7px;padding:5px 12px;font-size:.72rem;font-weight:700;cursor:pointer;font-family:inherit">⬇ Descargar listado a pagar (PDF)</button>' +
       '</div>' +
       (gAP.transf.length
         ? '<div style="margin-top:8px;font-weight:700;color:#1f3a2e">Transferencias a hacer (' + gAP.transf.length + ')</div>' +
