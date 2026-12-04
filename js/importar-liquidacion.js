@@ -32,35 +32,66 @@ var ART_GASEQ_PCT = { DEGANUTTI: 0.45, TRIVELLINI: 0.45, CORELICH: 0.10 }; // 35
 // función separada que corre después, así que tienen que vivir acá (no como
 // "var" local dentro de procesarArchivosImport, que quedaría inaccesible).
 var bill = null, gasEqAjenoOsde = 0, gasEqAjenoDif = 0;
-var impUndo   = { tipo: null, mes: null, data: null };
+// Deshacer de la última "Cargar en el Sheet": una entrada por cada cosa que se
+// escribió ({tipo, mes, data} con lo que había antes), se restauran todas juntas.
+var impUndoLista = [];
 var impCMTotales = {};
-var impCMUndo = { tipo: null, mes: null, data: null };
 var impCeotAyudantiaOsde = 0, impCeotAyudantiaDif = 0, impCeotAyudantiaDetalle = [], impCeotAyudantiaSinEspDetalle = [];
 var impPeriodoActual = '';
+// Lo que sale de procesar el archivo CEOT y se guarda recién al confirmar la
+// carga (antes Débitos, REDSOM y el Fondo CEOT se guardaban apenas se subía el
+// archivo, con el mes que estuviera elegido en ese momento — si era el
+// equivocado, quedaban guardados en otro período).
+var impPendienteArchivo = null;
+// Gasto de Equipos del mes, calculado en vivo; se guarda al cargar los cheques Colón.
+var impGastoEquipoPendiente = null;
+// Cheques Colón con importe pero sin fecha válida (no se cuentan, y frenan la carga de Colón).
+var impColonInvalidos = [];
+var impMesManual = false;        // true si se tocó "Mes a importar" a mano (el archivo ya no lo cambia solo)
+var impMesDetectado = null;      // { id, consistente, fRaw, pRaw } según F.PERIO/P.PERIO del archivo
+var impCargaExcluidos = {};      // tipos que se destildaron en la lista de "Cargar en el Sheet"
+var IMP_ULTIMO_MES_KEY = 'ceot_imp_ultimo_mes';
+var FAC_SWISS_DOCTOR_KEY = 'ceot_fac_swiss_doctor';
 
 function abrirImportModal() {
   impOsdeBilling = {}; impDifBilling = {}; impOsdeNeto = {};
   impColonCheques = []; impArtTotal = 0; impArtGasEquipo = 0;
-  impCMTotales = {}; impCMUndo = { tipo: null, mes: null, data: null };
+  impCMTotales = {}; impPendienteArchivo = null; impGastoEquipoPendiente = null;
+  impColonInvalidos = []; impMesManual = false; impMesDetectado = null; impCargaExcluidos = {};
+  impUndoLista = [];
+  window.facParsed = null;
   document.getElementById('impStep2').style.display      = 'none';
   document.getElementById('impResultados').style.display = 'none';
-  document.getElementById('impSheetMsg').textContent     = '';
+  document.getElementById('impColonFields').innerHTML    = '';
+  document.getElementById('impChqOSDE').value            = '';
+  document.getElementById('facWarnings').innerHTML       = '';
+  document.getElementById('facResumen').innerHTML        = '';
+  document.getElementById('fileFAC').value               = '';
+  document.getElementById('impArtTotalRow').style.display = 'none';
+  document.getElementById('impArtManual').value          = '';
+  document.getElementById('impArtGasManual').value       = '';
+  document.getElementById('impSheetMsg').innerHTML       = '';
   document.getElementById('impSheetMsg').className       = 'imp-sheet-msg';
+  document.getElementById('impUndoArea').style.display   = 'none';
   document.getElementById('impError').style.display      = 'none';
   document.getElementById('impCMResultados').style.display = 'none';
-  document.getElementById('impCMMsg').textContent        = '';
   document.getElementById('impCMError').style.display    = 'none';
-  document.getElementById('impCMUndoArea').style.display = 'none';
+  document.getElementById('impCMTotalReal').value        = '';
   document.getElementById('fileCEOT').value = '';
   document.getElementById('fileART').value  = '';
   document.getElementById('fileCM').value   = '';
   document.getElementById('importModal').style.display = 'flex';
   document.body.style.overflow = 'hidden';
+  impMesPreseleccionar();
   actualizarMesColonAuto();
   cmMesAutoSeleccionar();
   gastosExtraDefaultCargar();
   if (typeof gdInicializarForm === 'function') gdInicializarForm();
   impChequesHistCargar();
+  impInstalarListenersVivos();
+  syncPull(FAC_SWISS_DOCTOR_KEY, function() { facSwissPreseleccionar(); });
+  syncPull(IMP_ULTIMO_MES_KEY, function() { if (!impMesManual && !impPendienteArchivo) { impMesPreseleccionar(); actualizarMesColonAuto(); } });
+  impRenderBarraCarga();
   // El Fondo CEOT se escribe desde acá (procesarArchivosImport) pero se
   // mostraba solo en Sueldo Director, así que esta pantalla nunca lo cargaba:
   // se carga también acá para tener los períodos viejos (locales y los que
@@ -411,11 +442,83 @@ function cmMesAutoSeleccionar() {
 function actualizarMesColonAuto() {
   var mesSel = document.getElementById('impMes').value;
   var idx = MESES_IMP_ORD.indexOf(mesSel);
-  if (idx === -1) return;
-  var mesColon = MESES_IMP_ORD[idx + 2];   // se deposita ~2 meses después (puede cruzar a 2027)
-  if (!mesColon) return;
-  var sel = document.getElementById('impMesColon');
-  if (sel && sel.querySelector('option[value="' + mesColon + '"]')) sel.value = mesColon;
+  if (idx !== -1) {
+    var mesColon = MESES_IMP_ORD[idx + 2];   // se deposita ~2 meses después (puede cruzar a 2027)
+    var sel = document.getElementById('impMesColon');
+    if (mesColon && sel && sel.querySelector('option[value="' + mesColon + '"]')) sel.value = mesColon;
+  }
+  impMesAvisoActualizar();
+}
+
+// ── Mes a importar: se elige solo ──
+// Antes arrancaba siempre en "Julio 26" (fijo en el HTML) y, como el Diferidos
+// se grababa apenas se subía el archivo, era fácil grabarlo en la pestaña
+// equivocada. Ahora: al abrir, el último mes importado (o el anterior a hoy);
+// al subir el archivo, el mes de facturación que trae (F.PERIO), siempre que
+// no se haya elegido otro a mano.
+function impMesPreseleccionar() {
+  var sel = document.getElementById('impMes');
+  if (!sel) return;
+  var mes = null;
+  try { mes = localStorage.getItem(IMP_ULTIMO_MES_KEY); } catch (e) {}
+  if (!mes || !sel.querySelector('option[value="' + mes + '"]')) {
+    var h = new Date();
+    mes = periodoDeFecha(new Date(h.getFullYear(), h.getMonth() - 1, 1));
+  }
+  if (sel.querySelector('option[value="' + mes + '"]')) sel.value = mes;
+}
+
+// F.PERIO = mes facturado, P.PERIO = mes en que Colón lo acredita (~2 meses
+// después). Se toma el F.PERIO más frecuente (los débitos traen períodos
+// viejos sueltos) y se confirma que el P.PERIO más frecuente quede 1 a 3
+// meses después; si no cierra, no se cambia nada solo, solo se avisa.
+function impDetectarMesArchivo(registros) {
+  var cF = {}, cP = {};
+  registros.forEach(function(r) {
+    if (/^\d{6}$/.test(r.fPerio)) cF[r.fPerio] = (cF[r.fPerio] || 0) + 1;
+    if (/^\d{6}$/.test(r.pPerio)) cP[r.pPerio] = (cP[r.pPerio] || 0) + 1;
+  });
+  var top = function(o) { return Object.keys(o).sort(function(a, b) { return o[b] - o[a]; })[0]; };
+  var f = top(cF), p = top(cP);
+  if (!f) return null;
+  var id = periodoIdDe(parseInt(f.slice(0, 4), 10), parseInt(f.slice(4, 6), 10) - 1);
+  if (!id) return null;
+  var consistente = true;
+  if (p) {
+    var mesesF = parseInt(f.slice(0, 4), 10) * 12 + parseInt(f.slice(4, 6), 10);
+    var mesesP = parseInt(p.slice(0, 4), 10) * 12 + parseInt(p.slice(4, 6), 10);
+    consistente = mesesP - mesesF >= 1 && mesesP - mesesF <= 3;
+  }
+  return { id: id, consistente: consistente, fRaw: f, pRaw: p };
+}
+
+function impMesCambioManual() {
+  impMesManual = true;
+  actualizarMesColonAuto();
+  // Nada se grabó todavía: se reprocesa con el mes nuevo (licencias, períodos
+  // de Débitos/REDSOM/Fondo y la restauración de cheques dependen del mes).
+  if (document.getElementById('fileCEOT').files.length) procesarArchivosImport();
+}
+
+function impMesAvisoActualizar() {
+  var el = document.getElementById('impMesAviso');
+  if (!el) return;
+  var mes = document.getElementById('impMes').value;
+  var mesColon = document.getElementById('impMesColon').value;
+  var html = 'Diferidos y OSDE van a la pestaña <b>' + periodoNombre(mes) + '</b>; los cheques Colón, a <b>'
+    + periodoNombre(mesColon) + '</b>.';
+  var d = impMesDetectado;
+  if (d) {
+    var fTxt = d.fRaw.slice(4, 6) + '/' + d.fRaw.slice(0, 4);
+    if (d.id === mes) {
+      html += ' <span style="color:#16a34a">✓ Coincide con el archivo (facturación ' + fTxt + ').</span>';
+    } else {
+      html += '<br><span style="color:#b13a2c;font-weight:700">⚠ El archivo parece ser de ' + periodoNombre(d.id)
+        + ' (facturación ' + fTxt + (d.consistente ? '' : ', con acreditaciones raras') + ') y está elegido '
+        + periodoNombre(mes) + '. Revisá el mes antes de cargar.</span>';
+    }
+  }
+  el.innerHTML = html;
 }
 
 function cerrarImportModal() {
@@ -1245,6 +1348,13 @@ async function procesarArchivosImport() {
     // (impMes) manda siempre que esté cargado; el pPerio solo es un
     // fallback aproximado (por mayoría, no el primero que aparece).
     var mesSel = document.getElementById('impMes');
+    impMesDetectado = impDetectarMesArchivo(registros);
+    if (impMesDetectado && impMesDetectado.consistente && !impMesManual &&
+        mesSel.querySelector('option[value="' + impMesDetectado.id + '"]') && mesSel.value !== impMesDetectado.id) {
+      mesSel.value = impMesDetectado.id;
+      actualizarMesColonAuto();
+    }
+    impMesAvisoActualizar();
     var regConPeriodo = registros.find(function(r) { return /^\d{6}$/.test(r.pPerio); });
     var yr = regConPeriodo ? regConPeriodo.pPerio.slice(0, 4) : String(new Date().getFullYear());
     var infSel = mesSel && mesSel.value ? periodoInfo(mesSel.value) : null;
@@ -1294,71 +1404,30 @@ async function procesarArchivosImport() {
     impArtGasEquipo = artGasEq;
 
 
-    // ── Débitos > $50k (excl. consultas) → pestaña Débitos.
-    // Corre para cualquiera de los 2 formatos (antes solo para .txt) — el
-    // xlsx crudo ART tiene las mismas columnas, solo separadas en vez de en texto.
-    // Va aislado: si algo falla acá, no rompe el cálculo de cheques.
-    var debMsgEl = document.getElementById('impDebitosMsg');
-    if (debMsgEl) { debMsgEl.style.display = 'none'; debMsgEl.textContent = ''; }
-    try {
-      var debs   = extraerDebitosDeRegistros(registros);
-      var resDeb = guardarDebitosImportados(debs, periodoHint);
-      if (debMsgEl && resDeb.n) {
-        debMsgEl.style.display = 'block';
-        debMsgEl.innerHTML = '🩺 ' + resDeb.n + ' débito(s) > $50.000 (' + fmtImp(resDeb.total) +
-          ') cargados a la pestaña Débitos — período «' + resDeb.periodoKey + '». '
-          + '<a href="#" onclick="event.preventDefault(); if (typeof cerrarImportModal === \'function\') cerrarImportModal(); debSelMes(\'__g__' + resDeb.periodoKey + '\')" style="color:#1f3a2e;font-weight:700;text-decoration:underline">Ver los débitos</a>';
-      } else if (debMsgEl) {
-        debMsgEl.style.display = 'block';
-        debMsgEl.textContent = '🩺 Sin débitos > $50.000 fuera de consultas en este archivo.';
-      }
-    } catch (e) {
-      if (debMsgEl) { debMsgEl.style.display = 'block'; debMsgEl.textContent = '🩺 No se pudieron extraer los débitos: ' + e.message; }
-    }
+    // ── Débitos > $50k, REDSOM y Fondo CEOT: se calculan acá pero se GUARDAN
+    // recién al confirmar "Cargar en el Sheet" junto con Diferidos (ver
+    // impGuardarPendienteArchivo), así quedan en el mes que se confirmó.
+    // Cada extracción va aislada: si algo falla, no rompe el cálculo de cheques.
+    var pend = { periodoHint: periodoHint, periodoKeyArchivo: periodoKeyArchivo,
+                 debs: [], debError: '', redsom: [], redsomError: '', ayud: null };
+    try { pend.debs = extraerDebitosDeRegistros(registros); } catch (e) { pend.debError = e.message; }
+    try { pend.redsom = extraerRedsomDeRegistros(registros); } catch (e) { pend.redsomError = e.message; }
 
-    // ── REDSOM: detalle completo de lo facturado (no es un filtro de casos a
-    // revisar como Débitos, es un seguimiento de todo lo que entra) →
-    // pantalla "Seguimiento liquidaciones REDSOM".
-    var redsomMsgEl = document.getElementById('impRedsomMsg');
-    if (redsomMsgEl) { redsomMsgEl.style.display = 'none'; redsomMsgEl.textContent = ''; }
-    try {
-      var redsomItems = extraerRedsomDeRegistros(registros);
-      var resRedsom = guardarRedsomImportados(redsomItems, periodoHint);
-      if (redsomMsgEl && resRedsom.n) {
-        redsomMsgEl.style.display = 'block';
-        // El aviso era texto muerto: ahora lleva al módulo justo cuando uno se
-        // acaba de enterar de que hay datos nuevos. El período viaja en
-        // data-periodo y lo lee redsomDesdeImport() (redsom.js).
-        redsomMsgEl.innerHTML = '📋 ' + resRedsom.n + ' registro(s) de REDSOM (' + fmtImp(resRedsom.total) +
-          ') cargados a «Seguimiento liquidaciones REDSOM» — período «' + resRedsom.periodoKey + '». '
-          + '<a href="#" onclick="event.preventDefault(); redsomDesdeImport(this)" data-periodo="'
-          + resRedsom.periodoKey + '" style="color:#1f3a2e;font-weight:700;text-decoration:underline">Ver el detalle</a>';
-      } else if (redsomMsgEl) {
-        redsomMsgEl.style.display = 'block';
-        redsomMsgEl.textContent = '📋 Sin registros de REDSOM en este archivo.';
-      }
-    } catch (e) {
-      if (redsomMsgEl) { redsomMsgEl.style.display = 'block'; redsomMsgEl.textContent = '📋 No se pudo procesar REDSOM: ' + e.message; }
-    }
-
-    // ── Fondo CEOT — Ayudantía cruzada: se guarda el resultado de este
-    // período (reemplaza lo que hubiera si ya se había importado antes).
-    // Se guarda SIEMPRE, aunque dé cero: si un mes se había importado con
-    // cruces y al reimportarlo ya no hay, la entrada vieja tiene que quedar
-    // pisada en cero (con "actualizado" más nuevo gana el merge entre equipos);
-    // si no, seguía sumando al acumulado del fondo y del Portal. Los períodos
-    // en cero no se muestran en la tabla de Sueldo Director.
+    // Fondo CEOT — Ayudantía cruzada: se guarda SIEMPRE, aunque dé cero: si un
+    // mes se había importado con cruces y al reimportarlo ya no hay, la entrada
+    // vieja tiene que quedar pisada en cero (con "actualizado" más nuevo gana el
+    // merge entre equipos); si no, seguía sumando al acumulado del fondo y del
+    // Portal. Los períodos en cero no se muestran en la tabla de Sueldo Director.
     impCeotAyudantiaOsde = ceotAyudantiaOsde;
     impCeotAyudantiaDif  = ceotAyudantiaDif;
     impCeotAyudantiaDetalle = ceotAyudantiaDetalle;
     impCeotAyudantiaSinEspDetalle = ceotAyudantiaSinEspDetalle;
     if (periodoKeyArchivo) {
-      ceotAyudCruzadaGuardarPeriodo(periodoKeyArchivo, {
-        osde: ceotAyudantiaOsde, dif: ceotAyudantiaDif,
-        detalle: ceotAyudantiaDetalle, sinEsp: ceotAyudantiaSinEspDetalle,
-        actualizado: new Date().toISOString()
-      });
+      pend.ayud = { osde: ceotAyudantiaOsde, dif: ceotAyudantiaDif,
+                    detalle: ceotAyudantiaDetalle, sinEsp: ceotAyudantiaSinEspDetalle };
     }
+    impPendienteArchivo = pend;
+    impMsgsPendienteArchivo(false);
 
     // ── Preview table
     var totOSDE = SOCIOS_IMP.reduce(function(s,k){ return s+(osdeBill[k]||0); }, 0);
@@ -1406,16 +1475,20 @@ async function procesarArchivosImport() {
       tfoot.innerHTML = tfootRows;
     }
 
-    // ── Colón cheque rows
+    // ── Colón cheque rows — se arman una sola vez por apertura del modal: al
+    // reprocesar (cambio de mes, ART, etc.) no se pierde lo ya tipeado.
     var colonDiv = document.getElementById('impColonFields');
-    colonDiv.innerHTML = '';
-    for (var i = 1; i <= 5; i++) {
-      colonDiv.innerHTML +=
-        '<div class="imp-colon-row">' +
-        '<span class="imp-colon-lbl">Colón ' + i + '</span>' +
-        '<input type="text" id="impChqColon' + i + '" class="imp-colon-input" placeholder="Importe bruto $">' +
-        '<input type="text" id="impFechaColon' + i + '" class="imp-colon-fecha" placeholder="DD/MM">' +
-        '</div>';
+    if (!colonDiv.children.length) {
+      var filas = '';
+      for (var i = 1; i <= 5; i++) {
+        filas +=
+          '<div class="imp-colon-row">' +
+          '<span class="imp-colon-lbl">Colón ' + i + '</span>' +
+          '<input type="text" inputmode="decimal" id="impChqColon' + i + '" class="imp-colon-input" placeholder="Importe bruto $">' +
+          '<input type="text" inputmode="numeric" id="impFechaColon' + i + '" class="imp-colon-fecha" placeholder="DD/MM" maxlength="5">' +
+          '</div>';
+      }
+      colonDiv.innerHTML = filas;
     }
 
     var chequesMsgEl = document.getElementById('impChequesRestMsg');
@@ -1428,25 +1501,90 @@ async function procesarArchivosImport() {
     }
 
     document.getElementById('impStep2').style.display = 'block';
-    document.getElementById('impResultados').style.display = 'none';
     ok = true;
+    calcularDistribucionFinal();
 
   } catch(err) {
     mostrarImpError('Error procesando archivos: ' + err.message);
   }
 
   btn.textContent = 'Reprocesar ▸'; btn.disabled = false;
+  impRenderBarraCarga();
   return ok;
 }
 
-// Dispara solo con subir el Excel (onchange de fileCEOT/fileART): procesa y,
-// si Diferidos quedó calculado, lo carga al Sheet sin pedir click. OSDE y
-// Cheques Colón siguen manuales — necesitan el importe real del cheque
-// bancario, que no está en el Excel (ver cargarEnSheet).
-async function autoProcesarYCargarDiferidos() {
+// Se dispara solo al subir el CEOT o el ART (y al corregir los totales del
+// ART). Ya NO graba nada en el Sheet: antes grababa Diferidos al subir el
+// CEOT y otra vez al subir el ART, con el mes que estuviera elegido. Ahora
+// todo se graba una sola vez con "Cargar en el Sheet", abajo de todo.
+async function autoProcesarArchivos() {
   if (!document.getElementById('fileCEOT').files.length) return;
-  var ok = await procesarArchivosImport();
-  if (ok) await cargarEnSheet('diferidos');
+  await procesarArchivosImport();
+}
+var _impArtTimer = null;
+function impArtManualCambio() {
+  clearTimeout(_impArtTimer);
+  _impArtTimer = setTimeout(autoProcesarArchivos, 600);
+}
+
+// Avisos de Débitos / REDSOM del archivo procesado. guardado=false: lo que se
+// va a guardar al cargar; guardado=true: lo que quedó guardado, con link.
+function impMsgsPendienteArchivo(guardado, resDeb, resRedsom) {
+  var p = impPendienteArchivo;
+  var debMsgEl = document.getElementById('impDebitosMsg');
+  var redsomMsgEl = document.getElementById('impRedsomMsg');
+  if (!p) return;
+  if (debMsgEl) {
+    debMsgEl.style.display = 'block';
+    var debTotal = p.debs.reduce(function(s, it) { return s + (it.imp || 0); }, 0);
+    if (p.debError) {
+      debMsgEl.textContent = '🩺 No se pudieron extraer los débitos: ' + p.debError;
+    } else if (!p.debs.length) {
+      debMsgEl.textContent = '🩺 Sin débitos > $50.000 fuera de consultas en este archivo.';
+    } else if (guardado && resDeb && resDeb.n) {
+      debMsgEl.innerHTML = '🩺 ' + resDeb.n + ' débito(s) > $50.000 (' + fmtImp(resDeb.total) +
+        ') cargados a la pestaña Débitos — período «' + resDeb.periodoKey + '». '
+        + '<a href="#" onclick="event.preventDefault(); if (typeof cerrarImportModal === \'function\') cerrarImportModal(); debSelMes(\'__g__' + resDeb.periodoKey + '\')" style="color:#1f3a2e;font-weight:700;text-decoration:underline">Ver los débitos</a>';
+    } else {
+      debMsgEl.textContent = '🩺 ' + p.debs.length + ' débito(s) > $50.000 (' + fmtImp(debTotal) +
+        ') — se guardan en la pestaña Débitos al cargar en el Sheet.';
+    }
+  }
+  if (redsomMsgEl) {
+    redsomMsgEl.style.display = 'block';
+    var rTotal = p.redsom.reduce(function(s, it) { return s + (it.imp || 0); }, 0);
+    if (p.redsomError) {
+      redsomMsgEl.textContent = '📋 No se pudo procesar REDSOM: ' + p.redsomError;
+    } else if (!p.redsom.length) {
+      redsomMsgEl.textContent = '📋 Sin registros de REDSOM en este archivo.';
+    } else if (guardado && resRedsom && resRedsom.n) {
+      // El período viaja en data-periodo y lo lee redsomDesdeImport() (redsom.js).
+      redsomMsgEl.innerHTML = '📋 ' + resRedsom.n + ' registro(s) de REDSOM (' + fmtImp(resRedsom.total) +
+        ') cargados a «Seguimiento liquidaciones REDSOM» — período «' + resRedsom.periodoKey + '». '
+        + '<a href="#" onclick="event.preventDefault(); redsomDesdeImport(this)" data-periodo="'
+        + resRedsom.periodoKey + '" style="color:#1f3a2e;font-weight:700;text-decoration:underline">Ver el detalle</a>';
+    } else {
+      redsomMsgEl.textContent = '📋 ' + p.redsom.length + ' registro(s) de REDSOM (' + fmtImp(rTotal) +
+        ') — se guardan en «Seguimiento liquidaciones REDSOM» al cargar en el Sheet.';
+    }
+  }
+}
+
+// Guarda Débitos, REDSOM y Fondo CEOT del archivo procesado — se llama solo
+// cuando Diferidos se grabó bien en el Sheet.
+function impGuardarPendienteArchivo() {
+  var p = impPendienteArchivo;
+  if (!p) return;
+  var resDeb = null, resRedsom = null;
+  try { if (p.debs.length) resDeb = guardarDebitosImportados(p.debs, p.periodoHint); } catch (e) { p.debError = e.message; }
+  try { if (p.redsom.length) resRedsom = guardarRedsomImportados(p.redsom, p.periodoHint); } catch (e) { p.redsomError = e.message; }
+  if (p.ayud && p.periodoKeyArchivo) {
+    ceotAyudCruzadaGuardarPeriodo(p.periodoKeyArchivo, {
+      osde: p.ayud.osde, dif: p.ayud.dif, detalle: p.ayud.detalle, sinEsp: p.ayud.sinEsp,
+      actualizado: new Date().toISOString()
+    });
+  }
+  impMsgsPendienteArchivo(true, resDeb, resRedsom);
 }
 
 // ── Importador PDF "FAC" (Factura Clínica Colón — Gastos Generales) ──────
@@ -1548,7 +1686,7 @@ function facRenderResumen(d) {
     html += '<div class="imp-field" style="margin-top:8px">' +
       '<label class="imp-label">Plan Swiss Medical (' + fmtImp(Math.abs(c.planSwissMedical)) +
       ') — descontar a</label>' +
-      '<select id="facSwissMedicalDoctor" class="imp-select">' +
+      '<select id="facSwissMedicalDoctor" class="imp-select" onchange="facSwissGuardar(this.value)">' +
       '<option value="">Elegir profesional…</option>' +
       SOCIOS_IMP.map(function(k){ return '<option value="' + k + '">' + k + '</option>'; }).join('') +
       '</select></div>';
@@ -1657,10 +1795,34 @@ async function facCargarPDF(file) {
   window.facParsed = d;
   warnEl.innerHTML = facWarnBox(warnings);
   resEl.innerHTML = facRenderResumen(d);
+  facSwissPreseleccionar();
+  calcularDistribucionFinal();
 }
 
+// Plan Swiss Medical: se recuerda a quién se le descontó la última vez y queda
+// elegido solo (localStorage + Sheet, como el resto de las preferencias del importador).
+function facSwissGuardar(prof) {
+  try { localStorage.setItem(FAC_SWISS_DOCTOR_KEY, prof || ''); } catch (e) {}
+  syncPush(FAC_SWISS_DOCTOR_KEY);
+}
+function facSwissPreseleccionar() {
+  var sel = document.getElementById('facSwissMedicalDoctor');
+  if (!sel || sel.value) return;
+  var prof = '';
+  try { prof = localStorage.getItem(FAC_SWISS_DOCTOR_KEY) || ''; } catch (e) {}
+  if (prof && sel.querySelector('option[value="' + prof + '"]')) {
+    sel.value = prof;
+    calcularDistribucionFinal();
+  }
+}
+
+// Se recalcula sola mientras se tipean los cheques, gastos o se elige el
+// profesional de Swiss Medical (ver impInstalarListenersVivos) — ya no hay
+// botón "Calcular distribución". No guarda nada: el snapshot de cheques se
+// guarda aparte (con demora, impChequesGuardarDiferido) y el Gasto de Equipos
+// al cargar los cheques Colón en el Sheet.
 function calcularDistribucionFinal() {
-  impChequesGuardarPeriodo(impPeriodoActual);
+  if (!impPendienteArchivo) { impRenderBarraCarga(); return; }
   var totOSDE = SOCIOS_IMP.reduce(function(s,k){ return s+(impOsdeBilling[k]||0); }, 0);
   var totDIF  = SOCIOS_IMP.reduce(function(s,k){ return s+(impDifBilling[k]||0);  }, 0);
 
@@ -1672,12 +1834,25 @@ function calcularDistribucionFinal() {
     impOsdeNeto[k] = totOSDE > 0 ? netoOSDE * (impOsdeBilling[k]||0) / totOSDE : 0;
   });
 
-  // Colón cheques con fecha
+  // Colón cheques con fecha. Un cheque con importe y sin fecha válida antes se
+  // descartaba en silencio (el total quedaba corto sin ningún aviso): ahora se
+  // marca en rojo, se avisa y frena la carga de Colón hasta corregirlo.
   impColonCheques = [];
+  impColonInvalidos = [];
+  var colonAvisosMes = [];
+  var infColon = periodoInfo(document.getElementById('impMesColon').value);
   for (var i = 1; i <= 5; i++) {
-    var monto = parsearMontoImp(document.getElementById('impChqColon' + i).value);
-    var fecha = (document.getElementById('impFechaColon' + i).value || '').trim();
+    var montoEl = document.getElementById('impChqColon' + i);
+    var fechaEl = document.getElementById('impFechaColon' + i);
+    if (!montoEl || !fechaEl) continue;
+    var monto = parsearMontoImp(montoEl.value);
+    var fecha = impFechaNormalizar(fechaEl.value);
+    var fechaMal = monto > 0 && !fecha;
+    fechaEl.style.borderColor = fechaMal ? '#b13a2c' : '';
+    fechaEl.style.background  = fechaMal ? 'rgba(177,58,44,.08)' : '';
+    if (fechaMal) impColonInvalidos.push(i);
     if (monto > 0 && fecha) {
+      if (infColon && parseInt(fecha.slice(3, 5), 10) !== infColon.idx + 1) colonAvisosMes.push('Colón ' + i + ' (' + fecha + ')');
       var neto = monto * 0.96;
       var d = {};
       SOCIOS_IMP.forEach(function(k) {
@@ -1766,22 +1941,20 @@ function calcularDistribucionFinal() {
     });
   }
 
-  // Gasto de Equipos (Storz) — guarda el historial del mes (ver
-  // gastoEquipoGuardarMes, arriba en este archivo). Se completa solo acá,
-  // cada vez que se corre el import; se puede corregir a mano después desde
-  // el acordeón "Gasto de Equipos" si hace falta.
-  var mesGastoEquipo = document.getElementById('impMes').value;
-  if (mesGastoEquipo) {
-    gastoEquipoGuardarMes(mesGastoEquipo, {
+  // Gasto de Equipos (Storz) — historial del mes (ver gastoEquipoGuardarMes).
+  // Se calcula acá pero se guarda al cargar los cheques Colón en el Sheet
+  // (impGastoEquipoGuardarPendiente): sin cheques los gastos extra no se
+  // aplican, y guardar en ese momento pisaba el mes con gasto $0.
+  impGastoEquipoPendiente = {
+    mes: document.getElementById('impMes').value,
+    datos: {
       gasto: gastosExtraDetalleEquipo.reduce(function(s, g) { return s + g.importe; }, 0),
       gastoDetalle: gastosExtraDetalleEquipo,
-      recuperadoOsde: gasEqAjenoOsde + bill.gasEqPropioOsde,
-      recuperadoDif: gasEqAjenoDif + bill.gasEqPropioDif,
+      recuperadoOsde: gasEqAjenoOsde + (bill ? bill.gasEqPropioOsde : 0),
+      recuperadoDif: gasEqAjenoDif + (bill ? bill.gasEqPropioDif : 0),
       recuperadoArt: impArtGasEquipo || 0
-    });
-    var gastoEquipoEl = document.getElementById('gastoEquipoBody');
-    if (gastoEquipoEl) gastoEquipoEl.innerHTML = gastoEquipoSectionHtml();
-  }
+    }
+  };
 
   // Render resultado
   var totColon = {};
@@ -1808,84 +1981,235 @@ function calcularDistribucionFinal() {
     '<td class="ipt-num" style="font-weight:800;color:#20241f">' + fmtImp(sumOSDE+sumDIF) + '</td></tr>';
   html += '</tbody></table></div>';
   var ayudantiaCruzadaFootnote = ayudantiaCruzadaFootnoteDivHtml(impCeotAyudantiaOsde, impCeotAyudantiaDif, impCeotAyudantiaDetalle, impCeotAyudantiaSinEspDetalle);
-  document.getElementById('impResultBody').innerHTML = html + facDerechosFootnote + facSwissFootnote + gastosExtraFootnote + ayudantiaCruzadaFootnote;
-  document.getElementById('impResultados').style.display = 'block';
+  var chequesFootnote = '';
+  if (impColonInvalidos.length) {
+    chequesFootnote += '<div style="font-size:.7rem;color:#b13a2c;font-weight:700;padding:6px 8px;margin-top:6px;background:rgba(177,58,44,.08);border-radius:6px">⚠ '
+      + impColonInvalidos.map(function(n) { return 'Colón ' + n; }).join(', ')
+      + ' tiene importe pero falta la fecha (DD/MM) — no se cuenta hasta completarla.</div>';
+  }
+  if (colonAvisosMes.length && infColon) {
+    chequesFootnote += '<div style="font-size:.68rem;color:#92610f;padding:6px 8px;margin-top:6px;background:#fef3c7;border-radius:6px">⚑ '
+      + colonAvisosMes.join(', ') + ': la fecha no es de ' + infColon.labelLargo
+      + ' (mes de depósito elegido). Si el cheque es de otro mes, el Sheet no va a encontrar su columna.</div>';
+  }
+  var hayCheques = chqOSDE > 0 || impColonCheques.length > 0 || impColonInvalidos.length > 0;
+  document.getElementById('impResultBody').innerHTML = html + chequesFootnote + facDerechosFootnote + facSwissFootnote + gastosExtraFootnote + ayudantiaCruzadaFootnote;
+  document.getElementById('impResultados').style.display = hayCheques ? 'block' : 'none';
+  impRenderBarraCarga();
 }
 
-async function cargarEnSheet(tipo) {
-  // "dist" (Cheques Colón) usa su propio selector de mes: se deposita ~2 meses
-  // después del mes facturado que usan Diferidos/OSDE/CM.
-  var mes   = tipo === 'dist' ? document.getElementById('impMesColon').value
-                               : document.getElementById('impMes').value;
+// "1509" → "15/09", "1/9" → "01/09". Devuelve '' si no es una fecha DD/MM válida.
+function impFechaNormalizar(v) {
+  var m = String(v || '').trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return '';
+  var d = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+  if (d < 1 || d > 31 || mm < 1 || mm > 12) return '';
+  return String(d).padStart(2, '0') + '/' + String(mm).padStart(2, '0');
+}
+// Mientras se tipea: solo números y la barra; después de 2 dígitos se pone la
+// barra sola ("1509" → "15/09"). Si se escribe la barra a mano, se respeta.
+function impFechaAutoFormato(el) {
+  var v = el.value.replace(/[^\d\/]/g, '');
+  if (v.indexOf('/') === -1 && v.length > 2) v = v.slice(0, 2) + '/' + v.slice(2, 4);
+  if (v !== el.value) el.value = v;
+}
+
+// Escucha (delegado, una sola vez) todo lo que cambia el resultado: cheques,
+// fechas, gastos del mes, Swiss Medical, mes de depósito, totales ART y CM.
+var _impListenersListos = false, _impRecalcTimer = null, _impChqHistTimer = null, _impCMTimer = null;
+function impInstalarListenersVivos() {
+  if (_impListenersListos) return;
+  var modal = document.getElementById('importModal');
+  if (!modal) return;
+  _impListenersListos = true;
+  modal.addEventListener('input', function(ev) {
+    var id = (ev.target && ev.target.id) || '';
+    if (/^impFechaColon\d$/.test(id)) impFechaAutoFormato(ev.target);
+    if (id === 'impChqOSDE' || /^impChqColon\d$/.test(id) || /^impFechaColon\d$/.test(id) || id.indexOf('impGastoExtra_') === 0) {
+      clearTimeout(_impRecalcTimer);
+      _impRecalcTimer = setTimeout(calcularDistribucionFinal, 250);
+      if (id.indexOf('impGastoExtra_') !== 0) {
+        clearTimeout(_impChqHistTimer);
+        _impChqHistTimer = setTimeout(function() { impChequesGuardarPeriodo(impPeriodoActual); }, 1500);
+      }
+    }
+    if (id === 'impCMTotalReal') {
+      clearTimeout(_impCMTimer);
+      _impCMTimer = setTimeout(procesarCentroMedico, 400);
+    }
+  });
+  modal.addEventListener('focusout', function(ev) {
+    var id = (ev.target && ev.target.id) || '';
+    if (/^impFechaColon\d$/.test(id)) {
+      var n = impFechaNormalizar(ev.target.value);
+      if (n && n !== ev.target.value) { ev.target.value = n; calcularDistribucionFinal(); }
+    }
+  });
+  modal.addEventListener('change', function(ev) {
+    var id = (ev.target && ev.target.id) || '';
+    if (id === 'facSwissMedicalDoctor' || id === 'impMesColon') {
+      impMesAvisoActualizar();
+      calcularDistribucionFinal();
+    }
+    if (id === 'impMesCM') impRenderBarraCarga();
+  });
+}
+
+// ══════ CARGAR EN EL SHEET — un solo botón para todo ══════
+// Antes había 4 botones (Diferidos, OSDE, Colón, CM), cada uno con su backup y
+// su "Deshacer", y Diferidos además se grababa solo al subir el archivo. Ahora
+// una lista (siempre visible abajo del modal) muestra qué está listo para
+// grabar y en qué pestaña; se destilda lo que no se quiera y un solo click
+// graba todo. "Deshacer" restaura todo lo de esa carga junto.
+function impItemsCarga() {
+  var items = [];
+  var mes = document.getElementById('impMes').value;
+  var mesColon = document.getElementById('impMesColon').value;
+  var mesCM = document.getElementById('impMesCM').value;
+  var p = impPendienteArchivo;
+
+  var totDif = SOCIOS_IMP.reduce(function(s, k) { return s + (impDifBilling[k] || 0); }, 0);
+  items.push({ tipo: 'diferidos', label: 'Diferidos', mes: mes,
+    listo: !!p,
+    detalle: p ? ('pestaña ' + periodoNombre(mes) + ' · ' + fmtImp(totDif) + ' · + Débitos, REDSOM y Fondo CEOT')
+               : 'falta subir el archivo CEOT' });
+
+  var totOsde = Object.keys(impOsdeNeto).reduce(function(s, k) { return s + (impOsdeNeto[k] || 0); }, 0);
+  items.push({ tipo: 'osde', label: 'OSDE', mes: mes,
+    listo: !!p && totOsde > 0,
+    detalle: !p ? 'falta subir el archivo CEOT' : (totOsde > 0 ? ('pestaña ' + periodoNombre(mes) + ' · neto ' + fmtImp(totOsde)) : 'falta el cheque OSDE') });
+
+  var totColon = impColonCheques.reduce(function(s, c) {
+    return s + Object.keys(c.d).reduce(function(t, k) { return t + (c.d[k] || 0); }, 0);
+  }, 0);
+  var colonDet;
+  if (!p) colonDet = 'falta subir el archivo CEOT';
+  else if (impColonInvalidos.length) colonDet = 'falta la fecha de ' + impColonInvalidos.map(function(n) { return 'Colón ' + n; }).join(', ');
+  else if (!impColonCheques.length) colonDet = 'faltan los cheques';
+  else colonDet = 'pestaña ' + periodoNombre(mesColon) + ' · ' + impColonCheques.length + ' cheque(s) ('
+    + impColonCheques.map(function(c) { return c.fecha; }).join(', ') + ') · neto ' + fmtImp(totColon);
+  items.push({ tipo: 'dist', label: 'Cheques Colón', mes: mesColon,
+    listo: !!p && impColonCheques.length > 0 && !impColonInvalidos.length, detalle: colonDet });
+
+  // CM: además de los CSV, exige el importe real acreditado (los CSV solo dan el %).
+  var hayCM = Object.keys(impCMTotales).length > 0;
+  var cmReal = parsearMontoImp(document.getElementById('impCMTotalReal').value);
+  items.push({ tipo: 'cm', label: 'Centro Médico', mes: mesCM,
+    listo: hayCM && cmReal > 0,
+    detalle: !hayCM ? 'faltan los CSV de CM' : (cmReal > 0 ? ('acredita ' + periodoNombre(mesCM) + ' · ' + fmtImp(cmReal))
+                                                              : 'falta el total real acreditado') });
+  return items;
+}
+
+function impRenderBarraCarga() {
+  var wrap = document.getElementById('impCargaItems');
+  var btn = document.getElementById('btnCargarTodo');
+  if (!wrap || !btn) return;
+  var items = impItemsCarga();
+  var n = 0;
+  wrap.innerHTML = items.map(function(it) {
+    var marcado = it.listo && !impCargaExcluidos[it.tipo];
+    if (marcado) n++;
+    return '<label class="imp-carga-item' + (it.listo ? '' : ' imp-carga-off') + '">'
+      + '<input type="checkbox"' + (marcado ? ' checked' : '') + (it.listo ? '' : ' disabled')
+      + ' onchange="impCargaExcluidos[\'' + it.tipo + '\'] = !this.checked; impRenderBarraCarga()">'
+      + '<span><b>' + it.label + '</b> <span class="imp-carga-det">— ' + it.detalle + '</span></span></label>';
+  }).join('');
+  btn.disabled = !n;
+  btn.textContent = n ? ('⬆ Cargar en el Sheet (' + n + ')') : '⬆ Cargar en el Sheet';
+}
+
+function impPayloadCarga(tipo) {
+  if (tipo === 'diferidos') return { valores: impDifBilling };
+  if (tipo === 'osde')      return { valores: impOsdeNeto };
+  if (tipo === 'dist')      return { cheques: impColonCheques };
+  if (tipo === 'cm')        return { valores: impCMTotales };
+  return {};
+}
+
+async function impEscribirSheet(tipo, mes, payload) {
+  var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=' + tipo + '&mes=' + mes;
+  if (payload.cheques) url += '&cheques=' + encodeURIComponent(JSON.stringify(payload.cheques));
+  else                 url += '&valores=' + encodeURIComponent(JSON.stringify(payload.valores || {}));
+  return await (await fetch(authURL(url))).json();
+}
+
+async function cargarTodoEnSheet() {
+  var items = impItemsCarga().filter(function(it) { return it.listo && !impCargaExcluidos[it.tipo]; });
+  if (!items.length) return;
   var msgEl = document.getElementById('impSheetMsg');
   var undoArea = document.getElementById('impUndoArea');
-  msgEl.textContent = 'Guardando backup…';
-  msgEl.className   = 'imp-sheet-msg';
+  var btn = document.getElementById('btnCargarTodo');
+  btn.disabled = true;
   undoArea.style.display = 'none';
+  msgEl.className = 'imp-sheet-msg';
+  msgEl.textContent = 'Guardando backup…';
 
-  // Validaciones previas
-  if (tipo === 'osde' && !Object.keys(impOsdeNeto).length) {
-    msgEl.textContent = 'Calculá la distribución OSDE primero';
-    msgEl.className = 'imp-sheet-msg imp-err'; return;
-  }
-  if (tipo === 'dist' && !impColonCheques.length) {
-    msgEl.textContent = 'Calculá los cheques Colón primero';
-    msgEl.className = 'imp-sheet-msg imp-err'; return;
-  }
+  // Backups (lo que hay hoy en el Sheet, para Deshacer) — en paralelo.
+  var backups = await Promise.all(items.map(function(it) {
+    return fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=' + it.tipo + '&mes=' + it.mes))
+      .then(function(r) { return r.json(); })
+      .then(function(d) { return d && d.ok ? (d.valores || d.cheques || (it.tipo === 'dist' ? [] : {})) : null; })
+      .catch(function() { return null; });
+  }));
 
-  // Leer estado actual del sheet (backup para deshacer)
-  try {
-    var bkpResp = await fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=' + tipo + '&mes=' + mes));
-    var bkpData = await bkpResp.json();
-    if (bkpData.ok) {
-      impUndo = { tipo: tipo, mes: mes, data: bkpData.valores || bkpData.cheques };
-    } else {
-      impUndo = { tipo: null, mes: null, data: null };
-    }
-  } catch(e) {
-    impUndo = { tipo: null, mes: null, data: null };
-  }
-
-  // Escribir nuevos valores
-  msgEl.textContent = 'Cargando en Sheet…';
-  try {
-    var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=' + tipo + '&mes=' + mes;
-    if (tipo === 'diferidos') {
-      url += '&valores=' + encodeURIComponent(JSON.stringify(impDifBilling));
-    } else if (tipo === 'osde') {
-      url += '&valores=' + encodeURIComponent(JSON.stringify(impOsdeNeto));
-    } else if (tipo === 'dist') {
-      url += '&cheques=' + encodeURIComponent(JSON.stringify(impColonCheques));
-    }
-    var resp = await fetch(authURL(url));
-    var data = await resp.json();
-    if (data.ok && (data.escritos||0) > 0) {
-      var noEnc = data.chequesNoEncontrados || [];
-      if (noEnc.length) {
-        msgEl.textContent = '⚠ Cargado ' + data.escritos + ' celdas, pero NO encontré columna para: ' +
-          noEnc.join(', ') + ' — revisá la fecha de ese/esos cheque(s) (columnas disponibles en el Sheet: ' +
-          (data.columnasDisponibles || []).join(', ') + ')';
-        msgEl.className = 'imp-sheet-msg imp-err';
+  // Escrituras de a una (misma planilla).
+  var lineas = [], hayError = false, undo = [];
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    msgEl.textContent = 'Cargando ' + it.label + '… (' + (i + 1) + '/' + items.length + ')';
+    try {
+      var data = await impEscribirSheet(it.tipo, it.mes, impPayloadCarga(it.tipo));
+      if (data.ok && (data.escritos || 0) > 0) {
+        var noEnc = data.chequesNoEncontrados || [];
+        if (noEnc.length) {
+          hayError = true;
+          lineas.push('⚠ ' + it.label + ' (' + periodoNombre(it.mes) + '): ' + data.escritos + ' celdas, pero NO encontré columna para '
+            + noEnc.join(', ') + ' — columnas del Sheet: ' + (data.columnasDisponibles || []).join(', '));
+        } else {
+          lineas.push('✓ ' + it.label + ' (' + periodoNombre(it.mes) + '): ' + data.escritos + ' celdas');
+        }
+        if (backups[i] !== null) undo.push({ tipo: it.tipo, mes: it.mes, label: it.label, data: backups[i] });
+        impPostCarga(it);
+      } else if (data.ok) {
+        hayError = true;
+        lineas.push('⚠ ' + it.label + ' (' + periodoNombre(it.mes) + '): 0 celdas escritas — revisá que el mes/fecha coincida con las columnas de esa pestaña');
       } else {
-        msgEl.textContent = '✓ Cargado — ' + data.escritos + ' celdas escritas';
-        msgEl.className   = 'imp-sheet-msg imp-ok';
+        hayError = true;
+        lineas.push('✗ ' + it.label + ': ' + (data.error || 'Error'));
       }
-      if (impUndo.tipo) {
-        var labels = { diferidos: 'Diferidos', osde: 'OSDE', dist: 'Colón' };
-        document.getElementById('impUndoLabel').textContent = labels[tipo] + ' — ' + mes;
-        undoArea.style.display = 'block';
-      }
-    } else if (data.ok) {
-      msgEl.textContent = '⚠ 0 celdas escritas — revisá que el mes/fecha coincida con las columnas de esa pestaña en el Sheet';
-      msgEl.className   = 'imp-sheet-msg imp-err';
-    } else {
-      msgEl.textContent = '✗ ' + (data.error || 'Error');
-      msgEl.className   = 'imp-sheet-msg imp-err';
+    } catch (err) {
+      hayError = true;
+      lineas.push('✗ ' + it.label + ': ' + err.message);
     }
-  } catch(err) {
-    msgEl.textContent = '✗ ' + err.message;
-    msgEl.className   = 'imp-sheet-msg imp-err';
   }
+  msgEl.innerHTML = lineas.map(function(l) { return '<div>' + escAttr(l) + '</div>'; }).join('');
+  msgEl.className = 'imp-sheet-msg ' + (hayError ? 'imp-err' : 'imp-ok');
+  impUndoLista = undo;
+  if (undo.length) {
+    document.getElementById('impUndoLabel').textContent = undo.map(function(u) { return u.label + ' ' + periodoNombre(u.mes); }).join(', ');
+    undoArea.style.display = 'block';
+  }
+  impRenderBarraCarga();
+}
+
+// Lo que se guarda en el panel cuando cada cosa se grabó bien en el Sheet.
+function impPostCarga(it) {
+  if (it.tipo === 'diferidos') {
+    impGuardarPendienteArchivo();
+    try { localStorage.setItem(IMP_ULTIMO_MES_KEY, it.mes); } catch (e) {}
+    syncPush(IMP_ULTIMO_MES_KEY);
+  }
+  if (it.tipo === 'osde' || it.tipo === 'dist') impChequesGuardarPeriodo(impPeriodoActual);
+  if (it.tipo === 'dist') impGastoEquipoGuardarPendiente();
+}
+
+function impGastoEquipoGuardarPendiente() {
+  var g = impGastoEquipoPendiente;
+  if (!g || !g.mes) return;
+  gastoEquipoGuardarMes(g.mes, g.datos);
+  var el = document.getElementById('gastoEquipoBody');
+  if (el) el.innerHTML = gastoEquipoSectionHtml();
 }
 
 // Formato B (CSV de CEM) trae el importe ya escalado con "." como separador decimal
@@ -1903,7 +2227,12 @@ async function procesarCentroMedico() {
   var files = document.getElementById('fileCM').files;
   var errEl = document.getElementById('impCMError');
   errEl.style.display = 'none';
-  if (!files.length) { errEl.textContent='Seleccioná al menos un archivo CM'; errEl.style.display='block'; return; }
+  if (!files.length) {
+    impCMTotales = {};
+    document.getElementById('impCMResultados').style.display = 'none';
+    impRenderBarraCarga();
+    return;
+  }
 
   var totales = {};
   SOCIOS_IMP.forEach(function(k){ totales[k] = 0; });
@@ -1980,96 +2309,44 @@ async function procesarCentroMedico() {
 
     var notaTotal = document.getElementById('impCMNotaTotal');
     notaTotal.innerHTML = usarTotalReal
-      ? '💰 Usando total real depositado: ' + fmtImp(totalReal) + ' (los CSV sumaban ' + fmtImp(totalCSV) + ', prorrateado por %).'
-      : '';
+      ? '💰 Usando total real acreditado: ' + fmtImp(totalReal) + ' (los CSV sumaban ' + fmtImp(totalCSV) + ', prorrateado por %).'
+      : '<span style="color:#b13a2c;font-weight:700">⚠ Falta el total real acreditado: por ahora se muestra la suma de los CSV ('
+        + fmtImp(totalCSV) + '). Cargalo arriba para poder grabar CM en el Sheet.</span>';
 
     document.getElementById('impCMResultados').style.display = 'block';
-    document.getElementById('impCMMsg').textContent = '';
-    document.getElementById('impCMUndoArea').style.display = 'none';
   } catch(err) {
+    impCMTotales = {};
     errEl.textContent = 'Error procesando CM: ' + err.message;
     errEl.style.display = 'block';
   }
-}
-
-async function cargarCMenSheet() {
-  var mes = document.getElementById('impMesCM').value;
-  var msgEl = document.getElementById('impCMMsg');
-  var undoArea = document.getElementById('impCMUndoArea');
-  msgEl.textContent = 'Guardando backup…'; msgEl.className = 'imp-sheet-msg';
-  undoArea.style.display = 'none';
-  try {
-    var bkp = await fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=cm&mes=' + mes));
-    var bd  = await bkp.json();
-    impCMUndo = bd.ok ? { tipo:'cm', mes:mes, data:bd.valores||{} } : { tipo:null, mes:null, data:null };
-  } catch(e) { impCMUndo = { tipo:null, mes:null, data:null }; }
-
-  msgEl.textContent = 'Cargando en Sheet…';
-  try {
-    var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=cm&mes=' + mes +
-              '&valores=' + encodeURIComponent(JSON.stringify(impCMTotales));
-    var data = await (await fetch(authURL(url))).json();
-    if (data.ok) {
-      msgEl.textContent = '✓ CM cargado — ' + (data.escritos||0) + ' celdas escritas';
-      msgEl.className = 'imp-sheet-msg imp-ok';
-      if (impCMUndo.tipo) undoArea.style.display = 'block';
-    } else {
-      msgEl.textContent = '✗ ' + (data.error||'Error');
-      msgEl.className = 'imp-sheet-msg imp-err';
-    }
-  } catch(err) { msgEl.textContent='✗ '+err.message; msgEl.className='imp-sheet-msg imp-err'; }
-}
-
-async function deshacerCM() {
-  if (!impCMUndo.tipo) return;
-  var msgEl = document.getElementById('impCMMsg');
-  var undoArea = document.getElementById('impCMUndoArea');
-  msgEl.textContent = 'Deshaciendo CM…'; msgEl.className = 'imp-sheet-msg';
-  undoArea.style.display = 'none';
-  try {
-    var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=cm&mes=' + impCMUndo.mes +
-              '&valores=' + encodeURIComponent(JSON.stringify(impCMUndo.data));
-    var data = await (await fetch(authURL(url))).json();
-    if (data.ok) {
-      msgEl.textContent = '✓ CM deshecho'; msgEl.className = 'imp-sheet-msg imp-ok';
-      impCMUndo = { tipo:null, mes:null, data:null };
-    } else {
-      msgEl.textContent = '✗ ' + (data.error||'Error al deshacer');
-      msgEl.className = 'imp-sheet-msg imp-err';
-      undoArea.style.display = 'block';
-    }
-  } catch(err) { msgEl.textContent='✗ '+err.message; msgEl.className='imp-sheet-msg imp-err'; undoArea.style.display='block'; }
+  impRenderBarraCarga();
 }
 
 async function deshacerImport() {
-  if (!impUndo.tipo) return;
+  if (!impUndoLista.length) return;
   var msgEl    = document.getElementById('impSheetMsg');
   var undoArea = document.getElementById('impUndoArea');
   msgEl.textContent = 'Deshaciendo…';
   msgEl.className   = 'imp-sheet-msg';
   undoArea.style.display = 'none';
-  try {
-    var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=' + impUndo.tipo + '&mes=' + impUndo.mes;
-    if (impUndo.tipo === 'dist') {
-      url += '&cheques=' + encodeURIComponent(JSON.stringify(impUndo.data));
-    } else {
-      url += '&valores=' + encodeURIComponent(JSON.stringify(impUndo.data));
+  // Al revés del orden en que se grabó.
+  var pendientes = impUndoLista.slice().reverse(), fallidos = [], lineas = [];
+  for (var i = 0; i < pendientes.length; i++) {
+    var u = pendientes[i];
+    try {
+      var data = await impEscribirSheet(u.tipo, u.mes, u.tipo === 'dist' ? { cheques: u.data } : { valores: u.data });
+      if (data.ok) lineas.push('✓ ' + u.label + ' (' + periodoNombre(u.mes) + ') restaurado');
+      else { fallidos.push(u); lineas.push('✗ ' + u.label + ': ' + (data.error || 'error al deshacer')); }
+    } catch (err) {
+      fallidos.push(u); lineas.push('✗ ' + u.label + ': ' + err.message);
     }
-    var resp = await fetch(authURL(url));
-    var data = await resp.json();
-    if (data.ok) {
-      msgEl.textContent = '✓ Deshecho — valores anteriores restaurados';
-      msgEl.className   = 'imp-sheet-msg imp-ok';
-      impUndo = { tipo: null, mes: null, data: null };
-    } else {
-      msgEl.textContent = '✗ Error al deshacer: ' + (data.error || '');
-      msgEl.className   = 'imp-sheet-msg imp-err';
-      undoArea.style.display = 'block';
-    }
-  } catch(err) {
-    msgEl.textContent = '✗ ' + err.message;
-    msgEl.className   = 'imp-sheet-msg imp-err';
+  }
+  impUndoLista = fallidos.reverse();
+  msgEl.innerHTML = lineas.map(function(l) { return '<div>' + escAttr(l) + '</div>'; }).join('')
+    + '<div style="font-size:.7rem;color:rgba(32,36,31,.5)">Débitos, REDSOM y Fondo CEOT no se deshacen: se corrigen reimportando.</div>';
+  msgEl.className = 'imp-sheet-msg ' + (fallidos.length ? 'imp-err' : 'imp-ok');
+  if (fallidos.length) {
+    document.getElementById('impUndoLabel').textContent = fallidos.map(function(u) { return u.label; }).join(', ');
     undoArea.style.display = 'block';
   }
 }
-

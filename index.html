@@ -1165,7 +1165,7 @@ body {
 .imp-box {
   width: 100%; max-width: 540px;
   background: #ffffff; border-radius: 12px; border: 1px solid rgba(32,36,31,.1);
-  overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,.4); color: #20241f;
+  overflow: hidden; overflow: clip; /* clip (no hidden) para que la barra "Cargar en el Sheet" pueda quedar fija abajo */ box-shadow: 0 8px 32px rgba(0,0,0,.4); color: #20241f;
 }
 .imp-hdr {
   background: #1f3a2e; padding: 14px 16px;
@@ -1258,6 +1258,20 @@ body {
   cursor: pointer; font-family: inherit;
 }
 .imp-btn-undo:hover { background: rgba(32,36,31,.1); }
+.imp-carga-bar {
+  position: sticky; bottom: 0; z-index: 2;
+  margin: 18px -16px -16px; padding: 10px 16px 12px;
+  background: #fbf8f0; border-top: 2px solid #1f3a2e;
+  box-shadow: 0 -6px 16px rgba(0,0,0,.08);
+}
+.imp-carga-item { display: flex; gap: 7px; align-items: flex-start; font-size: .74rem; line-height: 1.35; margin-bottom: 4px; cursor: pointer; }
+.imp-carga-item input { margin-top: 2px; flex-shrink: 0; }
+.imp-carga-det { color: rgba(32,36,31,.6); }
+.imp-carga-off { cursor: default; opacity: .5; }
+.imp-carga-bar .imp-sheet-msg { text-align: left; font-size: .74rem; padding-top: 6px; min-height: 0; }
+.imp-mes-aviso { font-size: .7rem; line-height: 1.45; color: #1f3a2e; background: rgba(29,107,98,.08); border-left: 3px solid #1d6b62; border-radius: 0 4px 4px 0; padding: 7px 10px; margin-top: 6px; }
+.imp-details > summary { cursor: pointer; font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: rgba(32,36,31,.5); }
+.imp-details[open] > summary { margin-bottom: 8px; }
 
 /* ═══════════════════════════════════════════
    ESTILO: COMPROBANTE OFICIAL
@@ -2429,35 +2443,35 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/portal-render.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/backup.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/admin-home.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/gastos-obra.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/coberturas.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/convenios-datos.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/convenios.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/cirugias.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/presentacion.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/sueldo-b.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/retencion-reporte.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/dla.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/redsom.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/conciliacion.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/nun-data.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/accesos-debitos.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/protocolos-nun.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/tareas-hoy.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/estadisticas.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/estadisticas-export.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/buzon.js?v=2026-12-03-servicios-pdf"></script>
-<script src="js/gastos-casa.js?v=2026-12-03-servicios-pdf"></script>
+<script src="js/datos.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/portal-render.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/backup.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/admin-home.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/gastos-obra.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/coberturas.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/convenios-datos.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/convenios.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/cirugias.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/presentacion.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/sueldo-b.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/retencion-reporte.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/dla.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/redsom.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/conciliacion.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/nun-data.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/accesos-debitos.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/protocolos-nun.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/tareas-hoy.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/estadisticas.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/estadisticas-export.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/buzon.js?v=2026-12-04-importador-un-boton"></script>
+<script src="js/gastos-casa.js?v=2026-12-04-importador-un-boton"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -8952,10 +8966,10 @@ async function restaurarAporteCeotPct() {
       <!-- Mes -->
       <div class="imp-field">
         <label class="imp-label">Mes a importar <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(facturación del archivo CEOT — afecta OSDE y Diferidos; los cheques Colón usan otro selector más abajo)</span></label>
-        <select id="impMes" class="imp-select" onchange="actualizarMesColonAuto()">
+        <select id="impMes" class="imp-select" onchange="impMesCambioManual()">
           <option value="mayo">Mayo 26</option>
           <option value="junio">Junio 26</option>
-          <option value="julio" selected>Julio 26</option>
+          <option value="julio">Julio 26</option>
           <option value="agosto">Agosto 26</option>
           <option value="septiembre">Septiembre 26</option>
           <option value="octubre">Octubre 26</option>
@@ -8974,22 +8988,23 @@ async function restaurarAporteCeotPct() {
           <option value="noviembre2027">Noviembre 27</option>
           <option value="diciembre2027">Diciembre 27</option>
         </select>
+        <div id="impMesAviso" class="imp-mes-aviso"></div>
       </div>
 
       <!-- Archivos -->
       <div class="imp-field">
         <label class="imp-label">Archivo CEOT (.xlsx o .txt)</label>
-        <input type="file" id="fileCEOT" accept=".xlsx,.xls,.txt" class="imp-file-input" onchange="autoProcesarYCargarDiferidos()">
+        <input type="file" id="fileCEOT" accept=".xlsx,.xls,.txt" class="imp-file-input" onchange="autoProcesarArchivos()">
       </div>
       <div class="imp-field">
         <label class="imp-label">Archivo ART.xlsx <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional)</span></label>
-        <input type="file" id="fileART" accept=".xlsx,.xls,.csv" class="imp-file-input" onchange="detectarTotalART().then(autoProcesarYCargarDiferidos)">
+        <input type="file" id="fileART" accept=".xlsx,.xls,.csv" class="imp-file-input" onchange="detectarTotalART().then(autoProcesarArchivos)">
       </div>
       <div class="imp-field" id="impArtTotalRow" style="display:none">
         <label class="imp-label" style="font-size:0.65rem;color:rgba(32,36,31,.45);font-weight:500">Total ART — verificar y corregir si es necesario</label>
-        <input type="text" id="impArtManual" placeholder="$ importe total ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
+        <input type="text" id="impArtManual" oninput="impArtManualCambio()" placeholder="$ importe total ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
         <label class="imp-label" style="font-size:0.65rem;color:rgba(32,36,31,.45);font-weight:500;margin-top:8px">De ese total, gastos de equipo (neto de débitos): DEG 35% + 10%, TRI 35% + 10%, COR 10%</label>
-        <input type="text" id="impArtGasManual" placeholder="$ gastos de equipo ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
+        <input type="text" id="impArtGasManual" oninput="impArtManualCambio()" placeholder="$ gastos de equipo ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
       </div>
 
       <button id="btnProcesarArchivos" class="imp-btn-primary" onclick="procesarArchivosImport()">Procesar archivos ▸</button>
@@ -9018,7 +9033,8 @@ async function restaurarAporteCeotPct() {
 
       <!-- Gasto a destiempo: se carga después de importar, sin volver a subir archivos. -->
       <hr class="imp-sep">
-      <div class="imp-sec-title">Gasto a destiempo <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(un monto por profesional, se descuenta de los cheques Colón que falten acreditar o de una acreditación CM)</span></div>
+      <details class="imp-details">
+      <summary>Gasto a destiempo <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(un monto por profesional, se descuenta de los cheques Colón que falten acreditar o de una acreditación CM)</span></summary>
       <div class="imp-field">
         <label class="imp-label">Concepto</label>
         <input type="text" id="gdConcepto" class="imp-input" placeholder="Ej. Reparación equipo">
@@ -9048,6 +9064,7 @@ async function restaurarAporteCeotPct() {
       </div>
       <div id="gdMsg" style="font-size:.72rem;margin-top:8px"></div>
       <div id="gdHistorial"></div>
+      </details>
 
       <!-- STEP 2 — visible tras procesar -->
       <div id="impStep2" style="display:none">
@@ -9066,7 +9083,6 @@ async function restaurarAporteCeotPct() {
             <tbody id="impPreviewBody"></tbody>
           </table>
         </div>
-        <button class="imp-btn-blue" onclick="cargarEnSheet('diferidos')">⬆ Cargar Diferidos en Sheet</button>
         <div id="impDebitosMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
         <div id="impRedsomMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
 
@@ -9113,22 +9129,12 @@ async function restaurarAporteCeotPct() {
             <option value="diciembre2027">Diciembre 27</option>
           </select>
         </div>
-        <button class="imp-btn-gray" onclick="calcularDistribucionFinal()">Calcular distribución ▸</button>
 
         <!-- Resultados -->
         <div id="impResultados" style="display:none">
           <hr class="imp-sep">
           <div class="imp-sec-title">Resultado final</div>
           <div id="impResultBody"></div>
-          <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">
-            <button class="imp-btn-blue" onclick="cargarEnSheet('osde')">⬆ Cargar OSDE en Sheet</button>
-            <button class="imp-btn-blue" onclick="cargarEnSheet('dist')">⬆ Cargar Cheques Colón en Sheet</button>
-          </div>
-        </div>
-
-        <div id="impSheetMsg" class="imp-sheet-msg"></div>
-        <div id="impUndoArea" class="imp-undo-area">
-          <button class="imp-btn-undo" onclick="deshacerImport()">↩ Deshacer: <span id="impUndoLabel"></span></button>
         </div>
       </div>
 
@@ -9163,13 +9169,12 @@ async function restaurarAporteCeotPct() {
       <div id="impCMAviso" style="font-size:.7rem;line-height:1.45;color:#1f3a2e;background:rgba(29,107,98,.08);border-left:3px solid #1d6b62;border-radius:0 4px 4px 0;padding:7px 10px;margin:-2px 0 10px 0"></div>
       <div class="imp-field">
         <label class="imp-label">Archivos CM <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(CSV, selección múltiple)</span></label>
-        <input type="file" id="fileCM" accept=".csv" multiple class="imp-file-input">
+        <input type="file" id="fileCM" accept=".csv" multiple class="imp-file-input" onchange="procesarCentroMedico()">
       </div>
       <div class="imp-field">
-        <label class="imp-label">Total depositado (CEM) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional — como el cheque OSDE: si lo cargás, se reparte este monto real por el % de cada uno según los CSV)</span></label>
-        <input type="text" id="impCMTotalReal" class="imp-input" placeholder="Importe $ del depósito real">
+        <label class="imp-label">Total real acreditado (CEM) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(obligatorio para grabar — se reparte este monto por el % de cada uno según los CSV)</span></label>
+        <input type="text" inputmode="decimal" id="impCMTotalReal" class="imp-input" placeholder="Importe $ del depósito real">
       </div>
-      <button class="imp-btn-gray" onclick="procesarCentroMedico()">Procesar CM ▸</button>
       <div id="impCMError" class="imp-error"></div>
 
       <div id="impCMResultados" style="display:none">
@@ -9186,10 +9191,16 @@ async function restaurarAporteCeotPct() {
             <tbody id="impCMBody"></tbody>
           </table>
         </div>
-        <button class="imp-btn-blue" style="margin-top:8px" onclick="cargarCMenSheet()">⬆ Cargar CM en Sheet</button>
-        <div id="impCMMsg" class="imp-sheet-msg"></div>
-        <div id="impCMUndoArea" class="imp-undo-area" style="display:none">
-          <button class="imp-btn-undo" onclick="deshacerCM()">↩ Deshacer CM</button>
+      </div>
+
+      <!-- Un solo botón para grabar todo lo que esté listo (siempre visible abajo). -->
+      <div id="impCargaBar" class="imp-carga-bar">
+        <div class="imp-sec-title" style="margin-bottom:6px">Cargar en el Sheet</div>
+        <div id="impCargaItems"></div>
+        <button id="btnCargarTodo" class="imp-btn-primary" style="margin-top:6px" onclick="cargarTodoEnSheet()" disabled>⬆ Cargar en el Sheet</button>
+        <div id="impSheetMsg" class="imp-sheet-msg"></div>
+        <div id="impUndoArea" class="imp-undo-area">
+          <button class="imp-btn-undo" onclick="deshacerImport()">↩ Deshacer: <span id="impUndoLabel"></span></button>
         </div>
       </div>
 
@@ -9315,7 +9326,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-03-servicios-pdf';
+  var CURRENT_BUILD = '2026-12-04-importador-un-boton';
   function mostrarBannerActualizacion() {
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
