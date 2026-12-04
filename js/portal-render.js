@@ -175,7 +175,45 @@ var DISCLAIMER = '<div class="disclaimer">'
   + 'ni el <strong>cheque de OSDE</strong>.'
   + '</div>';
 
+// Portal: todos los montos sin centavos (pedido de Marcelo, 04/12/2026 — antes
+// convivían "$ 3.468.076,27" y "$ 402.331" en la misma pantalla). Se redondea
+// solo al mostrar, y solo mientras se arma esta pantalla: el panel admin sigue
+// viendo los centavos (los usa para transferir el importe exacto).
 function renderIndividual(rawData, fechas, periodo, containerId, doctor) {
+  var fmtOriginal = fmt;
+  fmt = function(n) { return typeof n === "string" ? n : fmtOriginal(Math.round(n) + 0); };
+  try { return renderIndividualCore_(rawData, fechas, periodo, containerId, doctor); }
+  finally { fmt = fmtOriginal; }
+}
+
+// "Llega el DD/MM": los cheques se acreditan 48 hs después de la fecha.
+function portalFechaLlegada(fechaDDMM) {
+  var p = String(fechaDDMM || "").split("/");
+  if (p.length < 2) return fechaDDMM;
+  var d = new Date(2026, parseInt(p[1], 10) - 1, parseInt(p[0], 10) + 2);
+  return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2);
+}
+
+// Estado de un cheque, en palabras (antes era un ✓ suelto que no se entendía).
+function portalEstadoChequeHtml(fecha) {
+  if (chequeAcreditado(fecha)) return '<div class="cl-estado cl-estado-ok">✓ acreditado</div>';
+  return '<div class="cl-estado">llega el ' + portalFechaLlegada(fecha) + '</div>';
+}
+
+// Fila de una acreditación con el NETO como número principal y, debajo y
+// chico, el bruto y lo que se le descontó.
+function portalFilaNetoHtml(clsExtra, fechaTxt, lblHtml, neto, bruto, descPartes) {
+  var det = descPartes && descPartes.length
+    ? '<div class="cl-det">bruto ' + fmt(bruto) + '  ·  ' + descPartes.join('  ·  ') + '</div>'
+    : '';
+  return '<div class="cl-row' + clsExtra + '">'
+    + '<span class="cl-date">' + fechaTxt + '</span>'
+    + '<span class="cl-lbl" style="flex:0 0 auto;white-space:nowrap;margin-right:10px">' + lblHtml + '</span>'
+    + '<span class="cl-amt" style="flex:1' + (neto < 0 ? ';color:#b13a2c' : '') + '">' + fmt(neto) + det + '</span>'
+    + '</div>';
+}
+
+function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   var container = document.getElementById(containerId);
   var mes = (periodoInfo(periodo) || { labelLargo: periodo }).labelLargo;
   var valCls = "ind-" + periodo;
@@ -223,26 +261,28 @@ function renderIndividual(rawData, fechas, periodo, containerId, doctor) {
       return ' <span style="display:inline-block;font-size:.6rem;font-weight:700;background:rgba(146,97,15,.14);color:#92610f;border-radius:9px;padding:1px 7px;margin-left:5px;vertical-align:1px;text-transform:uppercase;letter-spacing:.03em">Gastos A</span>';
     }
 
+    var retOsdeSC = pctApSC ? Math.round(osdeValSC * pctApSC) : 0;
+    var retCmSC   = pctApSC ? Math.round(cmValSC * pctApSC) : 0;
+    var netoSC = osdeValSC + cmValSC - retOsdeSC - retCmSC - (gaPPSC || 0);
     var html = DISCLAIMER + '<div class="period-total">'
       + '<div class="pt-left">'
-      + '<div class="pt-lbl">' + mes + '</div>'
-      + '<div class="pt-val">' + fmt(osdeValSC + cmValSC) + '</div>'
-      + '<div class="pt-sub">' + subPartesSC.join(" + ") + ' · bruto</div>'
+      + '<div class="pt-lbl">' + mes + ' · neto estimado</div>'
+      + '<div class="pt-val">' + fmt(netoSC) + '</div>'
+      + '<div class="pt-sub">bruto ' + fmt(osdeValSC + cmValSC) + ' (' + subPartesSC.join(" + ") + ')  ·  descuentos ' + fmt(osdeValSC + cmValSC - netoSC) + '</div>'
       + '</div><div class="pt-icon">💰</div></div>';
     html += '<div class="cheque-list">';
-    html += extraRow("OSDE", osdeExtSC, retencionExtraAnotHtml(osdeValSC, pctApSC), gaChipForSC("Cheque OSDE"));
-    html += extraRow("Centro Médico", cmExtSC, retencionExtraAnotHtml(cmValSC, pctApSC), gaChipForSC("Acreditación CEM"));
+    function filaExtraSC(label, ext, val, ret, chip) {
+      if (ext.pendiente || !val) return extraRow(label, ext, '', chip);
+      return portalFilaNetoHtml(' cl-sep-row', '—', label + chip, val - ret, val,
+        ret ? ['<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApSC) + ' −' + fmt(ret) + '</span>'] : []);
+    }
+    html += filaExtraSC("OSDE", osdeExtSC, osdeValSC, retOsdeSC, gaChipForSC("Cheque OSDE"));
+    html += filaExtraSC("Centro Médico", cmExtSC, cmValSC, retCmSC, gaChipForSC("Acreditación CEM"));
     if (gaPPSC) {
       html += '<div class="cl-row cl-sep-row cl-neg">'
         + '<span class="cl-date">—</span>'
         + '<span class="cl-lbl">Gastos A<span style="font-size:.68rem;color:rgba(32,36,31,.35);font-weight:400">' + gaLabelMesSC + '</span></span>'
         + '<span class="cl-amt">−' + fmt(gaPPSC) + '</span>'
-        + '</div>';
-    } else {
-      html += '<div class="cl-row cl-sep-row">'
-        + '<span class="cl-date">—</span>'
-        + '<span class="cl-lbl">Gastos A<span style="font-size:.68rem;color:rgba(32,36,31,.35);font-weight:400">' + gaLabelMesSC + '</span></span>'
-        + '<span class="cl-amt" style="color:rgba(32,36,31,.35);font-size:.75rem">pendiente</span>'
         + '</div>';
     }
     if (gaPPSC && gaPartesSC) {
@@ -255,8 +295,6 @@ function renderIndividual(rawData, fechas, periodo, containerId, doctor) {
         + 'Se cubre con: ' + gaResumenSC
         + '<br><span style="opacity:.8">Se descuenta este mes para cubrir ' + ((periodoSigLabel(periodo) || 'el mes siguiente').toLowerCase()) + '.</span>'
         + '</div>';
-    } else {
-      html += '<div style="font-size:.62rem;color:rgba(32,36,31,.35);padding:2px 0 6px 8px">⚑ Los Gastos A se descuentan del cheque actual para cubrir el mes siguiente</div>';
     }
     html += '</div>';
     html += '<div class="mini-disc">⚠ Todavía no tenés cheques Colón este mes — solo ' + subPartesSC.join(" y ") + '.</div>';
@@ -321,11 +359,50 @@ function renderIndividual(rawData, fechas, periodo, containerId, doctor) {
   var prestamoCuotaCheq = _prestamoCalcCheq.cuotaLabel;
   var prestamoIndCheq = _prestamoCalcCheq.monto;
 
+  // Neto de un cheque puntual (bruto − préstamo del 1ro − retención −
+  // IIBB del 4to − CPSM del 5to) — extraído a función para poder calcular
+  // de antemano el neto de TODOS los cheques del mes (netosPorFecha), que
+  // usa transfFamResumenMesPortalHtml más abajo para el resumen "a tu
+  // cuenta / a tu familiar" del mes completo.
+  function netoDeCheque(monto, idx) {
+    var retCheq = pctApCheq ? Math.round(monto * pctApCheq) : 0;
+    var iibbLineAmt = (idx === 3 && iibbAmt) ? iibbAmt : 0;
+    var cpsmLineAmt = (idx === 4 && !esLab2 && cpsmAmt) ? cpsmAmt : 0;
+    var prestamoLineAmt = (idx === 0 && prestamoIndCheq) ? prestamoIndCheq : 0;
+    return monto - prestamoLineAmt - retCheq - iibbLineAmt - cpsmLineAmt;
+  }
+  var netosPorFecha = {};
+  vals.forEach(function(monto, idx) { netosPorFecha[fechas[idx]] = netoDeCheque(monto, idx); });
+
+  // Neto del mes = suma de los netos que se muestran fila por fila (así el
+  // número grande de arriba coincide peso a peso con lo de abajo) − Gastos A.
+  var retOsde = pctApCheq ? Math.round(osdeValTotal * pctApCheq) : 0;
+  var retCm   = pctApCheq ? Math.round(cmValTotal * pctApCheq) : 0;
+  var retTotal = retOsde + retCm;
+  vals.forEach(function(monto) { retTotal += pctApCheq ? Math.round(monto * pctApCheq) : 0; });
+  var gaAmt = gaPP || 0;
+  var netoFinal = (osdeValTotal - retOsde) + (cmValTotal - retCm) - gaAmt;
+  vals.forEach(function(monto, idx) { netoFinal += netosPorFecha[fechas[idx]]; });
+  var descTotal = totalBruto - netoFinal;
+
+  // Qué falta sumar todavía (para que el neto no se lea como definitivo).
+  var faltan = [];
+  if (osdeExt.pendiente || !osdeValTotal) faltan.push("OSDE");
+  if (cmExt.pendiente || !cmValTotal) faltan.push("CEM");
+  var periodoConAporteInd = APORTE_CEOT_DESDE.indexOf(periodo) !== -1;
+  var retPendiente = periodoConAporteInd && (pctApCheq === null || pctApCheq === undefined);
+  var notaFalta = [];
+  if (faltan.length) notaFalta.push('falta sumar ' + faltan.join(' y ') + ' (pendiente' + (faltan.length > 1 ? 's' : '') + ')');
+  if (retPendiente) notaFalta.push('retención de Ganancias pendiente');
+
+  var netoColor = netoFinal < 0 ? '#b13a2c' : '#16a34a';
   var html = '<div class="period-total">'
     + '<div class="pt-left">'
-    + '<div class="pt-lbl">' + mes + '</div>'
-    + '<div class="pt-val">' + fmt(totalBruto) + '</div>'
-    + '<div class="pt-sub">' + subPartes.join(" + ") + ' · bruto</div>'
+    + '<div class="pt-lbl">' + mes + ' · neto estimado</div>'
+    + '<div class="pt-val" style="color:' + netoColor + ' !important">' + fmt(netoFinal) + '</div>'
+    + '<div class="pt-sub">bruto ' + fmt(totalBruto) + '  ·  '
+    +   (descTotal >= 0 ? 'descuentos ' + fmt(descTotal) : 'reintegros +' + fmt(-descTotal)) + '</div>'
+    + (notaFalta.length ? '<div class="pt-sub" style="color:#92610f !important">⏳ ' + notaFalta.join(' · ') + '</div>' : '')
     + '</div><div class="pt-icon">💰</div></div>';
 
   // Sueldo (Director o BBVA, según corresponda) + transferencias a
@@ -362,82 +439,51 @@ function renderIndividual(rawData, fechas, periodo, containerId, doctor) {
 
   html += transfFamPortalResumenTransferenciasHtml(periodo, doctor.apellido);
 
-  // Neto de un cheque puntual (bruto − préstamo del 1ro − retención −
-  // IIBB del 4to − CPSM del 5to) — extraído a función para poder calcular
-  // de antemano el neto de TODOS los cheques del mes (netosPorFecha), que
-  // usa transfFamResumenMesPortalHtml más abajo para el resumen "a tu
-  // cuenta / a tu familiar" del mes completo.
-  function netoDeCheque(monto, idx) {
-    var retCheq = pctApCheq ? Math.round(monto * pctApCheq) : 0;
-    var iibbLineAmt = (idx === 3 && iibbAmt) ? iibbAmt : 0;
-    var cpsmLineAmt = (idx === 4 && !esLab2 && cpsmAmt) ? cpsmAmt : 0;
-    var prestamoLineAmt = (idx === 0 && prestamoIndCheq) ? prestamoIndCheq : 0;
-    return monto - prestamoLineAmt - retCheq - iibbLineAmt - cpsmLineAmt;
-  }
-  var netosPorFecha = {};
-  vals.forEach(function(monto, idx) { netosPorFecha[fechas[idx]] = netoDeCheque(monto, idx); });
-
   html += '<div class="cheque-list">';
   // Centro Médico va primero: es lo primero que se transfiere
   // Centro Médico — liquidación del mes anterior, acreditado 1ra semana del mes actual
   var prevMesNombre = {"mayo":"Abril","junio":"Mayo","julio":"Junio","agosto":"Julio","septiembre":"Agosto","octubre":"Sep","noviembre":"Oct","diciembre":"Nov","enero2027":"Diciembre","febrero2027":"Enero","marzo2027":"Febrero","abril2027":"Marzo","mayo2027":"Abril","junio2027":"Mayo","julio2027":"Junio","agosto2027":"Julio","septiembre2027":"Agosto","octubre2027":"Septiembre","noviembre2027":"Octubre","diciembre2027":"Noviembre"};
   var cmLabel = "Centro Médico" + (prevMesNombre[periodo] ? " · Liquid. " + prevMesNombre[periodo] : "");
-  var cmValAnot = (!cmExt.pendiente && cmExt.val) ? cmExt.val : 0;
-  html += extraRow(cmLabel, cmExt, retencionExtraAnotHtml(cmValAnot, pctApCheq), gaChipFor("Acreditación CEM"));
+  // OSDE / CEM: mientras estén pendientes, la fila de siempre ("pendiente ·
+  // acredita ..."); cuando ya están, mismo formato que los cheques (neto grande).
+  function filaExtra(label, ext, val, ret, chip) {
+    if (ext.pendiente || !val) return extraRow(label, ext, '', chip);
+    return portalFilaNetoHtml(' cl-sep-row', '—', label + chip, val - ret, val,
+      ret ? ['<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApCheq) + ' −' + fmt(ret) + '</span>'] : []);
+  }
+  html += filaExtra(cmLabel, cmExt, cmValTotal, retCm, gaChipFor("Acreditación CEM"));
   vals.forEach(function(monto, idx) {
     var fecha = fechas[idx];
     var acred = chequeAcreditado(fecha);
-    // Descuentos de este cheque, consolidados en una sola línea gris tenue
-    // (antes eran 2-4 renglones rojos por cheque). El neto se muestra en la
-    // misma línea del bruto: "$ bruto → $ neto".
-    // Color: descuentos en rojo, créditos (reintegro/exento) en verde. El bruto
-    // arranca en negro (.cl-amt) y el neto va en verde/rojo más abajo.
+    // Debajo del neto, chico: bruto y cada descuento/crédito de este cheque.
     var descPartes = [];
-    var iibbLineAmt = 0, cpsmLineAmt = 0, prestamoLineAmt = 0;
     if (idx === 0 && prestamoIndCheq) {
-      prestamoLineAmt = prestamoIndCheq;
       descPartes.push(prestamoIndCheq > 0
-        ? '<span style="color:#b13a2c">préstamo −' + fmt(prestamoIndCheq) + '</span>'
-        : '<span style="color:#16a34a">reintegro +' + fmt(-prestamoIndCheq) + '</span>');
+        ? '<span style="color:#b13a2c">préstamo casa −' + fmt(prestamoIndCheq) + '</span>'
+        : '<span style="color:#16a34a">reintegro préstamo casa +' + fmt(-prestamoIndCheq) + '</span>');
     }
-    if (idx === 3 && iibbAmt) { iibbLineAmt = iibbAmt; descPartes.push('<span style="color:#b13a2c">IIBB −' + fmt(iibbAmt) + '</span>'); }
+    if (idx === 3 && iibbAmt) descPartes.push('<span style="color:#b13a2c">IIBB −' + fmt(iibbAmt) + '</span>');
     if (idx === 4) {
       if (esLab2) descPartes.push('<span style="color:#16a34a">CPSM exento</span>');
-      else if (cpsmAmt) { cpsmLineAmt = cpsmAmt; descPartes.push('<span style="color:#b13a2c">CPSM −' + fmt(cpsmAmt) + '</span>'); }
+      else if (cpsmAmt) descPartes.push('<span style="color:#b13a2c">CPSM −' + fmt(cpsmAmt) + '</span>');
     }
     var retCheq = pctApCheq ? Math.round(monto * pctApCheq) : 0;
     if (retCheq) descPartes.push('<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApCheq) + ' −' + fmt(retCheq) + '</span>');
-
-    var tieneDesc = (idx === 0 && prestamoIndCheq) || retCheq || iibbLineAmt || cpsmLineAmt;
-    var amtHtml = fmt(monto);
-    if (tieneDesc) {
-      var netoCheque = netosPorFecha[fecha];
-      amtHtml += ' <span style="color:rgba(32,36,31,.4);font-weight:400">→</span> '
-        + '<span style="color:' + (netoCheque < 0 ? '#b13a2c' : '#16a34a') + '">' + fmt(netoCheque) + '</span>'
-        + '<div style="font-size:.62rem;font-weight:400;color:rgba(32,36,31,.45);margin-top:1px">' + descPartes.join('  ·  ') + '</div>';
-    }
-    html += '<div class="cl-row' + (acred ? ' cl-acreditado' : ' cl-pendiente') + '">'
-      + '<span class="cl-date">' + fecha + '</span>'
-      + '<span class="cl-lbl">Cheque ' + (idx+1) + (acred ? ' <span class="cl-status-icon">✓</span>' : '') + gaChipFor(fecha) + '</span>'
-      + '<span class="cl-amt">' + amtHtml + '</span>'
-      + '</div>';
+    html += portalFilaNetoHtml(acred ? ' cl-acreditado' : ' cl-pendiente', fecha,
+      'Cheque ' + (idx+1) + gaChipFor(fecha) + portalEstadoChequeHtml(fecha),
+      netosPorFecha[fecha], monto, descPartes);
   });
   // OSDE — siempre presente
-  var osdeValAnot = (!osdeExt.pendiente && osdeExt.val) ? osdeExt.val : 0;
-  html += extraRow("OSDE", osdeExt, retencionExtraAnotHtml(osdeValAnot, pctApCheq), gaChipFor("Cheque OSDE"));
-  // Gastos A — se descuenta del cheque actual para cubrir gastos del mes siguiente
+  html += filaExtra("OSDE", osdeExt, osdeValTotal, retOsde, gaChipFor("Cheque OSDE"));
+  // Gastos A — se descuenta del cheque actual para cubrir gastos del mes
+  // siguiente. Mientras no esté cargado no se muestra (antes aparecía una fila
+  // "Gastos A · pendiente" que al profesional no le decía nada).
   var gaLabelMes = periodoSigLabel(periodo) ? " · " + periodoSigLabel(periodo) : "";
   if (gaPP) {
     html += '<div class="cl-row cl-sep-row cl-neg">'
       + '<span class="cl-date">—</span>'
       + '<span class="cl-lbl">Gastos A<span style="font-size:.68rem;color:rgba(32,36,31,.35);font-weight:400">' + gaLabelMes + '</span></span>'
       + '<span class="cl-amt">−' + fmt(gaPP) + '</span>'
-      + '</div>';
-  } else {
-    html += '<div class="cl-row cl-sep-row">'
-      + '<span class="cl-date">—</span>'
-      + '<span class="cl-lbl">Gastos A<span style="font-size:.68rem;color:rgba(32,36,31,.35);font-weight:400">' + gaLabelMes + '</span></span>'
-      + '<span class="cl-amt" style="color:rgba(32,36,31,.35);font-size:.75rem">pendiente</span>'
       + '</div>';
   }
   if (gaPP && gaPartes) {
@@ -450,88 +496,33 @@ function renderIndividual(rawData, fechas, periodo, containerId, doctor) {
       + 'Se cubre con: ' + gaResumen
       + '<br><span style="opacity:.8">Se descuenta este mes para cubrir ' + ((periodoSigLabel(periodo) || 'el mes siguiente').toLowerCase()) + '.</span>'
       + '</div>';
-  } else {
-    html += '<div style="font-size:.62rem;color:rgba(32,36,31,.35);padding:2px 0 6px 8px">⚑ Los Gastos A se descuentan del cheque actual para cubrir el mes siguiente</div>';
   }
   html += '</div>';
 
-  // Préstamo Casa 14 de julio 2067 (grupo B: descuento · grupo A: reintegro, desde Agosto 2026)
-  var _prestamoCalcInd = prestamoCasaCalc(periodo, doctor.apellido);
-  var prestamoCuota = _prestamoCalcInd.cuotaLabel;
-  var prestamoInd = _prestamoCalcInd.monto;
-  if (prestamoInd) {
-    html += '<div class="cheque-list"><div class="cl-row cl-sep-row' + (prestamoInd > 0 ? ' cl-neg' : '') + '">'
+  // ── Resumen de descuentos del período ─────────────────────────────────
+  // Solo informativo: cada uno ya está restado en el cheque de donde sale
+  // (antes IIBB y el Préstamo Casa aparecían dos veces y parecía que se
+  // descontaban doble). Se omite lo que da $0.
+  var resumenFilas = [];
+  function filaResumen(lbl, txt, color) {
+    resumenFilas.push('<div class="cl-row cl-sep-row">'
       + '<span class="cl-date">—</span>'
-      + '<span class="cl-lbl">Préstamo Casa <span style="font-size:.68rem;color:rgba(32,36,31,.35);font-weight:400">' + (prestamoInd > 0 ? 'cuota' : 'reintegro') + ' ' + prestamoCuota + '</span></span>'
-      + '<span class="cl-amt"' + (prestamoInd < 0 ? ' style="color:#16a34a"' : '') + '>' + (prestamoInd > 0 ? '−' + fmt(prestamoInd) : '+' + fmt(-prestamoInd)) + '</span>'
-      + '</div></div>';
+      + '<span class="cl-lbl">' + lbl + '</span>'
+      + '<span class="cl-amt" style="color:' + color + ';font-size:.8rem">' + txt + '</span>'
+      + '</div>');
+  }
+  if (retTotal) filaResumen('Retención Ganancias (' + pctRetTxt(pctApCheq) + ')', '−' + fmt(retTotal), '#b13a2c');
+  else if (retPendiente) filaResumen('Retención Ganancias', 'pendiente', 'rgba(32,36,31,.4)');
+  if (prestamoIndCheq > 0) filaResumen('Préstamo Casa · cuota <span class="cl-det-inline">(cheque 1) ' + prestamoCuotaCheq + '</span>', '−' + fmt(prestamoIndCheq), '#b13a2c');
+  else if (prestamoIndCheq < 0) filaResumen('Préstamo Casa · reintegro <span class="cl-det-inline">(cheque 1) ' + prestamoCuotaCheq + '</span>', '+' + fmt(-prestamoIndCheq), '#16a34a');
+  if (iibbAmt) filaResumen('IIBB (3,5%) <span class="cl-det-inline">(cheque 4)</span>', '−' + fmt(iibbAmt), '#b13a2c');
+  if (esLab2) filaResumen('CPSM (5%)', 'exento', '#16a34a');
+  else if (cpsmAmt) filaResumen('CPSM (5%) <span class="cl-det-inline">(cheque 5)</span>', '−' + fmt(cpsmAmt), '#b13a2c');
+  if (resumenFilas.length) {
+    html += '<div style="font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;color:rgba(32,36,31,.4);margin:12px 2px 3px">Descuentos del período <span style="text-transform:none;letter-spacing:0">· ya descontados en los cheques</span></div>';
+    html += '<div class="cheque-list">' + resumenFilas.join('') + '</div>';
   }
 
-  // ── Descuentos del período (Retención Ganancias + IIBB + CPSM en un bloque) ──
-  html += '<div style="font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;color:rgba(32,36,31,.4);margin:12px 2px 3px">Descuentos del período</div>';
-  html += '<div class="cheque-list">';
-
-  // Retención Ganancias (desde julio en adelante)
-  var periodoConAporteInd = APORTE_CEOT_DESDE.indexOf(periodo) !== -1;
-  if (periodoConAporteInd) {
-    var pctAp = getAporteCeotPctPeriodo(periodo, doctor.apellido);
-    var osdeValInd = (!osdeExt.pendiente && osdeExt.val) ? osdeExt.val : 0;
-    var cmValInd   = (!cmExt.pendiente   && cmExt.val)   ? cmExt.val   : 0;
-    var baseAp     = total + osdeValInd + cmValInd;
-    if (pctAp !== null && pctAp !== undefined && pctAp > 0) {
-      var montoAp = Math.round(baseAp * pctAp);
-      html += '<div class="cl-row cl-sep-row cl-neg">'
-        + '<span class="cl-date">—</span>'
-        + '<span class="cl-lbl">Retención Ganancias (' + pctRetTxt(pctAp) + ')</span>'
-        + '<span class="cl-amt">−' + fmt(montoAp) + '</span>'
-        + '</div>';
-    } else if (pctAp === null || pctAp === undefined) {
-      html += '<div class="cl-row cl-sep-row">'
-        + '<span class="cl-date">—</span>'
-        + '<span class="cl-lbl">Retención Ganancias</span>'
-        + '<span class="cl-amt" style="color:rgba(32,36,31,.35);font-size:.75rem">pendiente</span>'
-        + '</div>';
-    }
-  }
-  // ── IIBB y CPSM ya calculados más arriba (iibbAmt / cpsmAmt / esLab2) ────
-  var cmForNet = (!cmExt.pendiente && cmExt.val) ? cmExt.val : 0;
-  var gaAmt    = gaPP || 0;
-  var apAmt    = 0;
-  if (periodoConAporteInd) {
-    var pctAp2 = getAporteCeotPctPeriodo(periodo, doctor.apellido);
-    if (pctAp2 > 0) apAmt = Math.round((total + osdeForNet + cmForNet) * pctAp2);
-  }
-  var netoFinal = total + osdeForNet + cmForNet - iibbAmt - cpsmAmt - gaAmt - apAmt - prestamoInd;
-
-  // IIBB — bloque "Descuentos del período", en rojo como todo descuento
-  html += '<div class="cl-row cl-sep-row cl-neg">'
-    + '<span class="cl-date">—</span>'
-    + '<span class="cl-lbl">IIBB (3,5%)</span>'
-    + '<span class="cl-amt">−' + fmt(iibbAmt) + '</span>'
-    + '</div>';
-  // CPSM
-  if (esLab2) {
-    html += '<div class="cl-row cl-sep-row">'
-      + '<span class="cl-date">—</span>'
-      + '<span class="cl-lbl">CPSM (5%)</span>'
-      + '<span class="cl-amt" style="color:#16a34a;font-size:.75rem">EXENTO ✓</span>'
-      + '</div>';
-  } else {
-    html += '<div class="cl-row cl-sep-row cl-neg">'
-      + '<span class="cl-date">—</span>'
-      + '<span class="cl-lbl">CPSM (5%)</span>'
-      + '<span class="cl-amt">−' + fmt(cpsmAmt) + '</span>'
-      + '</div>';
-  }
-  html += '</div>';
-
-  // ── NETO total ───────────────────────────────────────────
-  var netoFinalColor = netoFinal < 0 ? '#b13a2c' : '#16a34a';
-  var netoFinalBg     = netoFinal < 0 ? 'rgba(177,58,44,0.08)' : 'rgba(22,163,74,0.08)';
-  html += '<div class="hist-neto-line" style="margin:8px 0 4px;padding:10px 12px;background:' + netoFinalBg + ';border-radius:0;border-left:3px solid ' + netoFinalColor + '">'
-    + '<span style="font-weight:700;color:' + netoFinalColor + ';letter-spacing:.05em">NETO ESTIMADO</span>'
-    + '<span style="font-weight:700;font-size:1.1rem;color:' + netoFinalColor + '">' + fmt(netoFinal) + '</span>'
-    + '</div>';
   html += transfFamResumenMesPortalHtml(periodo, doctor.apellido, netoFinal);
 
   // Aviso "ya transferido" — aparece cuando Marcelo tildó la transferencia del

@@ -756,6 +756,13 @@ body {
 .cl-row.cl-acreditado .cl-date { color: #16a34a; }
 .cl-status-icon { font-size: 0.62rem; color: #16a34a; margin-left: 3px; }
 .cl-row.cl-pendiente  .cl-date { color: #9ca3af; }
+/* Portal: estado del cheque en palabras + detalle chico bajo el neto */
+.cl-estado { font-size: 0.62rem; font-weight: 600; color: rgba(32,36,31,0.45); margin-top: 1px; }
+.cl-estado.cl-estado-ok { color: #16a34a; }
+.cl-det { font-size: 0.62rem; font-weight: 400; color: rgba(32,36,31,0.45); margin-top: 1px; }
+.cl-det-inline { font-size: 0.62rem; color: rgba(32,36,31,0.4); }
+[data-theme="dark"] .cl-estado, [data-theme="dark"] .cl-det, [data-theme="dark"] .cl-det-inline { color: #8f8873; }
+[data-theme="dark"] .cl-estado.cl-estado-ok { color: #4ade80; }
 
 /* ── TRANSFERENCIA A FAMILIAR (debajo del cheque que corresponda) ── */
 .cl-sub {
@@ -2477,35 +2484,35 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/portal-render.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/backup.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/admin-home.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/gastos-obra.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/coberturas.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/convenios-datos.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/convenios.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/cirugias.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/presentacion.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/sueldo-b.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/retencion-reporte.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/dla.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/redsom.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/conciliacion.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/nun-data.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/accesos-debitos.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/protocolos-nun.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/tareas-hoy.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/estadisticas.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/estadisticas-export.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/buzon.js?v=2026-12-04-plan-real-arrastre"></script>
-<script src="js/gastos-casa.js?v=2026-12-04-plan-real-arrastre"></script>
+<script src="js/datos.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/portal-render.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/backup.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/admin-home.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/gastos-obra.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/coberturas.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/convenios-datos.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/convenios.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/cirugias.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/presentacion.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/sueldo-b.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/retencion-reporte.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/dla.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/redsom.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/conciliacion.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/nun-data.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/accesos-debitos.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/protocolos-nun.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/tareas-hoy.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/estadisticas.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/estadisticas-export.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/buzon.js?v=2026-12-04-portal-neto-arriba"></script>
+<script src="js/gastos-casa.js?v=2026-12-04-portal-neto-arriba"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -9880,7 +9887,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-04-plan-real-arrastre';
+  var CURRENT_BUILD = '2026-12-04-portal-neto-arriba';
   function mostrarBannerActualizacion() {
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
