@@ -18,6 +18,12 @@
 
 // Ids de período del panel (2026 sin año, 2027 con año pegado) — js/datos.js.
 var GD_MESES = PERIODOS_TODOS;
+// Fisser y Guilera no tienen cheques Colón ni acreditación CM en la planilla
+// (externos, ver APORTE_CEOT_PCT en js/datos.js). Pedido de Marcelo, 04/12/2026
+// (aguinaldo entre los 13): aparecen en el formulario, pero su monto NO se
+// escribe en la planilla — queda registrado como "a cobrarles aparte" y se
+// marca como cobrado a mano.
+var GD_EXTERNOS = ['FISSER', 'GUILERA'];
 var GASTOS_DESTIEMPO = [];
 var _gdPlan = null; // último plan calculado en la vista previa
 
@@ -52,9 +58,11 @@ function gdInicializarForm() {
   var wrap = document.getElementById('gdSocios');
   if (wrap && !wrap.getAttribute('data-listo')) {
     wrap.setAttribute('data-listo', '1');
-    wrap.innerHTML = SOCIOS_IMP.map(function(k) {
+    wrap.innerHTML = SOCIOS_IMP.concat(GD_EXTERNOS).map(function(k) {
+      var ext = GD_EXTERNOS.indexOf(k) >= 0;
       return '<div style="display:flex;align-items:center;gap:6px">'
-        + '<span style="flex:1;font-size:.72rem;font-weight:700">' + gdEsc(k) + '</span>'
+        + '<span style="flex:1;font-size:.72rem;font-weight:700">' + gdEsc(k)
+        + (ext ? ' <span style="font-weight:400;color:rgba(32,36,31,.5)">(cobro aparte)</span>' : '') + '</span>'
         + '<input type="text" inputmode="decimal" class="imp-colon-input gd-monto" data-socio="' + gdEsc(k)
         + '" placeholder="$ monto" style="max-width:120px" oninput="gdInvalidarPlan()"></div>';
     }).join('');
@@ -137,7 +145,7 @@ async function gdEscribirCM(mes, valores) {
 }
 
 // Vista previa cuando el gasto sale entero de una acreditación CM.
-async function gdPrevisualizarCM(concepto, montos) {
+async function gdPrevisualizarCM(concepto, montos, aparte) {
   var mes = document.getElementById('gdMesCM').value;
   if (!mes) { gdMensaje('Elegí el período de la acreditación CM.', 'err'); return; }
   gdMensaje('Leyendo la acreditación CM…');
@@ -150,7 +158,7 @@ async function gdPrevisualizarCM(concepto, montos) {
   if (!(total > 0)) { gdMensaje('No hay acreditación CM cargada para ' + gdEsc(periodoNombre(mes)) + '. Cargala primero.', 'err'); return; }
 
   var cheque = { mes: mes, fecha: 'CM', tipo: 'cm', d: actuales };
-  _gdPlan = { concepto: concepto, montos: montos, futuros: [cheque], aplicar: [montos], destino: 'cm' };
+  _gdPlan = { concepto: concepto, montos: montos, futuros: [cheque], aplicar: [montos], destino: 'cm', aparte: aparte || {} };
 
   var negativos = [];
   var html = '<div style="font-size:.72rem;margin:6px 0">Se descuenta entero de la <strong>acreditación CM de '
@@ -164,7 +172,7 @@ async function gdPrevisualizarCM(concepto, montos) {
       + '<td class="ipt-num">' + fmtImp(antes) + '</td><td class="ipt-num"' + (despues < 0 ? ' style="color:#b13a2c"' : '') + '>'
       + fmtImp(despues) + '</td></tr>';
   });
-  html += '</tbody></table></div>';
+  html += '</tbody></table></div>' + gdAparteHtml(aparte);
   if (negativos.length) {
     html += '<div style="font-size:.68rem;color:#b13a2c;margin-top:6px">⚠ Quedarían en negativo en el CM:<br>' + negativos.map(gdEsc).join('<br>') + '</div>';
   }
@@ -194,12 +202,36 @@ function gdPartes(total, n) {
   return out;
 }
 
+// Saca de `montos` a los externos (no están en la planilla) y los devuelve aparte.
+function gdSepararExternos(montos) {
+  var aparte = {};
+  GD_EXTERNOS.forEach(function(k) {
+    if (montos[k]) { aparte[k] = montos[k]; delete montos[k]; }
+  });
+  return aparte;
+}
+function gdAparteHtml(aparte) {
+  var ks = Object.keys(aparte || {});
+  if (!ks.length) return '';
+  return '<div style="font-size:.7rem;margin-top:8px;padding:6px 8px;background:#fff6e0;border-radius:6px">'
+    + '<strong>A cobrar aparte</strong> (no tienen cheques en la planilla, no se descuenta nada): '
+    + ks.map(function(k) { return gdEsc(k) + ' ' + fmtImp(aparte[k]); }).join(' · ')
+    + '. Queda registrado para marcarlo como cobrado.</div>';
+}
+function gdPrevisualizarSoloAparte(concepto, aparte) {
+  _gdPlan = { concepto: concepto, montos: {}, futuros: [], aplicar: [], aparte: aparte, destino: 'aparte' };
+  gdMensaje(gdAparteHtml(aparte));
+  document.getElementById('gdBtnAplicar').style.display = 'inline-block';
+}
+
 async function gdPrevisualizar() {
   var concepto = (document.getElementById('gdConcepto').value || '').trim();
   var montos = gdLeerMontos();
   if (!concepto) { gdMensaje('Ponele un concepto al gasto.', 'err'); return; }
   if (!Object.keys(montos).length) { gdMensaje('Cargá el monto de al menos un profesional.', 'err'); return; }
-  if (gdDestino() === 'cm') { await gdPrevisualizarCM(concepto, montos); return; }
+  var aparte = gdSepararExternos(montos);
+  if (!Object.keys(montos).length) { gdPrevisualizarSoloAparte(concepto, aparte); return; }
+  if (gdDestino() === 'cm') { await gdPrevisualizarCM(concepto, montos, aparte); return; }
   var corteStr = document.getElementById('gdCorte').value;
   if (!corteStr) { gdMensaje('Elegí la fecha de corte.', 'err'); return; }
   var cp = corteStr.split('-');
@@ -248,7 +280,7 @@ async function gdPrevisualizar() {
     });
   });
 
-  _gdPlan = { concepto: concepto, montos: montos, futuros: futuros, aplicar: aplicar };
+  _gdPlan = { concepto: concepto, montos: montos, futuros: futuros, aplicar: aplicar, aparte: aparte };
 
   var socios = Object.keys(montos);
   var html = '<div style="font-size:.72rem;margin:6px 0">Se descuenta de <strong>' + n + ' cheque(s)</strong> por acreditar: '
@@ -263,7 +295,7 @@ async function gdPrevisualizar() {
           + fmtImp(actual) + ' → ' + fmtImp(actual - aplicar[idx][k]) + '</span></td>';
       }).join('') + '</tr>';
   });
-  html += '</tbody></table></div>';
+  html += '</tbody></table></div>' + gdAparteHtml(aparte);
   if (negativos.length) {
     html += '<div style="font-size:.68rem;color:#b13a2c;margin-top:6px">⚠ Quedarían cheques en negativo:<br>' + negativos.map(gdEsc).join('<br>') + '</div>';
   }
@@ -349,12 +381,19 @@ async function gdAplicarDeltas(items, signo) {
 async function gdAplicar() {
   if (!_gdPlan) { gdMensaje('Primero armá la vista previa.', 'err'); return; }
   var p = _gdPlan;
+  var aparte = p.aparte || {};
   var total = Object.keys(p.montos).reduce(function(s, k) { return s + p.montos[k]; }, 0);
-  var dondeTxt = p.destino === 'cm'
-    ? 'la acreditación CM de ' + periodoNombre(p.futuros[0].mes)
-    : p.futuros.length + ' cheque(s)';
-  if (!confirm('¿Descontar «' + p.concepto + '» (' + fmtImp(total) + ' en total, ' + Object.keys(p.montos).length +
-      ' profesional(es)) de ' + dondeTxt + ' en la planilla de Liquidación?\n\nSe modifican los valores ya cargados. Queda registrado y se puede deshacer.')) return;
+  var totalAparte = Object.keys(aparte).reduce(function(s, k) { return s + aparte[k]; }, 0);
+  var txtAparte = totalAparte ? '\n\nA cobrar aparte (no se toca la planilla): ' + Object.keys(aparte).map(function(k) { return k + ' ' + fmtImp(aparte[k]); }).join(', ') + '.' : '';
+  if (p.destino === 'aparte') {
+    if (!confirm('¿Registrar «' + p.concepto + '» como cobro aparte?' + txtAparte)) return;
+  } else {
+    var dondeTxt = p.destino === 'cm'
+      ? 'la acreditación CM de ' + periodoNombre(p.futuros[0].mes)
+      : p.futuros.length + ' cheque(s)';
+    if (!confirm('¿Descontar «' + p.concepto + '» (' + fmtImp(total) + ' en total, ' + Object.keys(p.montos).length +
+        ' profesional(es)) de ' + dondeTxt + ' en la planilla de Liquidación?\n\nSe modifican los valores ya cargados. Queda registrado y se puede deshacer.' + txtAparte)) return;
+  }
   var btn = document.getElementById('gdBtnAplicar');
   btn.disabled = true;
   gdMensaje('Escribiendo en la planilla…');
@@ -363,7 +402,8 @@ async function gdAplicar() {
     var hechos = await gdAplicarDeltas(items, +1);
     GASTOS_DESTIEMPO.push({
       id: 'gd' + Date.now(), alta: new Date().toISOString(), concepto: p.concepto,
-      montos: p.montos, aplicado: hechos, estado: 'aplicado'
+      montos: p.montos, aplicado: hechos, estado: 'aplicado',
+      aparte: Object.keys(aparte).map(function(k) { return { socio: k, monto: aparte[k], cobrado: null }; })
     });
     gdGuardar();
     gdRenderHistorial();
@@ -371,8 +411,11 @@ async function gdAplicar() {
     btn.style.display = 'none';
     document.getElementById('gdConcepto').value = '';
     document.querySelectorAll('#gdSocios .gd-monto').forEach(function(el) { el.value = ''; });
-    gdMensaje('✓ Descontado y verificado en la planilla (' + (p.destino === 'cm'
-      ? 'acreditación CM de ' + gdEsc(periodoNombre(p.futuros[0].mes)) : hechos.length + ' cheque(s)') + ').', 'ok');
+    gdMensaje(p.destino === 'aparte'
+      ? '✓ Registrado como cobro aparte.'
+      : '✓ Descontado y verificado en la planilla (' + (p.destino === 'cm'
+        ? 'acreditación CM de ' + gdEsc(periodoNombre(p.futuros[0].mes)) : hechos.length + ' cheque(s)') + ')'
+        + (totalAparte ? '. ' + Object.keys(aparte).join(' y ') + ' quedan a cobrar aparte.' : '.'), 'ok');
   } catch (e) {
     gdMensaje('✗ ' + gdEsc(e.message) + ' — puede haber quedado a medias: revisá la planilla antes de reintentar.', 'err');
   }
@@ -402,7 +445,9 @@ function gdRenderHistorial() {
   if (!GASTOS_DESTIEMPO.length) { el.innerHTML = ''; return; }
   el.innerHTML = '<div style="font-size:.7rem;font-weight:800;margin:10px 0 4px">Gastos a destiempo cargados</div>' +
     GASTOS_DESTIEMPO.slice().reverse().map(function(g) {
-      var total = Object.keys(g.montos || {}).reduce(function(s, k) { return s + g.montos[k]; }, 0);
+      var ap = g.aparte || [];
+      var total = Object.keys(g.montos || {}).reduce(function(s, k) { return s + g.montos[k]; }, 0)
+        + ap.reduce(function(s, a) { return s + a.monto; }, 0);
       var det = Object.keys(g.montos || {}).map(function(k) { return gdEsc(k) + ' ' + fmtImp(g.montos[k]); }).join(' · ');
       var cheq = (g.aplicado || []).map(function(a) {
         return a.tipo === 'cm' ? 'acreditación CM ' + gdEsc(periodoNombre(a.mes)) : gdEsc(a.fecha);
@@ -411,8 +456,22 @@ function gdRenderHistorial() {
       var activo = g.estado === 'aplicado';
       return '<div style="font-size:.68rem;padding:6px 0;border-top:1px solid rgba(32,36,31,.1);' + (activo ? '' : 'opacity:.5') + '">'
         + '<strong>' + gdEsc(g.concepto) + '</strong> — ' + fmtImp(total) + ' · ' + fecha + (activo ? '' : ' · <em>deshecho</em>') + '<br>'
-        + '<span style="color:rgba(32,36,31,.6)">' + det + '<br>Cheques: ' + cheq + '</span>'
+        + '<span style="color:rgba(32,36,31,.6)">' + det + (cheq ? '<br>Cheques: ' + cheq : '') + '</span>'
+        + ap.map(function(a, i) {
+          return '<br><span style="color:' + (a.cobrado ? '#1f6b3a' : '#9a6a00') + '">' + gdEsc(a.socio) + ' ' + fmtImp(a.monto)
+            + (a.cobrado ? ' — cobrado ' + new Date(a.cobrado).toLocaleDateString('es-AR') : ' — a cobrar aparte')
+            + '</span>' + (activo ? ' <a href="javascript:void(0)" onclick="gdMarcarCobrado(\'' + g.id + '\',' + i + ')" style="text-decoration:underline;margin-left:4px">'
+              + (a.cobrado ? 'desmarcar' : 'marcar cobrado') + '</a>' : '');
+        }).join('')
         + (activo ? ' <a href="javascript:void(0)" onclick="gdDeshacer(\'' + g.id + '\')" style="color:#b13a2c;text-decoration:underline;margin-left:6px">deshacer</a>' : '')
         + '</div>';
     }).join('');
+}
+
+function gdMarcarCobrado(id, i) {
+  var g = GASTOS_DESTIEMPO.filter(function(x) { return x.id === id; })[0];
+  if (!g || !g.aparte || !g.aparte[i]) return;
+  g.aparte[i].cobrado = g.aparte[i].cobrado ? null : new Date().toISOString();
+  gdGuardar();
+  gdRenderHistorial();
 }
