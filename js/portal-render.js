@@ -394,6 +394,10 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   var notaFalta = [];
   if (faltan.length) notaFalta.push('falta sumar ' + faltan.join(' y ') + ' (pendiente' + (faltan.length > 1 ? 's' : '') + ')');
   if (retPendiente) notaFalta.push('retención de Ganancias pendiente');
+  // CPSM: se carga recién con el 5to cheque. Mientras no esté cargado para el
+  // mes (PERIODO_CPSM[periodo] vacío), es un descuento que FALTA, no un $0.
+  var cpsmPendiente = !esLab2 && (cpsmData2 === null || cpsmData2 === undefined);
+  if (cpsmPendiente) notaFalta.push('falta descontar CPSM (5%), todavía no cargado');
 
   var netoColor = netoFinal < 0 ? '#b13a2c' : '#16a34a';
   var html = '<div class="period-total">'
@@ -466,6 +470,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     if (idx === 4) {
       if (esLab2) descPartes.push('<span style="color:#16a34a">CPSM exento</span>');
       else if (cpsmAmt) descPartes.push('<span style="color:#b13a2c">CPSM −' + fmt(cpsmAmt) + '</span>');
+      else if (cpsmPendiente) descPartes.push('<span style="color:#92610f">CPSM pendiente</span>');
     }
     var retCheq = pctApCheq ? Math.round(monto * pctApCheq) : 0;
     if (retCheq) descPartes.push('<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApCheq) + ' −' + fmt(retCheq) + '</span>');
@@ -518,6 +523,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   if (iibbAmt) filaResumen('IIBB (3,5%) <span class="cl-det-inline">(cheque 4)</span>', '−' + fmt(iibbAmt), '#b13a2c');
   if (esLab2) filaResumen('CPSM (5%)', 'exento', '#16a34a');
   else if (cpsmAmt) filaResumen('CPSM (5%) <span class="cl-det-inline">(cheque 5)</span>', '−' + fmt(cpsmAmt), '#b13a2c');
+  else if (cpsmPendiente) filaResumen('CPSM (5%) <span class="cl-det-inline">(se descuenta del cheque 5)</span>', 'pendiente', 'rgba(32,36,31,.4)');
   if (resumenFilas.length) {
     html += '<div style="font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;color:rgba(32,36,31,.4);margin:12px 2px 3px">Descuentos del período <span style="text-transform:none;letter-spacing:0">· ya descontados en los cheques</span></div>';
     html += '<div class="cheque-list">' + resumenFilas.join('') + '</div>';
