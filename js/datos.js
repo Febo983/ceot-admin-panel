@@ -965,7 +965,7 @@ function syncMarcarEstado(clave, ok, error) {
 function syncTrasLogin() {
   var pendientes = _syncPullPendientes;
   _syncPullPendientes = [];
-  pendientes.forEach(function(p) { syncPull(p[0], p[1], p[2]); });
+  pendientes.forEach(function(p) { syncPull(p[0], p[1], p[2], p[3]); });
 }
 // syncPush manda por POST (el valor va en el cuerpo, sin límite de largo de
 // URL: Gastos Casa ya pesa más de lo que entra en un GET). Si el POST no se
@@ -1028,9 +1028,12 @@ function syncPushJsonp_(clave, valor, terminar) {
 // onVacio (opcional): se llama si el servidor no tiene nada guardado en esa
 // clave — para subir lo que haya acá (ver Débitos). No cambia nada para los
 // que no lo pasan.
-function syncPull(clave, onDone, onVacio) {
+// onFin (opcional): se llama cuando la lectura terminó bien, haya cambiado algo
+// o no (después de onDone/onVacio). Sirve para escribir algo recién cuando se
+// sabe que lo local ya está al día con el Sheet, sin pisar lo de otra PC.
+function syncPull(clave, onDone, onVacio, onFin) {
   try {
-    if (!AUTH_TOKEN) { _syncPullPendientes.push([clave, onDone, onVacio]); return; }
+    if (!AUTH_TOKEN) { _syncPullPendientes.push([clave, onDone, onVacio, onFin]); return; }
     var cbName = '_syncPullCb' + (_syncCbSeq++);
     var limpiar = function() {
       clearTimeout(timeout);
@@ -1050,6 +1053,7 @@ function syncPull(clave, onDone, onVacio) {
           onVacio();
         }
       } catch (e) {}
+      try { if (onFin) onFin(); } catch (e) {}
     };
     var script = document.createElement('script');
     script.id = cbName;
