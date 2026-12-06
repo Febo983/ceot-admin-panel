@@ -67,6 +67,7 @@ function abrirImportModal() {
   document.getElementById('facWarnings').innerHTML       = '';
   document.getElementById('facResumen').innerHTML        = '';
   document.getElementById('fileFAC').value               = '';
+  facBuzonLimpiar();
   document.getElementById('impArtTotalRow').style.display = 'none';
   document.getElementById('impArtManual').value          = '';
   document.getElementById('impArtGasManual').value       = '';
@@ -1694,6 +1695,53 @@ function facRenderResumen(d) {
   return html;
 }
 
+// ── Factura Colón desde el Buzón (r2-7) ──────────────────────────
+// El Buzón (js/buzon.js) junta solo los archivos de liquidación de coloncc
+// por mes y cuenta (9042P individual / 9008G grupal). Esto lista las
+// "Factura al profesional" (tipo FAC), más nueva primero, y la elegida se
+// baja del Apps Script y pasa por facCargarPDF() como si se hubiera subido.
+function facBuzonLimpiar() {
+  var el = document.getElementById('facBuzonPick');
+  if (el) el.innerHTML = '';
+}
+async function facBuzonListar(btn) {
+  var el = document.getElementById('facBuzonPick');
+  if (!el) return;
+  if (typeof bzCargar !== 'function') { el.innerHTML = facWarnBox(['El módulo Buzón no está cargado.']); return; }
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Buscando…'; }
+  try {
+    var j = buzonDatos || await bzCargar();
+    var facs = (j.liq || []).filter(function(l) { return l.tipo === 'FAC'; })
+      .sort(function(a, b) { return a.per === b.per ? (a.cta === '9042P' ? -1 : 1) : (a.per < b.per ? 1 : -1); });
+    if (!facs.length) {
+      el.innerHTML = '<div style="font-size:.74rem;color:rgba(32,36,31,.55);margin-top:6px">El Buzón todavía no tiene facturas de Colón.</div>';
+    } else {
+      el.innerHTML = '<div style="font-size:.72rem;color:rgba(32,36,31,.55);margin:6px 0 4px">Elegí la factura (la más nueva primero):</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + facs.slice(0, 8).map(function(l, i) {
+          var id = l.per + '|' + l.cta + '|' + l.tipo;
+          var lbl = bzLiqMesLargo(l.per) + ' · ' + (l.cta === '9042P' ? 'Individual' : l.cta === '9008G' ? 'Grupal' : l.cta);
+          return '<button type="button" onclick="facBuzonUsar(\'' + id + '\', this)" style="cursor:pointer;font-family:inherit;font-size:.72rem;font-weight:' + (i === 0 ? '700' : '600') + ';padding:4px 10px;border-radius:14px;border:1px solid ' + (i === 0 ? '#1f3a2e' : 'rgba(32,36,31,.2)') + ';background:' + (i === 0 ? 'rgba(31,58,46,.08)' : '#fff') + ';color:#1f3a2e">' + lbl + '</button>';
+        }).join('') + '</div>';
+    }
+  } catch (e) {
+    el.innerHTML = facWarnBox(['No se pudo leer el Buzón: ' + e.message]);
+  }
+  if (btn) { btn.disabled = false; btn.textContent = '📥 Traer del Buzón'; }
+}
+async function facBuzonUsar(id, btn) {
+  var el = document.getElementById('facBuzonPick');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Bajando…'; }
+  try {
+    var j = await bzPedir({ accion: 'bzliq', id: id });
+    var file = new File([bzB64Blob(j.b64, j.mime || 'application/pdf')], j.name || 'factura-colon.pdf', { type: 'application/pdf' });
+    document.getElementById('fileFAC').value = '';
+    var p = id.split('|');
+    if (el) el.innerHTML = '<div style="font-size:.74rem;color:#16a34a;margin-top:6px">✓ Usando del Buzón: <b>' + bzLiqMesLargo(p[0]) + ' · ' + (p[1] === '9042P' ? 'Individual' : p[1] === '9008G' ? 'Grupal' : p[1]) + '</b> (' + (j.name || 'PDF') + ')</div>';
+    await facCargarPDF(file);
+  } catch (e) {
+    if (el) el.innerHTML = facWarnBox(['No se pudo bajar la factura del Buzón: ' + e.message]);
+  }
+}
 async function facCargarPDF(file) {
   var warnEl = document.getElementById('facWarnings');
   var resEl  = document.getElementById('facResumen');

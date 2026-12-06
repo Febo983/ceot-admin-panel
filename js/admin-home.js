@@ -1208,6 +1208,110 @@ function waHorariosLinksHtml() {
     + '<a href="' + waUrl + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="' + st + '">WhatsApp ↗</a>';
 }
 
+// ══════ CUÁNTO RETIRAR (r1-1) ═══════════════════════════════════
+// A principio de mes se retira efectivo del banco para pagar lo del mes
+// ANTERIOR: Sueldos B + fondo de caja chica + servicios que se pagan en
+// efectivo o Pago Fácil. Todo sale del bloque del mes anterior del sheet
+// Gastos y Pagos (GASTOS MENSUALES, js/gastos-obra.js): Sueldo B = suma de la
+// columna B por empleado; caja chica = "FONDO CAJA CHICA"; servicios =
+// gpAPagar() (sin débitos automáticos; si un importe falta usa el último
+// conocido y lo marca como estimado). Solo lectura.
+function retiroMesId(d) {
+  var x = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+  return MESES_NOMBRES[x.getMonth()] + (x.getFullYear() === PERIODOS_ANIO_BASE ? "" : String(x.getFullYear()));
+}
+function retiroCalcular(mes) {
+  var d = GP_DATA && GP_DATA.porMes[mes];
+  if (!d) return null;
+  var sc = d.sec || {}, emp = (d.emp || []).filter(function (e) { return e.sb != null && e.sb > 0; });
+  var sb = emp.reduce(function (a, e) { return a + e.sb; }, 0);
+  var g = gpAPagar(mes);
+  var ef = gpSuma(g.efectivo), pf = gpSuma(g.pagofacil);
+  // La caja chica es un monto fijo: si el bloque todavía no la tiene, la del
+  // último mes anterior que sí la tenga.
+  var caja = sc.cajaChica, cajaDe = null;
+  if (caja == null) {
+    for (var i = GP_DATA.meses.indexOf(mes) - 1; i >= 0; i--) {
+      var s2 = GP_DATA.porMes[GP_DATA.meses[i]].sec || {};
+      if (s2.cajaChica != null) { caja = s2.cajaChica; cajaDe = GP_DATA.meses[i]; break; }
+    }
+  }
+  return {
+    mes: mes, emp: emp, sb: sb, caja: caja || 0, cajaFalta: caja == null, cajaDe: cajaDe,
+    efectivo: g.efectivo, pagofacil: g.pagofacil, ef: ef, pf: pf,
+    estim: gpHayEstim(g.efectivo) || gpHayEstim(g.pagofacil), proyectado: !!d.proyectado,
+    total: sb + caja + ef + pf
+  };
+}
+function retiroHtml(r, err) {
+  var cab = '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">'
+    + '<div style="font-size:1.1rem;font-weight:800;color:#1c2b3a">Cuánto retirar</div>'
+    + '<button type="button" onclick="retiroCerrar()" title="Cerrar" style="border:none;background:none;cursor:pointer;font-size:1.3rem;line-height:1;color:#4d5b68">✕</button></div>';
+  if (err) return cab + '<div style="margin-top:12px;font-size:.85rem;color:#b13a2c">' + err + '</div>';
+  if (!r) return cab + '<div style="margin-top:12px;font-size:.85rem;color:#4d5b68">⏳ Trayendo el sheet Gastos y Pagos…</div>';
+  var nom = (typeof periodoNombre === "function") ? periodoNombre(r.mes) : r.mes;
+  var lin = function (lbl, val, sub) {
+    return '<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px dashed rgba(15,28,40,.12);font-size:.86rem">'
+      + '<span>' + lbl + (sub ? '<div style="font-size:.7rem;color:#4d5b68">' + sub + '</div>' : '') + '</span>'
+      + '<b style="white-space:nowrap">' + fmt(val) + '</b></div>';
+  };
+  var det = function (arr) {
+    return arr.map(function (f) {
+      var nota = gpNotaImp(f);
+      return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.74rem;padding:2px 0;color:#4d5b68">'
+        + '<span>' + gpLimpio(f.rubro) + (nota ? ' <i>(' + nota + ')</i>' : '') + '</span><span>' + (gpImp(f) != null ? fmt(gpImp(f)) : '—') + '</span></div>';
+    }).join("");
+  };
+  return cab
+    + '<div style="font-size:.78rem;color:#4d5b68;margin-top:2px">Lo de <b>' + nom + '</b> (bloque del sheet Gastos y Pagos)</div>'
+    + '<div style="margin-top:10px">'
+    + lin('Sueldos B', r.sb, r.emp.length ? r.emp.length + ' empleado(s)' : '⚠ Todavía no hay Sueldo B cargado en el sheet')
+    + lin('Fondo caja chica', r.caja, r.cajaFalta ? '⚠ No está en el sheet' : (r.cajaDe ? 'monto fijo (el de ' + ((typeof periodoNombre === "function") ? periodoNombre(r.cajaDe) : r.cajaDe) + ')' : 'monto fijo'))
+    + lin('Servicios en efectivo', r.ef, r.efectivo.length + ' ítem(s)')
+    + lin('Servicios en Pago Fácil', r.pf, r.pagofacil.length + ' ítem(s)')
+    + '<div style="display:flex;justify-content:space-between;padding:10px 0 4px;margin-top:4px;border-top:2px solid #1c2b3a;font-size:1rem;font-weight:800;color:#1c2b3a"><span>Total a retirar' + (r.estim ? ' (aprox.)' : '') + '</span><span>' + fmt(r.total) + '</span></div>'
+    + (r.estim || r.proyectado ? '<div style="font-size:.72rem;color:#a06e00">Algunos servicios todavía no tienen importe en el sheet: se usa el último conocido.</div>' : '')
+    + '</div>'
+    + '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:.78rem;font-weight:700;color:#4d5b68">Ver detalle</summary>'
+    + (r.emp.length ? '<div style="font-size:.72rem;font-weight:700;margin-top:6px">Sueldos B</div>' + r.emp.map(function (e) { return '<div style="display:flex;justify-content:space-between;font-size:.74rem;padding:2px 0;color:#4d5b68"><span>' + gpLimpio(e.nombre) + '</span><span>' + fmt(e.sb) + '</span></div>'; }).join("") : '')
+    + (r.efectivo.length ? '<div style="font-size:.72rem;font-weight:700;margin-top:6px">Efectivo</div>' + det(r.efectivo) : '')
+    + (r.pagofacil.length ? '<div style="font-size:.72rem;font-weight:700;margin-top:6px">Pago Fácil</div>' + det(r.pagofacil) : '')
+    + '</details>'
+    + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px">'
+    + '<button type="button" onclick="retiroCerrar();renderGastosPagos()" style="cursor:pointer;font-family:inherit;font-weight:700;font-size:.8rem;padding:7px 14px;border-radius:10px;border:1.5px solid #1c2b3a;background:#fff;color:#1c2b3a">Gastos y Pagos →</button>'
+    + '<button type="button" onclick="retiroCerrar()" style="cursor:pointer;font-family:inherit;font-weight:700;font-size:.8rem;padding:7px 18px;border-radius:10px;border:2px solid #0f1c28;background:#1c2b3a;color:#fff">Listo</button>'
+    + '</div>';
+}
+function retiroAbrir() {
+  var ov = document.getElementById("retiroOverlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "retiroOverlay";
+    ov.style.cssText = "position:fixed;inset:0;z-index:9001;background:rgba(15,28,40,.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto";
+    ov.onclick = function (e) { if (e.target === ov) retiroCerrar(); };
+    ov.innerHTML = '<div id="retiroCaja" role="dialog" aria-label="Cuánto retirar" style="width:100%;max-width:480px;background:#fffaf1;border:2px solid #0f1c28;border-radius:14px;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:inherit"></div>';
+    document.body.appendChild(ov);
+  }
+  ov.style.display = "flex";
+  var caja = document.getElementById("retiroCaja");
+  var mes = retiroMesId(new Date());
+  var pintar = function () {
+    var r = retiroCalcular(mes);
+    caja.innerHTML = r ? retiroHtml(r) : retiroHtml(null, 'El sheet Gastos y Pagos no tiene el bloque de <b>' + ((typeof periodoNombre === "function") ? periodoNombre(mes) : mes) + '</b>.');
+  };
+  if (GP_DATA) { pintar(); return; }
+  caja.innerHTML = retiroHtml(null);
+  gpFetch(function (data, err) {
+    if (!document.getElementById("retiroCaja")) return;
+    if (!data) { caja.innerHTML = retiroHtml(null, 'No se pudo traer el sheet (' + (err || '?') + ').'); return; }
+    pintar();
+  });
+}
+function retiroCerrar() {
+  var ov = document.getElementById("retiroOverlay");
+  if (ov) ov.style.display = "none";
+}
+
 // ══════ CHECKLIST MENSUAL ═══════════════════════════════════════
 // Rutina administrativa fija (01-10 / 10-20 / 20-30 de cada mes). El estado de
 // tildado se guarda en localStorage por año-mes, así se reinicia solo cada mes.
@@ -1219,7 +1323,7 @@ var CHECKLIST_RANGOS = {
 };
 
 var CHECKLIST_ITEMS = [
-  { id:"r1-1", rango:"r1", texto:"Retiro efectivo del banco (alquiler, Sueldos B, caja chica y servicios) desde la CC 094-351474/7" },
+  { id:"r1-1", rango:"r1", texto:"Retiro efectivo del banco (Sueldos B, caja chica y servicios) desde la CC 094-351474/7" },
   { id:"r1-2", rango:"r1", texto:"Cargo las horas extras en el panel admin (según Sheet), emito los recibos de Sueldos B" },
   { id:"r1-3", rango:"r1", texto:"Pago Sueldos, cargas y sindicatos (el estudio me envía todo — Lorena)" },
   { id:"r1-4", rango:"r1", texto:"Cargo en el panel los archivos CSV que descargo de la página de CEM, transfiero lo que corresponda a los profesionales" },
@@ -1252,6 +1356,7 @@ var CHECKLIST_ITEMS = [
 // depósito de cheques) no llevan atajo. Si un acceso se renombra o se borra,
 // su atajo simplemente no se dibuja.
 var CHECKLIST_IR = {
+  "r1-1": { lbl: "Cuánto retirar",      fn: "retiroAbrir()" },
   "r1-2": { lbl: "Sueldo B",            fn: "renderSueldoB()" },
   "r1-4": { lbl: "Importar",            fn: "abrirImportModal()" },
   "r1-6": { lbl: "Facturas",            fn: "renderFacturas()" },
