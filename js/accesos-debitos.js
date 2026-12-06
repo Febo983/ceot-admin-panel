@@ -660,7 +660,8 @@ function renderDebitos(mes) {
       'I':   { bg:'rgba(37,99,235,.12)',  label:'🔵 Improcedente (reclamar)' },
       'R':   { bg:'rgba(34,197,94,.12)',  label:'🟢 Se refactura' },
       'P':   { bg:'rgba(220,38,38,.14)',  label:'🔴 Procedente' },
-      'A':   { bg:'rgba(234,179,8,.14)',  label:'🟡 Auditoría médica' }
+      'A':   { bg:'rgba(234,179,8,.14)',  label:'🟡 Auditoría médica' },
+      'C':   { bg:'rgba(249,115,22,.14)', label:'🟠 Consultado a Colón' }
     };
 
     debImportData.forEach(function(d, i) {
@@ -818,7 +819,7 @@ function debSetEstado(sel) {
   var key = sel.dataset.stkey;
   var val = sel.value;
   debEstadoGuardar(key, val);
-  var bgMap = { 'I':'#e8f1fb', 'P':'#fde8e8', 'R':'#e6f9ec', 'A':'#fffbe6', '':'' };
+  var bgMap = { 'I':'#e8f1fb', 'P':'#fde8e8', 'R':'#e6f9ec', 'A':'#fffbe6', 'C':'#fff1e6', '':'' };
   var tr = sel.closest('tr');
   if (tr) tr.style.background = bgMap[val] || '';
 }
@@ -833,7 +834,7 @@ function imprimirDebitos() {
    práctica, tipo, importe, estado y análisis si lo hay), opcionalmente
    agrupado por profesional, factura u obra social, con subtotales y
    resúmenes al final. Pensado para pegar en WhatsApp o mandar por mail. */
-var DEB_TXT_ESTADOS = { I: 'Improcedente (reclamar)', R: 'Se refactura', P: 'Procedente', A: 'Auditoría médica' };
+var DEB_TXT_ESTADOS = { I: 'Improcedente (reclamar)', R: 'Se refactura', P: 'Procedente', A: 'Auditoría médica', C: 'Consultado a Colón' };
 var DEB_TXT_VEREDICTOS = { improcedente: 'IMPROCEDENTE — reclamar', refacturar: 'Hay que REFACTURAR', procedente: 'PROCEDENTE', auditoria: 'Requiere AUDITORÍA médica', indeterminado: 'Indeterminado' };
 var DEB_TXT_GRUPOS = { prof: 'PROFESIONAL', fact: 'FACTURA', os: 'OBRA SOCIAL' };
 
