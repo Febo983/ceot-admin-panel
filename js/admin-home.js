@@ -1202,9 +1202,17 @@ function waHorariosLinksHtml() {
   var MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   var mensaje = "Hola! Te paso el Sheet de horarios y asistencia de " + MESES[new Date().getMonth()] + ".";
   var waUrl = "https://wa.me/" + WA_HORARIOS_NUMERO + "?text=" + encodeURIComponent(mensaje);
-  var sheetUrl = "https://docs.google.com/spreadsheets/d/" + WA_HORARIOS_SHEET_ID + "/export?format=xlsx";
+  // Sheet del año en curso (uno por año, ver horasSheets en js/sueldo-b.js);
+  // si el de este año todavía no se cargó, el último que haya.
+  var anioHoy = new Date().getFullYear(), sheetId = WA_HORARIOS_SHEET_ID, avisoAnio = "";
+  if (typeof horasSheetId === "function") {
+    var ult = horasSheetUltimo();
+    sheetId = horasSheetId(anioHoy) || (ult && ult.id) || WA_HORARIOS_SHEET_ID;
+    if (!horasSheetId(anioHoy)) avisoAnio = " — OJO: no hay Sheet de " + anioHoy + " cargado, es el de " + (ult ? ult.anio : "?") + " (pegá el nuevo en Sueldo B)";
+  }
+  var sheetUrl = "https://docs.google.com/spreadsheets/d/" + sheetId + "/export?format=xlsx";
   var st = "flex-shrink:0;white-space:nowrap;text-decoration:none;font-size:0.68rem;font-weight:700;padding:3px 9px;border-radius:12px;border:1.5px solid #1c2b3a;background:#fff;color:#1c2b3a";
-  return '<a href="' + sheetUrl + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="' + st + '" title="Descargá el archivo y arrastralo al chat">Sheet ↓</a>'
+  return '<a href="' + sheetUrl + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="' + st + '" title="Descargá el archivo y arrastralo al chat' + avisoAnio + '">Sheet ↓' + (avisoAnio ? ' ⚠' : '') + '</a>'
     + '<a href="' + waUrl + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="' + st + '">WhatsApp ↗</a>';
 }
 

@@ -49,7 +49,42 @@ var SB_STATE = {}; // { legajo: { horas, usaMensualidad } }
 // con sumar las celdas a mano), así que se lee esa columna directamente.
 var SB_HORAS_SHEET_ID = "1M-l1KHAoRRFL7MLpmQY4tXCtY0SLj14Dm0ucQWsR5fA";
 var SB_MES_TAB = ["", "ENERO","FEB","MAR","ABR","MAY","JUN","JUL","AGOST","SEPT","OCT","NOV","DIC"];
-var SB_HORAS_SHEET_ANIO = 2026; // el Sheet es de un año puntual, no rueda solo
+// El Sheet es de un año puntual (lo arma el estudio): uno por año. El de 2026
+// está fijo acá; los siguientes se pegan desde Sueldo B ("pegá el link") y se
+// guardan en ceot_horas_sheets ({ "2027": "<id>" }), sincronizado entre PCs.
+// También lo usa el link "Sheet ↓" de la tarea r3-1 (js/admin-home.js).
+var HORAS_SHEETS_KEY = "ceot_horas_sheets";
+var HORAS_SHEETS_BASE = { "2026": SB_HORAS_SHEET_ID };
+function horasSheets() {
+  var m = {}, k;
+  for (k in HORAS_SHEETS_BASE) m[k] = HORAS_SHEETS_BASE[k];
+  try { var g = JSON.parse(localStorage.getItem(HORAS_SHEETS_KEY) || "{}"); for (k in g) if (g[k]) m[k] = g[k]; } catch (e) {}
+  return m;
+}
+function horasSheetId(anio) { return horasSheets()[String(anio)] || null; }
+function horasSheetUltimo() {
+  var m = horasSheets(), anios = Object.keys(m).sort();
+  return anios.length ? { anio: +anios[anios.length - 1], id: m[anios[anios.length - 1]] } : null;
+}
+function horasSheetExtraerId(txt) {
+  txt = String(txt || "").trim();
+  var mm = txt.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/);
+  if (mm) return mm[1];
+  return /^[a-zA-Z0-9_-]{20,}$/.test(txt) ? txt : null;
+}
+function horasSheetGuardar(anio) {
+  var inp = document.getElementById("sb-horas-link");
+  var id = horasSheetExtraerId(inp ? inp.value : "");
+  if (!id) { alert("Eso no parece un link de Google Sheets. Copiá la dirección completa del Sheet (docs.google.com/spreadsheets/d/…)."); return; }
+  var g = {};
+  try { g = JSON.parse(localStorage.getItem(HORAS_SHEETS_KEY) || "{}"); } catch (e) {}
+  g[String(anio)] = id;
+  localStorage.setItem(HORAS_SHEETS_KEY, JSON.stringify(g));
+  if (typeof syncPush === "function") syncPush(HORAS_SHEETS_KEY);
+  SB_HORAS_SHEET_CACHE = {};
+  sbAutoCargarHoras();
+}
+if (typeof syncPull === "function") syncPull(HORAS_SHEETS_KEY);
 
 // Nombre de pila (tal cual aparece en la columna A del Sheet) -> legajo de SB_PERSONAL.
 var SB_NOMBRE_A_LEGAJO = {
@@ -90,9 +125,10 @@ function sbParsearLineaCSV(linea) {
 async function sbFetchHorasSheet(mes, anio) {
   var cacheKey = mes + '-' + anio;
   if (SB_HORAS_SHEET_CACHE.hasOwnProperty(cacheKey)) return SB_HORAS_SHEET_CACHE[cacheKey];
-  if (anio !== SB_HORAS_SHEET_ANIO || !SB_MES_TAB[mes]) { SB_HORAS_SHEET_CACHE[cacheKey] = null; return null; }
+  var sheetId = horasSheetId(anio);
+  if (!sheetId || !SB_MES_TAB[mes]) return null;   // sin cachear: se puede pegar el link y reintentar
 
-  var url = "https://docs.google.com/spreadsheets/d/" + SB_HORAS_SHEET_ID
+  var url = "https://docs.google.com/spreadsheets/d/" + sheetId
     + "/gviz/tq?tqx=out:csv&sheet=" + SB_MES_TAB[mes];
   try {
     var resp = await fetch(url);
@@ -151,9 +187,16 @@ async function sbAutoCargarHoras() {
   if (mesEl.value != mes || anioEl.value != anio) return;
 
   if (!datos) {
-    if (msgEl) msgEl.textContent = anio !== SB_HORAS_SHEET_ANIO
-      ? "El Sheet de horarios es de " + SB_HORAS_SHEET_ANIO + " — para este año, cargá las horas a mano."
-      : "⚠ No se pudo conectar con el Sheet de horarios — cargá las horas a mano.";
+    if (!msgEl) return;
+    if (!horasSheetId(anio)) {
+      msgEl.innerHTML = '<span style="color:#a06e00;font-weight:700">No hay Sheet de horarios cargado para ' + anio + '.</span> '
+        + 'Pegá el link del Sheet ' + anio + ' (el que arma el estudio) y se cargan las horas solas: '
+        + '<input id="sb-horas-link" type="text" placeholder="https://docs.google.com/spreadsheets/d/…" style="width:280px;max-width:100%;font-size:.72rem;padding:3px 6px;border:1px solid rgba(32,36,31,.25);border-radius:6px"> '
+        + '<button type="button" onclick="horasSheetGuardar(' + anio + ')" style="cursor:pointer;font-family:inherit;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:6px;border:1px solid #1f3a2e;background:#fff;color:#1f3a2e">Guardar</button>'
+        + '<div style="margin-top:3px">Mientras tanto, cargá las horas a mano.</div>';
+    } else {
+      msgEl.textContent = "⚠ No se pudo conectar con el Sheet de horarios de " + anio + " (¿está compartido como \"Cualquiera con el enlace\"? ¿tiene las pestañas ENERO, FEB…?) — cargá las horas a mano.";
+    }
     return;
   }
   var actualizados = 0;
