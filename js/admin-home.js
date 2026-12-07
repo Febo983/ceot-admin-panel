@@ -1494,7 +1494,8 @@ function renderChecklist() {
 function renderChecklistBody() {
   var dia = new Date().getDate();
   var html = '<div class="adm-sec-title">Checklist mensual</div>'
-    + '<div style="font-size:.72rem;color:rgba(32,36,31,.45);margin:-6px 0 14px">Se reinicia solo cada mes — lo tildado acá no afecta lo tildado el mes pasado.</div>';
+    + '<div style="font-size:.72rem;color:rgba(32,36,31,.45);margin:-6px 0 14px">Se reinicia solo cada mes — lo tildado acá no afecta lo tildado el mes pasado.</div>'
+    + '<a href="img/mapa-tareas-mes.png" target="_blank" rel="noopener" style="display:inline-block;margin:-4px 0 14px;font-size:.78rem;font-weight:600;color:#1f3a2e;background:#E1F5EE;border:1px solid #5DCAA5;border-radius:8px;padding:6px 10px;text-decoration:none">🗺️ Ver mapa del mes (quién hace qué)</a>';
 
   Object.keys(CHECKLIST_RANGOS).forEach(function(rk) {
     var r = CHECKLIST_RANGOS[rk];
