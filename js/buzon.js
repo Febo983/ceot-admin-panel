@@ -21,6 +21,7 @@ var BUZON_GMAIL_CUENTA = "traumatologiaccolon@gmail.com";
 var buzonDatos = null;          // última respuesta de bzlista
 var buzonVista = "docs";        // "docs" | "sini"
 var buzonSoloNuevos = false;
+var buzonSoloMios = false;      // Siniestros: solo los casos que le tocan a Marcelo
 var buzonBusca = "";
 var buzonTimer = null;
 var buzonToastCerrado = "";     // firma del último cartel cerrado
@@ -203,6 +204,22 @@ function bzHtmlDocs(v) {
   }).join("");
 }
 
+// Siniestros que le tocan a Marcelo (pedido 06/12/2026): evolutivos,
+// presupuestos de cirugía y pedidos de FKT. Se mira el asunto y el último mail
+// del caso (sin la parte citada de mails anteriores).
+var BZ_PIDE = "(solicit|envi[ae]|remit|aguard|reiter|pedido|pido|necesit|falta)";
+var BZ_MIOS = [
+  { k: "Evolutivo",   rx: new RegExp(BZ_PIDE + "[^.]{0,80}evolu(tivo|ci[oó]n)|evolu(tivo|ci[oó]n)[^.]{0,40}(pendiente|a la brevedad)|^\\s*((re|rv|fwd): *)*(urgente *-? *)?evolutivo", "i") },
+  { k: "Presupuesto", rx: new RegExp(BZ_PIDE + "[^.]{0,80}pres?u?puest|pres?u?puest[^.]{0,60}(pendiente|aguard|espera)", "i") },
+  { k: "FKT",         rx: new RegExp(BZ_PIDE + "[^.]{0,80}(\\bfkt\\b|kinesio)|autorizar[^.]{0,40}(\\bfkt\\b|kinesio)", "i") }
+];
+var BZ_MIO_COL = "#8b5cf6", BZ_MIO_BG = "rgba(124,58,237,.16)";
+function bzTemasMios(c) {
+  var ult = String(c.msgs[0].cuerpo || "").split(/\n?El (lun|mar|mi[eé]|jue|vie|s[aá]b|dom)[^\n]{0,80}escribi[oó]:|-{5,} ?Forwarded message/i)[0];
+  ult = ult.replace(/evitar (enviar|remitir)[^.]*/gi, "");   // "evitar enviar evolutivos…" no es un pedido
+  return BZ_MIOS.filter(function (t) { return t.rx.test(ult) || t.rx.test(c.asunto || ""); }).map(function (t) { return t.k; });
+}
+
 function bzCasos() {
   var q = buzonBusca.trim().toLowerCase();
   var v = bzVisto();
@@ -218,10 +235,12 @@ function bzCasos() {
     c.paciente = ref.paciente; c.dni = ref.dni; c.asunto = ref.asunto;
     c.ultima = c.msgs[0].fecha;
     c.nuevos = c.msgs.filter(function (m) { return bzEsNuevo(m, v, "sini"); }).length;
+    c.mios = bzTemasMios(c);
     return c;
   });
   casos = casos.filter(function (c) {
     if (buzonSoloNuevos && !c.nuevos) return false;
+    if (buzonSoloMios && !c.mios.length) return false;
     if (!q) return true;
     var hay = (c.paciente + " " + c.dni + " " + c.msgs.map(function (m) { return m.asunto + " " + m.cuerpo; }).join(" ")).toLowerCase();
     return hay.indexOf(q) !== -1;
@@ -232,7 +251,7 @@ function bzCasos() {
 
 function bzHtmlSini(v) {
   var casos = bzCasos();
-  if (!casos.length) return '<div style="font-size:.8rem;color:var(--co-ink-dim,#6b6a5a)">' + (buzonSoloNuevos || buzonBusca ? 'No hay casos con ese filtro.' : 'Todavía no hay mensajes del Equipo de Análisis de Siniestros cargados.') + '</div>';
+  if (!casos.length) return '<div style="font-size:.8rem;color:var(--co-ink-dim,#6b6a5a)">' + (buzonSoloNuevos || buzonSoloMios || buzonBusca ? 'No hay casos con ese filtro.' : 'Todavía no hay mensajes del Equipo de Análisis de Siniestros cargados.') + '</div>';
   return casos.slice(0, 120).map(function (c) {
     var msgs = c.msgs.map(function (m) {
       var nuevo = bzEsNuevo(m, v, "sini");
@@ -245,10 +264,12 @@ function bzHtmlSini(v) {
         + (adj ? '<div>' + adj + '</div>' : '')
         + '</div>';
     }).join("");
-    return '<details ' + (c.nuevos ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid ' + (c.nuevos ? '#b13a2c' : 'var(--co-line,#d9d0b8)') + ';border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var mio = c.mios.length > 0;
+    return '<details ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
       +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto) + '</span>'
       +   (c.dni ? '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">DNI ' + bzEsc(c.dni) + '</span>' : '')
+      +   (mio ? bzPill('PARA MÍ · ' + c.mios.join(' · '), BZ_MIO_COL, "#fff") : "")
       +   (c.nuevos ? bzPill(c.nuevos + ' nuevo' + (c.nuevos > 1 ? 's' : ''), "#b13a2c", "#fff") : "")
       +   (c.msgs.some(function (m) { return m.urg; }) ? bzPill("URGENTE", "#8a1f11", "#fff") : "")
       +   '<span style="margin-left:auto;font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzFecha(c.ultima) + ' · ' + c.msgs.length + (c.msgs.length === 1 ? ' mensaje' : ' mensajes') + '</span>'
@@ -348,6 +369,7 @@ function bzPintar() {
     html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
       + '<input id="bzBusca" type="search" placeholder="Buscar paciente, DNI o texto…" value="' + bzEsc(buzonBusca) + '" oninput="bzBuscar(this.value)" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--co-line,#d9d0b8);border-radius:8px;font-size:.82rem;font-family:inherit">'
       + '<label style="font-size:.76rem;display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" ' + (buzonSoloNuevos ? 'checked' : '') + ' onchange="bzSoloNuevos(this.checked)"> Solo con novedades</label>'
+      + (buzonVista === "sini" ? '<label style="font-size:.76rem;display:flex;align-items:center;gap:5px;cursor:pointer;color:' + BZ_MIO_COL + ';font-weight:700"><input type="checkbox" ' + (buzonSoloMios ? 'checked' : '') + ' onchange="bzSoloMios(this.checked)"> Solo los míos (evolutivos, presupuestos, FKT)</label>' : '')
       + '</div>'
       + '<div id="bzLista">' + bzHtmlSini(v) + '</div>';
   } else if (buzonVista === "liq") {
@@ -366,6 +388,7 @@ function bzBuscar(q) {
   if (l) l.innerHTML = bzHtmlSini(bzVisto());
 }
 function bzSoloNuevos(on) { buzonSoloNuevos = !!on; bzPintar(); }
+function bzSoloMios(on) { buzonSoloMios = !!on; bzPintar(); }
 function bzCambiarVista(v) {
   buzonVista = v;
   bzPintar();
