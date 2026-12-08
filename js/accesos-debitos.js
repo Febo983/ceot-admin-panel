@@ -2164,7 +2164,7 @@ function incidenciaFondoWrapHtml(plan) {
   var usado = (typeof retUsadoPorApellido === "function") ? retUsadoPorApellido() : {};
 
   var ROJO = "#b13a2c", VERDE = "#1d6b62";
-  var T = { monto:0, acum:0, inm:0, d30:0, cuota:0, ant:0, falta:0 };
+  var T = { monto:0, acum:0, inm:0, d30:0, cuota:0, ant:0, falta:0, pagado:0 };
   var pagosHechos = incidenciaPagosCargar();
   var calTot = [];           // vencimientos totales por mes (suma de los socios)
   var cob = [];              // datos por socio para la tabla de cobertura
@@ -2200,7 +2200,7 @@ function incidenciaFondoWrapHtml(plan) {
     var cubre = incidenciaMesesQueCubre(acum, calProf);
     var falta = monto - (acum + pagadoProf);
     T.monto += monto; T.acum += acum; T.inm += inm; T.d30 += d30; T.cuota += cuota;
-    T.ant += ant; T.falta += falta;
+    T.ant += ant; T.falta += falta; T.pagado += pagadoProf;
     var pctTxt = function(x) {
       return x ? (Math.round(x * 10000) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%' : '—';
     };
@@ -2213,6 +2213,8 @@ function incidenciaFondoWrapHtml(plan) {
       + '<td>' + fmt(cuota) + '</td>'
       + '<td>' + fmt(ant) + '</td>'
       + '<td style="color:' + (falta > 0 ? ROJO : VERDE) + '">' + fmt(falta > 0 ? falta : -falta) + (falta > 0 ? '' : ' a favor') + '</td>'
+      + '<td style="color:' + VERDE + '">' + (pagadoProf ? fmt(pagadoProf) : '—') + '</td>'
+      + '<td>' + fmt(monto - pagadoProf) + '</td>'
       + '<td style="font-weight:700">' + fmt(monto)
       +   ' <button type="button" title="Copiar importe" onclick="copiarTexto(\'' + numParaPegar(monto) + '\', this)" style="border:none;background:rgba(32,36,31,.06);border-radius:4px;cursor:pointer;font-size:.68rem;padding:1px 4px;vertical-align:middle">📋</button>'
       + '</td>'
@@ -2227,11 +2229,26 @@ function incidenciaFondoWrapHtml(plan) {
     return (doc ? doc.nombre : ap) + '\t' + numParaPegar(monto);
   }).join('\n');
 
-  return '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>'
+  // Resumen de la sociedad: total del plan, lo pagado (vencimientos tildados),
+  // lo que resta y el próximo vencimiento sin pagar.
+  var pagosTil = incidenciaPagosCargar(), prox = -1;
+  for (var pi = 0; pi < calTot.length; pi++) { if (!pagosTil[pi] && calTot[pi] > 0) { prox = pi; break; } }
+  var kpi = function(lbl, val, sub, col) {
+    return '<div class="adm-kpi" style="border-left-color:' + col + '"><div class="adm-kpi-lbl">' + lbl + '</div>'
+      + '<div class="adm-kpi-val">' + val + '</div><div class="adm-kpi-sub">' + sub + '</div></div>';
+  };
+  var resumen = '<div class="adm-kpis" style="flex-wrap:wrap;margin-bottom:12px">'
+    + kpi("Sociedad — total a pagar", fmt(T.monto), "plan + anticipos", "#1f3a2e")
+    + kpi("Pagado", fmt(T.pagado), Object.keys(pagosTil).length + " vencimiento" + (Object.keys(pagosTil).length === 1 ? "" : "s") + " tildado" + (Object.keys(pagosTil).length === 1 ? "" : "s"), VERDE)
+    + kpi("Resta pagar", fmt(T.monto - T.pagado), calTot.length - Object.keys(pagosTil).length + " vencimientos por delante", ROJO)
+    + kpi("Próximo vencimiento", prox >= 0 ? fmt(calTot[prox]) : "—", prox >= 0 ? incidenciaMesCorto(prox) : "todo pagado", "#c9933a")
+    + '</div>';
+
+  return resumen + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>'
     + '<th>Profesional</th><th>% plan</th><th>% anticipos</th><th>Acumulado</th>'
     + '<th>Pago a cuenta</th><th>2° pago del plan</th>'
     + '<th>Cuota (c/u)</th><th>Anticipo (c/u)</th>'
-    + '<th>Falta</th><th>Importe a pagar</th>'
+    + '<th>Falta</th><th>Pagado</th><th>Resta pagar</th><th>Importe a pagar</th>'
     + '</tr></thead><tbody>' + filas
     + '<tr class="adm-totals"><td>TOTAL</td><td>100,00%</td><td>100,00%</td>'
     +   '<td>' + fmt(T.acum) + '</td>'
@@ -2240,11 +2257,29 @@ function incidenciaFondoWrapHtml(plan) {
     +   '<td>' + fmt(T.cuota) + '</td>'
     +   '<td>' + fmt(T.ant) + '</td>'
     +   '<td style="color:' + (T.falta > 0 ? ROJO : VERDE) + '">' + fmt(T.falta > 0 ? T.falta : -T.falta) + (T.falta > 0 ? '' : ' a favor') + '</td>'
+    +   '<td style="color:' + VERDE + '">' + fmt(T.pagado) + '</td>'
+    +   '<td>' + fmt(T.monto - T.pagado) + '</td>'
     +   '<td>' + fmt(T.monto) + '</td></tr>'
     + '</tbody></table></div>'
     + incidenciaVencimientosHtml(calTot)
     + incidenciaCoberturaHtml(cob)
     + incidenciaSobraMesHtml(cob);
+}
+
+// Lo que cada socio ya pagó de Ganancias: la suma de su parte en cada
+// vencimiento tildado como "Pagado" (mismo reparto que la tabla de Reparto del
+// fondo). Lo usa el TOTAL REAL de Retención Ganancias para mostrar lo que de
+// verdad queda en el fondo de cada uno. Pedido de Marcelo, 08/12/2026.
+function incidenciaPagadoPorApellido() {
+  var plan = incidenciaPlanCargar(), pagos = incidenciaPagosCargar(), out = {};
+  var nc = plan.nc || 0, na = plan.na || 0;
+  incidenciaApellidos().forEach(function(ap) {
+    var pct = INCIDENCIA_FONDO_PCT[ap] || 0, pctAnt = incidenciaAnticipoPct(ap);
+    var cal = incidenciaCalendario(Math.round((plan.inm || 0) * pct), Math.round((plan.d30 || 0) * pct),
+      Math.round((plan.cuota || 0) * pct), nc, Math.round((plan.ant || 0) * pctAnt), na);
+    out[ap] = cal.reduce(function(t, v, i) { return t + (pagos[i] ? v : 0); }, 0);
+  });
+  return out;
 }
 
 // Constancia de pago de cada vencimiento del calendario: una tilde por mes,
