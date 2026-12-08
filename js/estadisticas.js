@@ -169,7 +169,7 @@ function renderEstadisticasCeot(vista) {
   var sb = document.getElementById("adm-sidenav-estadisticas");
   if (sb) sb.className = "adm-sidenav-btn active";
 
-  estVista = (vista === "cirugias" || vista === "consultas" || vista === "turnos" || vista === "ventanilla") ? vista : estVista;
+  estVista = (vista === "cirugias" || vista === "consultas" || vista === "turnos" || vista === "ventanilla" || vista === "plata") ? vista : estVista;
 
   var cont = document.getElementById("adm-content");
   if (!cont) return;
@@ -214,10 +214,18 @@ function estPintarAdmin() {
     + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
     + estBtnVista("consultas", "Consultas") + estBtnVista("cirugias", "Cirugías")
     + estBtnVista("turnos", "Asignación de turnos") + estBtnVista("ventanilla", "Atención en ventanilla")
-    + (typeof estExpBotones === "function" ? estExpBotones() : "")
+    + estBtnVista("plata", "💰 Ingresos y egresos mensuales")
+    + (estVista !== "plata" && typeof estExpBotones === "function" ? estExpBotones() : "")
     + '</div>'
     + '</div>'
-    + (typeof estRepControlesHtml === "function" ? estRepControlesHtml() : "");
+    + (estVista !== "plata" && typeof estRepControlesHtml === "function" ? estRepControlesHtml() : "");
+
+  // Solapa "Ingresos y egresos mensuales" (ex módulo Presentación, ver presPintar en presentacion.js).
+  if (estVista === "plata") {
+    cont.innerHTML = html + '<div id="estPlataBox"></div></div>';
+    presPintar(estPlataMesSel, document.getElementById("estPlataBox"));
+    return;
+  }
 
   if (!window.Chart) {
     html += '<div data-est-skip="1" style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(220,38,38,.08);color:#dc2626;font-size:0.72rem">⚠ No se pudo cargar la librería de gráficos. Se muestran solo las tablas.</div>';

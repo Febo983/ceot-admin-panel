@@ -1045,32 +1045,27 @@ function presInitPerfilCharts() {
   ]);
 }
 
+// Pedido de Marcelo, 08/12/2026: Presentación dejó de ser un módulo aparte.
+// Lo de cirugías y el perfil quirúrgico ya está (mejor) en Estadísticas CEOT;
+// la plata del mes pasó a la solapa "Ingresos y egresos mensuales" de Estadísticas. Quien
+// llame a renderPresentacion (F5 sobre la pantalla vieja, links) va ahí.
+var estPlataMesSel = null;
 function renderPresentacion(mes) {
-  cerrarAdmSidenav();
-  admDesactivarSidebar();
-  // EST_IMPORT (cirugías, para el Perfil Quirúrgico en vivo) puede no estar
-  // cargado todavía si nunca se visitó la pestaña Estadísticas CEOT en esta
-  // sesión — lo trae acá y repinta solo ese bloque cuando llegue.
-  if (typeof estCargar === "function") estCargar(presPerfilRepintar);
-  var MESES_ORD = PERIODOS_TODOS;
-  MESES_ORD.forEach(function(p) {
-    var t = document.getElementById("adm-tab-" + p);
-    if (t) t.className = "adm-tab";
-  });
+  if (mes) estPlataMesSel = mes;
+  renderEstadisticasCeot("plata");
+}
+function estPlataMes(mes) {
+  estPlataMesSel = mes;
+  var box = document.getElementById("estPlataBox");
+  if (box) presPintar(mes, box); else renderEstadisticasCeot("plata");
+}
 
-  var container = document.getElementById("adm-content");
+function presPintar(mes, container) {
+  var MESES_ORD = PERIODOS_TODOS;
   var disponibles = MESES_ORD.map(function(m) { return { mes:m, tt: presCalcMes(m) }; }).filter(function(x) { return x.tt; });
 
-  // El mes calendario en curso se agrega igual aunque todavía no haya cheques
-  // Colón importados (datos financieros) — así se puede ver el avance de
-  // cirugías del mes (parcial, día a día) sin esperar al cierre financiero.
-  var mesReal = periodoDeFecha(new Date());
-  if (!disponibles.some(function(x) { return x.mes === mesReal; })) {
-    disponibles.push({ mes: mesReal, tt: null });
-  }
-
   if (!disponibles.length) {
-    container.innerHTML = '<div class="adm-sec-title">Presentación</div>'
+    container.innerHTML = '<div class="adm-sec-title">Ingresos y egresos mensuales</div>'
       + '<div style="padding:24px;color:rgba(32,36,31,.35);font-size:0.85rem">Sin datos disponibles todavía.</div>';
     return;
   }
@@ -1079,7 +1074,6 @@ function renderPresentacion(mes) {
   if (idx === -1) idx = disponibles.length - 1;
   mes = disponibles[idx].mes;
   presMesActual = mes;
-  var sinFinanciero = !disponibles[idx].tt;
   var tt = disponibles[idx].tt || { bruto:0, cm:0, neto:0, iibb:0, cpsm:0, ga:0, aporte:0, prestamo:0, prestamoCredito:0, brutoTotal:0, prestamoNeto:0, desc:0, n:0, gastosATotal:null };
 
   var rows = DOCTORES.map(function(d) { return { doc:d, calc: calcularNetoLocal(mes, d) }; }).filter(function(r) { return r.calc; });
@@ -1090,24 +1084,22 @@ function renderPresentacion(mes) {
   var prevMes = idx > 0 ? disponibles[idx - 1].mes : null;
   var nextMes = idx < disponibles.length - 1 ? disponibles[idx + 1].mes : null;
   var prevBtn = prevMes
-    ? '<button onclick="renderPresentacion(\'' + prevMes + '\')" style="' + btnStyle + '">‹ ' + cap(prevMes) + '</button>'
+    ? '<button onclick="estPlataMes(\'' + prevMes + '\')" style="' + btnStyle + '">‹ ' + cap(prevMes) + '</button>'
     : '<button disabled style="' + btnStyle + ';opacity:.3;cursor:default">‹ Anterior</button>';
   var nextBtn = nextMes
-    ? '<button onclick="renderPresentacion(\'' + nextMes + '\')" style="' + btnStyle + '">' + cap(nextMes) + ' ›</button>'
+    ? '<button onclick="estPlataMes(\'' + nextMes + '\')" style="' + btnStyle + '">' + cap(nextMes) + ' ›</button>'
     : '<button disabled style="' + btnStyle + ';opacity:.3;cursor:default">Siguiente ›</button>';
 
   var html = "";
   html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap">'
-    + '<div class="adm-sec-title" style="margin:0;border:none;padding:0">📊 Presentación · ' + periodoInfo(mes).labelLargo + '</div>'
+    + '<div class="adm-sec-title" style="margin:0;border:none;padding:0">💰 Ingresos y egresos mensuales · ' + periodoInfo(mes).labelLargo + '</div>'
     + '<div style="display:flex;gap:6px">' + prevBtn + nextBtn + '</div>'
     + '</div>';
 
   if (!window.Chart) {
     html += '<div style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(220,38,38,.08);color:#dc2626;font-size:0.72rem">⚠ No se pudo cargar la librería de gráficos (revisá la conexión). Se muestran solo los totales.</div>';
   }
-  if (sinFinanciero) {
-    html += '<div style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(28,120,176,.08);color:#1c78b0;font-size:0.72rem">ℹ Mes en curso — todavía no hay cheques Colón importados, así que los totales financieros están vacíos. Las cirugías sí se muestran (parciales, día a día).</div>';
-  }
+
 
   html += '<div class="adm-kpis" style="flex-wrap:wrap">'
     + presKpi('Bruto total', fmt(tt.brutoTotal), rows.length + ' profesionales', '#1f3a2e')
@@ -1122,10 +1114,7 @@ function renderPresentacion(mes) {
     + presChartCard('Evolución mensual (Bruto vs. Neto)', 'presChartEvolucion')
     + presChartCard('Composición de descuentos', 'presChartComposicion')
     + presChartCard('Gastos A — evolución mensual', 'presChartGastosA')
-    + presChartCardCx()
     + '</div>';
-
-  html += presPerfilHtml();
 
   container.innerHTML = html;
   presInitCharts(mes, rows, tt, disponibles);
@@ -1215,16 +1204,5 @@ function presInitCharts(mes, rows, tt, disponibles) {
     });
   }
 
-  if (document.getElementById('presChartCx')) {
-    if (presCxRows) {
-      presRenderCxCard(mes);
-    } else {
-      presCxLoadData().then(function() {
-        if (presMesActual === mes) presRenderCxCard(mes);
-      });
-    }
-  }
-
-  presInitPerfilCharts();
 }
 
