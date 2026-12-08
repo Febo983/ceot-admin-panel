@@ -493,6 +493,45 @@ function gpRender(mes) {
   coInitScrollFade("gpChipsScroll", "gpChipsWrap");
 }
 
+// ══════ FACTURAS (solo CEM) ═══════════════════════════════════
+// Pedido de Marcelo, 08/12/2026: las de Clínica Colón ya llegan solas al
+// Buzón (sección Liquidación Clínica, "Factura al profesional"), así que acá
+// quedan solo las de CEM, que él emite a mano en ARCA. La lista vieja
+// (FACTURAS_DATA.cem, del Apps Script) se sigue mostrando; las nuevas se
+// agregan acá con mes + link al PDF (Drive, etc.) y se sincronizan entre PCs.
+var FAC_CEM_K = "ceot_facturas_cem";
+var FAC_MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+var FAC_EN = { january:0, february:1, march:2, april:3, may:4, june:5, july:6, august:7, september:8, october:9, november:10, december:11 };
+function facCemCargar() { try { return JSON.parse(localStorage.getItem(FAC_CEM_K) || "[]") || []; } catch (e) { return []; } }
+function facCemGuardarLista(l) {
+  try { localStorage.setItem(FAC_CEM_K, JSON.stringify(l)); } catch (e) {}
+  if (typeof syncPush === "function") syncPush(FAC_CEM_K);
+}
+function facEsc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+// "June 2026" (lo que manda el Apps Script) → "2026-06"
+function facPerViejo(txt) {
+  var m = String(txt || "").trim().toLowerCase().match(/^([a-z]+)\s+(\d{4})$/);
+  if (!m || FAC_EN[m[1]] == null) return "";
+  return m[2] + "-" + ("0" + (FAC_EN[m[1]] + 1)).slice(-2);
+}
+function facPerLbl(per) { var p = String(per).split("-"); return p.length === 2 ? FAC_MESES[+p[1] - 1].charAt(0).toUpperCase() + FAC_MESES[+p[1] - 1].slice(1) + " " + p[0] : per; }
+function facCemAgregar() {
+  var per = (document.getElementById("facCemMes") || {}).value || "";
+  var link = ((document.getElementById("facCemLink") || {}).value || "").trim();
+  if (!/^\d{4}-\d{2}$/.test(per)) { alert("Elegí el mes de la factura."); return; }
+  if (!/^https?:\/\//i.test(link)) { alert("Pegá el link al PDF (tiene que empezar con https://)."); return; }
+  var l = facCemCargar().filter(function (f) { return f.per !== per; });
+  l.push({ per: per, link: link, t: new Date().toISOString() });
+  facCemGuardarLista(l);
+  renderFacturas();
+}
+function facCemBorrar(per) {
+  if (!confirm("¿Borrar la factura CEM de " + facPerLbl(per) + "? (solo el link, el PDF no se toca)")) return;
+  facCemGuardarLista(facCemCargar().filter(function (f) { return f.per !== per; }));
+  renderFacturas();
+}
+
+var _facPulled = false;
 function renderFacturas() {
   cerrarAdmSidenav();
   admDesactivarSidebar();
@@ -502,27 +541,45 @@ function renderFacturas() {
   });
   var sf = document.getElementById("adm-sidenav-facturas");
   if (sf) sf.className = "adm-sidenav-btn active";
-
-  function tablaFacturas(lista, titulo) {
-    var h = '<div class="adm-sec-title" style="margin-top:18px">' + titulo + '</div>';
-    if (!lista || lista.length === 0) {
-      return h + '<div style="padding:10px;color:rgba(32,36,31,.4);font-size:0.82rem">Sin datos cargados.</div>';
-    }
-    h += '<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">';
-    lista.forEach(function(f) {
-      h += '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--iv1);border-left:3px solid var(--iv3)">';
-      h += '<span style="font-size:0.88rem;font-weight:600;color:var(--ink)">' + (f.periodo || '—') + '</span>';
-      if (f.link) h += '<a href="' + f.link + '" target="_blank" style="font-size:0.75rem;padding:3px 10px;background:rgba(32,36,31,.08);border:1px solid rgba(32,36,31,.15);text-decoration:none;color:#20241f">Ver PDF</a>';
-      else        h += '<span style="font-size:0.75rem;color:#d1d5db">Sin PDF</span>';
-      h += '</div>';
-    });
-    h += '</div>';
-    return h;
+  if (!_facPulled && typeof syncPull === "function") {
+    _facPulled = true;
+    syncPull(FAC_CEM_K, function () { if (sf && sf.classList.contains("active")) renderFacturas(); });
   }
 
-  var html = tablaFacturas(FACTURAS_DATA.colon, '🏥 Clínica Colón');
-  html    += tablaFacturas(FACTURAS_DATA.cem,   '🏨 CEM');
-  document.getElementById("adm-content").innerHTML = html;
+  // Unión: lo nuevo (cargado acá) manda sobre lo viejo del Apps Script si es el mismo mes.
+  var porPer = {};
+  (FACTURAS_DATA.cem || []).forEach(function (f) {
+    var per = facPerViejo(f.periodo); if (!per) return;
+    porPer[per] = { per: per, link: f.link, viejo: true };
+  });
+  facCemCargar().forEach(function (f) { porPer[f.per] = { per: f.per, link: f.link, viejo: false }; });
+  var lista = Object.keys(porPer).sort().reverse().map(function (k) { return porPer[k]; });
+
+  var hoy = new Date(), ant = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  var perDef = ant.getFullYear() + "-" + ("0" + (ant.getMonth() + 1)).slice(-2);
+  var inp = "padding:6px 9px;border:1px solid rgba(32,36,31,.2);border-radius:7px;font-size:.8rem;font-family:inherit;background:var(--iv1);color:var(--ink)";
+
+  var h = '<div class="adm-sec-title">🏨 Facturas CEM</div>'
+    + '<div style="font-size:.74rem;color:rgba(32,36,31,.55);margin:4px 0 12px">Las que CEOT le emite a CEM en ARCA. Cuánto facturar lo muestra el portal del Centro Médico: Facturación → Facturas Pendientes Honorarios. Las de Clínica Colón están en el Buzón (Liquidación Clínica).</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px">'
+    +   '<input type="month" id="facCemMes" value="' + perDef + '" style="' + inp + '">'
+    +   '<input type="url" id="facCemLink" placeholder="Link al PDF (Drive, etc.)" style="' + inp + ';flex:1;min-width:220px">'
+    +   '<button onclick="facCemAgregar()" style="padding:6px 14px;border:1px solid #1f3a2e;background:#1f3a2e;color:#fff;border-radius:7px;font-size:.78rem;font-weight:700;cursor:pointer;font-family:inherit">Guardar</button>'
+    + '</div>';
+  if (!lista.length) h += '<div style="padding:10px;color:rgba(32,36,31,.4);font-size:0.82rem">Sin facturas cargadas.</div>';
+  else {
+    h += '<div style="display:flex;flex-direction:column;gap:6px">';
+    lista.forEach(function (f) {
+      h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--iv1);border-left:3px solid var(--iv3)">'
+        + '<span style="font-size:0.88rem;font-weight:600;color:var(--ink)">' + facPerLbl(f.per) + '</span>'
+        + '<span style="display:flex;gap:6px;align-items:center">'
+        +   (/^https?:\/\//i.test(f.link || "") ? '<a href="' + facEsc(f.link) + '" target="_blank" rel="noopener" style="font-size:0.75rem;padding:3px 10px;background:rgba(32,36,31,.08);border:1px solid rgba(32,36,31,.15);text-decoration:none;color:var(--ink)">📄 Ver PDF</a>' : '<span style="font-size:0.75rem;color:#d1d5db">Sin PDF</span>')
+        +   (f.viejo ? '' : '<button onclick="facCemBorrar(\'' + f.per + '\')" title="Borrar" style="font-size:.72rem;padding:3px 8px;border:1px solid rgba(177,58,44,.35);background:transparent;color:#b13a2c;border-radius:6px;cursor:pointer">✕</button>')
+        + '</span></div>';
+    });
+    h += '</div>';
+  }
+  document.getElementById("adm-content").innerHTML = h;
 }
 
 // ══════ LICENCIAS Y ASISTENCIAS ════════════════════════════════
