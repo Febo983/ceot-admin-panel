@@ -48,7 +48,6 @@ var ADM_SUBTABS = {
     { k:"redsom",        lbl:"REDSOM",     fn:"renderSeguimientoRedsom()" }
   ],
   licencias: [
-    { k:"licenciashon", lbl:"Honorarios",   fn:"renderLicenciasHon()" },
     { k:"licencias",    lbl:"Del personal", fn:"renderLicencias()" },
     { k:"coberturas",   lbl:"Coberturas",   fn:"renderCoberturas()" }
   ]
@@ -99,8 +98,7 @@ var ADM_HOME_MODULOS = [
   { key:"facturas",         ico:"receipt",         lbl:"Facturas",      cat:"mes", home:false, fn:"renderFacturas()" },
   { key:"sueldob",          ico:"briefcase",       lbl:"Sueldo B",      cat:"gente", fn:"renderSueldoB()" },
   { key:"premios",          ico:"award",           lbl:"Premios",       cat:"gente", fn:"renderPremios()" },
-  { key:"licenciashon",     ico:"plane-takeoff",   lbl:"Licencias (Honorarios)", cat:"gente", fn:"renderLicenciasHon()" },
-  { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", home:false, fn:"renderLicencias()" },
+  { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", fn:"renderLicencias()" },
   { key:"gastoscasa",       ico:"home",            lbl:"Gastos Casa",   cat:"casa", fn:"renderGastosCasa()" },
   { key:"gastospagos",      ico:"wallet",          lbl:"Gastos y Pagos",cat:"casa", fn:"renderGastosPagos()" },
   { key:"convenios",        ico:"file-check",      lbl:"Convenios",     cat:"clinica", fn:"renderConvenios()" },
@@ -1598,7 +1596,7 @@ var ADM_PANTALLA_KEY = "ceot_adm_pantalla";
 var ADM_PANTALLA_FNS = [
   "renderAdminPanelPage", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
   "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
-  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderLicenciasHon", "renderNotas",
+  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun",
   "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
