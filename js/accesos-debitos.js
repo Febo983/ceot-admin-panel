@@ -1562,6 +1562,21 @@ function cpsmActualizarResultados() {
     infoEl.textContent = tm > 0
       ? "CPSM del mes = 5% de $ " + cpsmFmt(tm) + (deClinica ? " (honorarios del PDF de la clínica)" : "") + " = $ " + cpsmFmt(Math.round(tm * 0.05)) + ", repartido según % de Colón + OSDE de cada uno."
       : "Sin total cargado: se calcula el 5% de los honorarios de cada profesional.";
+    // Regla (Marcelo, 08/12/2026): CPSM del mes = 5% de los honorarios de M-2 SIN
+    // gastos de equipo. Sin el ampliado (DLA) de M-2 el 5% de cada uno incluye
+    // equipo y sale alto; con total manual y el ampliado ya cargado, avisar.
+    var perF = cpsmFuentePeriodo(), dlaHon = typeof dlaHonorarios === "function" ? dlaHonorarios(perF) : 0;
+    var aviso = "";
+    if (!(tm > 0)) aviso = "⚠ Falta el Detalle de liquidación ampliada de " + (typeof dlaEtiquetaPeriodo === "function" ? dlaEtiquetaPeriodo(perF) : perF)
+      + ": sin él este CPSM incluye gastos de equipo y sale ALTO. Esperá a que llegue al Buzón o cargá a mano los honorarios sin equipo.";
+    else if (cpsmTotalManual() > 0 && dlaHon > 0 && Math.abs(dlaHon - cpsmTotalManual()) >= 1)
+      aviso = "⚠ Ya llegó el ampliado: honorarios sin equipo $ " + cpsmFmt(dlaHon) + ". Borrá el total cargado a mano para usar el de la clínica.";
+    if (aviso) {
+      var av = document.createElement("div");
+      av.style.cssText = "margin-top:4px;color:#b13a2c;font-weight:700";
+      av.textContent = aviso;
+      infoEl.appendChild(av);
+    }
   }
   var totEl = document.getElementById("cpsm-total");
   if (totEl) totEl.textContent = "$ " + cpsmFmt(total);
@@ -1807,7 +1822,9 @@ function renderCpsm() {
   if (typeof dlaRenderSeccion === "function") dlaRenderSeccion();
 
   cpsmTotalRefrescarInput();
-  if (typeof syncPull === "function") syncPull(DLA_K, function() { dlaRenderSeccion(); cpsmActualizarResultados(); });
+  // Primero lo sincronizado (otra PC pudo haber traído ya el mes); después, lo que falte, del Buzón.
+  if (typeof syncPull === "function") syncPull(DLA_K, function() { dlaRenderSeccion(); cpsmActualizarResultados(); }, null, function() { if (typeof dlaTraerDelBuzon === "function") dlaTraerDelBuzon(false); });
+  else if (typeof dlaTraerDelBuzon === "function") dlaTraerDelBuzon(false);
   if (typeof syncPull === "function") syncPull(CPSM_TOTAL_K, function() { cpsmTotalRefrescarInput(); cpsmActualizarResultados(); });
   // Render tabla vacía mientras carga
   cpsmRenderTabla(null);

@@ -144,6 +144,60 @@ function dlaLineasDePagina(items) {
   });
 }
 
+// Lee un PDF (ArrayBuffer/Uint8Array) y devuelve {periodo, campos, avisos}.
+async function dlaLeerPdf(data, nombre) {
+  var pdf = await pdfjsLib.getDocument({ data: data }).promise;
+  var lineas = [];
+  for (var p = 1; p <= pdf.numPages; p++) {
+    var tc = await (await pdf.getPage(p)).getTextContent();
+    lineas = lineas.concat(dlaLineasDePagina(tc.items));
+  }
+  return dlaParsearLineas(lineas, nombre);
+}
+
+// ── Traer los DLA9042P directo del Buzón (sección Liquidación Clínica) ──
+// El Buzón ya baja solo los archivos de "Liquidación actual" de coloncc.com.ar.
+// Al abrir CPSM se importan los meses individuales (9042P) que falten acá, sin
+// tener que bajar y subir el PDF a mano. Pedido de Marcelo, 08/12/2026.
+var _dlaBuzonEstado = "", _dlaBuzonCorriendo = false;
+async function dlaTraerDelBuzon(manual) {
+  if (_dlaBuzonCorriendo || typeof bzPedir !== "function" || !window.pdfjsLib) return;
+  if (typeof AUTH_ROLE !== "undefined" && AUTH_ROLE !== "admin") return;
+  _dlaBuzonCorriendo = true;
+  _dlaBuzonEstado = "Buscando en el Buzón…"; dlaRenderSeccion();
+  try {
+    var lista = (await bzPedir({ accion: "bzlista" })).liq || [];
+    var guardados = dlaCargar(), nuevos = [], errores = [];
+    var dla = lista.filter(function(l) { return l.tipo === "DLA" && l.cta === "9042P"; });
+    var faltan = dla.filter(function(l) { return !guardados[l.per]; });
+    for (var i = 0; i < faltan.length; i++) {
+      var l = faltan[i];
+      try {
+        _dlaBuzonEstado = "Trayendo " + dlaEtiquetaPeriodo(l.per) + " del Buzón…"; dlaRenderSeccion();
+        var j = await bzPedir({ accion: "bzliq", id: l.per + "|" + l.cta + "|" + l.tipo });
+        var bin = atob(j.b64), u8 = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+        var d = await dlaLeerPdf(u8, j.name || l.archivo);
+        if (!d.periodo || d.campos.honorarios === undefined) { errores.push(dlaEtiquetaPeriodo(l.per) + ": no se pudo leer"); continue; }
+        guardados[d.periodo] = Object.assign({}, d.campos, { importado: new Date().toISOString(), archivo: (j.name || l.archivo) + " (Buzón)", avisos: d.avisos });
+        nuevos.push(dlaEtiquetaPeriodo(d.periodo));
+      } catch (e) { errores.push(dlaEtiquetaPeriodo(l.per) + ": " + e.message); }
+    }
+    if (nuevos.length) {
+      dlaGuardar(guardados);
+      if (typeof cpsmActualizarResultados === "function") { cpsmTotalRefrescarInput(); cpsmActualizarResultados(); }
+    }
+    var ult = dla.map(function(l) { return l.per; }).sort().pop();
+    _dlaBuzonEstado = (nuevos.length ? "✓ Traído del Buzón: " + nuevos.join(", ") + ". " : "Buzón al día. ")
+      + (ult ? "Último mes en el Buzón: " + dlaEtiquetaPeriodo(ult) + "." : "El Buzón todavía no tiene archivos de liquidación.")
+      + (errores.length ? " ⚠ " + errores.join(" · ") : "");
+  } catch (e) {
+    _dlaBuzonEstado = manual ? "No se pudo leer el Buzón: " + e.message : "";
+  }
+  _dlaBuzonCorriendo = false;
+  dlaRenderSeccion();
+}
+
 async function dlaImportarPdf() {
   if (!window.pdfjsLib) { alert("pdf.js no está disponible — recargá la página."); return; }
   var inp = document.createElement("input");
@@ -153,13 +207,7 @@ async function dlaImportarPdf() {
     for (var i = 0; i < inp.files.length; i++) {
       var f = inp.files[i];
       try {
-        var pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
-        var lineas = [];
-        for (var p = 1; p <= pdf.numPages; p++) {
-          var tc = await (await pdf.getPage(p)).getTextContent();
-          lineas = lineas.concat(dlaLineasDePagina(tc.items));
-        }
-        var d = dlaParsearLineas(lineas, f.name);
+        var d = await dlaLeerPdf(await f.arrayBuffer(), f.name);
         if (!d.periodo || d.campos.honorarios === undefined) { msgs.push(f.name + ": no parece un Detalle de Liquidación de Cuenta."); continue; }
         var ya = guardados[d.periodo] ? " (reemplaza lo anterior)" : "";
         guardados[d.periodo] = Object.assign({}, d.campos, { importado: new Date().toISOString(), archivo: f.name, avisos: d.avisos });
@@ -192,7 +240,9 @@ function dlaRenderSeccion() {
   var o = dlaCargar(), per = Object.keys(o).sort().reverse();
   var h = '<div class="cpsm-title" style="font-size:1rem">🧾 Liquidación de la clínica (DLA9042P)</div>'
     + '<div class="cpsm-subtitle">Registro mensual del "Detalle de Liquidación de Cuenta". Los honorarios sin gastos de equipo alimentan el total del CPSM.</div>'
-    + '<div class="cpsm-btn-row"><button class="cpsm-calc-btn" onclick="actionFeedback(this); dlaImportarPdf()">📄 Importar PDF</button></div>';
+    + '<div class="cpsm-btn-row"><button class="cpsm-calc-btn" onclick="actionFeedback(this); dlaTraerDelBuzon(true)">📬 Traer del Buzón</button>'
+    +   '<button class="cpsm-calc-btn" onclick="actionFeedback(this); dlaImportarPdf()">📄 Importar PDF a mano</button></div>'
+    + (_dlaBuzonEstado ? '<div style="margin-top:6px;font-size:0.75rem;color:rgba(32,36,31,.65)">' + _dlaBuzonEstado + '</div>' : '');
   if (!per.length) {
     h += '<div style="margin-top:10px;font-size:0.8rem;color:rgba(32,36,31,.6)">Todavía no hay meses cargados.</div>';
   } else {
