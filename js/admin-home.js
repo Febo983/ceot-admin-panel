@@ -109,6 +109,7 @@ var ADM_HOME_MODULOS = [
   { key:"cxprog",           ico:"calendar-clock",  lbl:"Cirugías programadas", cat:"clinica", fn:"renderCxProgramadas()" },
   { key:"estadisticas",     ico:"line-chart",      lbl:"Estadísticas CEOT", cat:"clinica", fn:"renderEstadisticasCeot()" },
   { key:"buzon",            ico:"mail",            lbl:"Buzón",         cat:"clinica", fn:"renderBuzon()" },
+  { key:"notas",            ico:"notebook-pen",    lbl:"Mis notas",     cat:"mes", fn:"renderNotas()" },
   { key:"totalceot",        ico:"trending-up",     lbl:"Total CEOT",    cat:"sistema", home:false, fn:"renderTotalCeot()" },
   { key:"backup",           ico:"download",        lbl:"Copia de seguridad", cat:"sistema", home:false, fn:"backupExportar()" },
 ];
@@ -1598,7 +1599,7 @@ var ADM_PANTALLA_KEY = "ceot_adm_pantalla";
 var ADM_PANTALLA_FNS = [
   "renderAdminPanelPage", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
   "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
-  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderLicenciasHon",
+  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderLicenciasHon", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun",
   "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
