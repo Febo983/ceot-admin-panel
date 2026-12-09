@@ -64,8 +64,6 @@ function gdInicializarForm() {
     var h = new Date();
     f.value = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
   }
-  var fh = document.getElementById('gdHasta');
-  if (fh && !fh.value) gdHastaFinDeMes();
   // Selector de acreditación CM: mismas opciones que "Mes CM" del importador.
   var selCM = document.getElementById('gdMesCM'), srcCM = document.getElementById('impMesCM');
   if (selCM && srcCM && !selCM.options.length) {
@@ -90,19 +88,12 @@ function gdDestinoCambio() {
   gdInvalidarPlan();
 }
 
-// "Hasta": por defecto el último día del mes de la fecha de corte, para que un
-// gasto del mes no se reparta también en los cheques del mes siguiente (pedido
-// de Marcelo, 09/12/2026: "Finalizacion Consultorios" quedó entre diciembre y
-// enero). Vacío = sin límite, como antes.
-function gdHastaFinDeMes() {
-  var f = document.getElementById('gdCorte'), fh = document.getElementById('gdHasta');
-  if (!f || !fh || !f.value) return;
-  var p = f.value.split('-');
-  var ult = new Date(parseInt(p[0], 10), parseInt(p[1], 10), 0);
-  fh.value = ult.getFullYear() + '-' + String(ult.getMonth() + 1).padStart(2, '0') + '-' + String(ult.getDate()).padStart(2, '0');
-}
+// Límites opcionales del reparto (pedido de Marcelo, 09/12/2026, con
+// "Finalizacion Consultorios": 8 cuotas desde el 09/12, entre diciembre y enero):
+//   - Cuotas: se descuenta de los primeros N cheques posteriores al corte.
+//   - Hasta: solo cheques con fecha hasta esa (inclusive).
+// Vacíos = como antes, todos los cheques que siguen al corte.
 function gdCorteCambio() {
-  gdHastaFinDeMes();
   gdInvalidarPlan();
 }
 
@@ -255,6 +246,16 @@ async function gdPrevisualizar() {
     }
   }
   futuros.sort(function(a, b) { return a.dt - b.dt; });
+  var cuotasStr = String((document.getElementById('gdCuotas') || {}).value || '').trim();
+  if (cuotasStr) {
+    var cuotas = parseInt(cuotasStr, 10);
+    if (!(cuotas > 0)) { gdMensaje('La cantidad de cuotas tiene que ser un número mayor a 0.', 'err'); return; }
+    if (futuros.length < cuotas) {
+      gdMensaje('Pediste ' + cuotas + ' cuotas pero solo hay ' + futuros.length + ' cheque(s) cargados en la planilla después del corte' + (hasta ? ' y hasta la fecha elegida' : '') + '. Cargá los cheques que faltan o bajá la cantidad.', 'err');
+      return;
+    }
+    futuros = futuros.slice(0, cuotas);
+  }
   if (!futuros.length) {
     gdMensaje('No encontré ningún cheque Colón con fecha posterior a la de corte' + (hasta ? ' y hasta la fecha elegida' : '') + '.' +
       (errores.length ? ' (' + gdEsc(errores.join('; ')) + ')' : ''), 'err');
