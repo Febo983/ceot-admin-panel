@@ -84,7 +84,7 @@ function descargarComprobanteHistorial(pid) {
     return;
   }
 
-  var c = calcularNetoLocal(pid, doctor);
+  var c = calcularNetoLocal(pid, doctor, { cemFinDeMes: true });
   if (!c) { alert("No hay datos para este período todavía."); return; }
 
   var jsPDF = window.jspdf.jsPDF;
@@ -144,7 +144,7 @@ function descargarComprobanteHistorial(pid) {
   if (c.prestamoCasa > 0) fila("Préstamo Casa (" + c.prestamoCasaCuota + ")", c.prestamoCasa, { prefix:"- ", color:[180,0,0] });
   if (c.prestamoCasa < 0) fila("Préstamo Casa · reintegro (" + c.prestamoCasaCuota + ")", -c.prestamoCasa, { prefix:"+ ", color:[0,120,0] });
   if (c.aporteCeot > 0) fila("Retención Ganancias (" + pctRetTxt(c.pctAporte) + ")", c.aporteCeot, { prefix:"- ", color:[180,0,0] });
-  if (c.cm > 0)      fila("Centro Médico", c.cm, { prefix:"+ ", color:[0,120,0] });
+  if (c.cm > 0)      fila("Centro Médico" + (c.cmAlFinal ? " (liquid. " + c.cmLiq + ", " + c.cmFechaFin + ")" : ""), c.cm, { prefix:"+ ", color:[0,120,0] });
 
   doc.setDrawColor(31, 58, 46); doc.line(LM, y, RM, y); y += 6;
   doc.setFont("helvetica", "bold"); doc.setFontSize(11);

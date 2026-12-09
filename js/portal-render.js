@@ -213,6 +213,54 @@ function portalFilaNetoHtml(clsExtra, fechaTxt, lblHtml, neto, bruto, descPartes
     + '</div>';
 }
 
+// ── CEM a fin de mes en el portal (pedido de Marcelo, 09/12/2026) ──────────
+// Igual que en Transferencias (ver transfDetalleCheques en index.html): desde
+// Diciembre 26 el CEM de cada mes es la liquidación DE ESE MES y se acredita
+// el último día hábil, al final. El Sheet la guarda en el mes siguiente (el
+// mes en que paga el Centro Médico), así que se lee de ahí; si todavía figura
+// pendiente se usa el importe que ya cargó el importador. El CEM de la
+// liquidación de Noviembre (repartido el 30/11) no aparece en ningún mes, a
+// pedido de Marcelo. Para los meses anteriores devuelve lo de siempre.
+function portalCemFinDeMes(periodo) {
+  return typeof transfCemFinDeMes === "function" && transfCemFinDeMes(periodo);
+}
+function portalCemExt(periodo, apellido) {
+  if (!portalCemFinDeMes(periodo)) {
+    var e0 = getExtra(periodo, "cm", apellido);
+    e0.alFinal = false;
+    return e0;
+  }
+  var sig = periodoSiguiente(periodo);
+  var e = sig ? getExtra(sig, "cm", apellido) : { val: null, pendiente: true, fecha: "" };
+  if (e.pendiente && sig) {
+    var doc = DOCTORES.filter(function(d) { return d.apellido === apellido; })[0];
+    var cr = (doc && typeof gastosACemCrudo_ === "function") ? gastosACemCrudo_(sig, doc) : null;
+    if (cr && cr.bruto > 0) {
+      e = { val: cr.bruto, pendiente: false, fecha: e.fecha };
+    } else if (typeof cemCrudoAsegurar === "function") {
+      cemCrudoAsegurar(sig, function() {
+        if (typeof doctorActual !== "undefined" && doctorActual && typeof rerenderPortalMeses === "function") rerenderPortalMeses();
+      });
+    }
+  }
+  var clave = typeof transfCemFinClave === "function" ? transfCemFinClave(periodo) : null;
+  var inf = periodoInfo(periodo);
+  e.alFinal = true;
+  e.fechaFin = clave ? clave.slice(4) : "";
+  e.fecha = e.fechaFin ? "el " + e.fechaFin : e.fecha;
+  e.liq = inf ? inf.largo : periodo;
+  return e;
+}
+// Fila del CEM a fin de mes: con fecha y estado, como un cheque más.
+function portalCemFinFilaHtml(ext, val, ret, pct, chip) {
+  var label = "Centro Médico · Liquid. " + ext.liq;
+  if (ext.pendiente || !val) return extraRow(label, ext, '', chip);
+  var acred = chequeAcreditado("CEM " + ext.fechaFin);
+  var estado = acred ? '<div class="cl-estado cl-estado-ok">✓ acreditado</div>' : '<div class="cl-estado">llega el ' + ext.fechaFin + '</div>';
+  return portalFilaNetoHtml(acred ? ' cl-acreditado' : ' cl-pendiente', ext.fechaFin, label + chip + estado, val - ret, val,
+    ret ? ['<span style="color:#b13a2c">ret. ' + pctRetTxt(pct) + ' −' + fmt(ret) + '</span>'] : []);
+}
+
 function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   var container = document.getElementById(containerId);
   var mes = (periodoInfo(periodo) || { labelLargo: periodo }).labelLargo;
@@ -236,7 +284,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     // sumando Gastos A y Retención Ganancias (30/09/2026: sin esto Gastos A
     // no se descontaba nunca para quien todavía no tiene cheques Colón).
     var osdeExtSC = getExtra(periodo, "osde", doctor.apellido);
-    var cmExtSC   = getExtra(periodo, "cm",   doctor.apellido);
+    var cmExtSC   = portalCemExt(periodo, doctor.apellido);
     var osdeValSC = (!osdeExtSC.pendiente && osdeExtSC.val) ? osdeExtSC.val : 0;
     var cmValSC   = (!cmExtSC.pendiente && cmExtSC.val) ? cmExtSC.val : 0;
     if (!osdeValSC && !cmValSC) {
@@ -277,7 +325,9 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
         ret ? ['<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApSC) + ' −' + fmt(ret) + '</span>'] : []);
     }
     html += filaExtraSC("OSDE", osdeExtSC, osdeValSC, retOsdeSC, gaChipForSC("Cheque OSDE"));
-    html += filaExtraSC("Centro Médico", cmExtSC, cmValSC, retCmSC, gaChipForSC("Acreditación CEM"));
+    html += cmExtSC.alFinal
+      ? portalCemFinFilaHtml(cmExtSC, cmValSC, retCmSC, pctApSC, gaChipForSC("Acreditación CEM"))
+      : filaExtraSC("Centro Médico", cmExtSC, cmValSC, retCmSC, gaChipForSC("Acreditación CEM"));
     if (gaPPSC) {
       html += '<div class="cl-row cl-sep-row cl-neg">'
         + '<span class="cl-date">—</span>'
@@ -309,7 +359,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   var gaTotal = GASTOS_A[_gaSigMes[periodo]] !== undefined ? GASTOS_A[_gaSigMes[periodo]] : null;
   var gaPP    = gaTotal ? Math.round(gaTotal / 13) : null;
   var osdeExt = getExtra(periodo, "osde", doctor.apellido);
-  var cmExt   = getExtra(periodo, "cm",   doctor.apellido);
+  var cmExt   = portalCemExt(periodo, doctor.apellido);
 
   // Gastos A — de qué acreditación sale la parte de este profesional (snapshot
   // publicado desde el panel admin, calculadora de Gastos A). Solo informativo:
@@ -455,7 +505,8 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     return portalFilaNetoHtml(' cl-sep-row', '—', label + chip, val - ret, val,
       ret ? ['<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApCheq) + ' −' + fmt(ret) + '</span>'] : []);
   }
-  html += filaExtra(cmLabel, cmExt, cmValTotal, retCm, gaChipFor("Acreditación CEM"));
+  // Desde Diciembre 26 el CEM va al final (ver portalCemExt).
+  if (!cmExt.alFinal) html += filaExtra(cmLabel, cmExt, cmValTotal, retCm, gaChipFor("Acreditación CEM"));
   vals.forEach(function(monto, idx) {
     var fecha = fechas[idx];
     var acred = chequeAcreditado(fecha);
@@ -488,6 +539,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   });
   // OSDE — siempre presente
   html += filaExtra("OSDE", osdeExt, osdeValTotal, retOsde, gaChipFor("Cheque OSDE"));
+  if (cmExt.alFinal) html += portalCemFinFilaHtml(cmExt, cmValTotal, retCm, pctApCheq, gaChipFor("Acreditación CEM"));
   // Gastos A — se descuenta del cheque actual para cubrir gastos del mes
   // siguiente. Mientras no esté cargado no se muestra (antes aparecía una fila
   // "Gastos A · pendiente" que al profesional no le decía nada).
@@ -555,7 +607,9 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
 // ══════ HISTORIAL ════════════════════════════════════════════
 
 // Calcula neto desde datos locales hardcodeados (no depende del API remoto)
-function calcularNetoLocal(pid, doc) {
+// opts.cemFinDeMes: el CEM del mes es la liquidación de ese mes (portal, ver
+// portalCemExt). Sin opts, lo de siempre (lo usa el panel admin).
+function calcularNetoLocal(pid, doc, opts) {
   var rawMap   = { febrero:FEBRERO_RAW, marzo:MARZO_RAW, abril:ABRIL_RAW, mayo:MAYO_RAW, junio:JUNIO_RAW, julio:JULIO_RAW, agosto:AGOSTO_RAW,
                    septiembre:SEPTIEMBRE_RAW, octubre:OCTUBRE_RAW, noviembre:NOVIEMBRE_RAW, diciembre:DICIEMBRE_RAW,
                    enero2027:ENERO2027_RAW, febrero2027:FEBRERO2027_RAW, marzo2027:MARZO2027_RAW, abril2027:ABRIL2027_RAW, mayo2027:MAYO2027_RAW, junio2027:JUNIO2027_RAW, julio2027:JULIO2027_RAW, agosto2027:AGOSTO2027_RAW, septiembre2027:SEPTIEMBRE2027_RAW, octubre2027:OCTUBRE2027_RAW, noviembre2027:NOVIEMBRE2027_RAW, diciembre2027:DICIEMBRE2027_RAW };
@@ -591,7 +645,7 @@ function calcularNetoLocal(pid, doc) {
   });
 
   var osdeExt = getExtra(pid, "osde", doc.apellido);
-  var cmExt   = getExtra(pid, "cm",   doc.apellido);
+  var cmExt   = (opts && opts.cemFinDeMes) ? portalCemExt(pid, doc.apellido) : getExtra(pid, "cm", doc.apellido);
 
   var osdeVal      = (!osdeExt.pendiente && osdeExt.val) ? osdeExt.val : 0;
   var cmVal        = (!cmExt.pendiente   && cmExt.val)   ? cmExt.val   : 0;
@@ -631,7 +685,8 @@ function calcularNetoLocal(pid, doc) {
     ga: ga, cm: cmVal, aporteCeot: aporteCeot, pctAporte: pctAporte,
     prestamoCasa: prestamoCasa, prestamoCasaCuota: prestamoCasaCuota,
     neto: neto, pendiente: hayPendiente, osdePendiente: osdeExt.pendiente, cmPendiente: cmExt.pendiente,
-    osdeFecha: osdeExt.fecha, cmFecha: cmExt.fecha, esLab: esLab
+    osdeFecha: osdeExt.fecha, cmFecha: cmExt.fecha, esLab: esLab,
+    cmAlFinal: !!cmExt.alFinal, cmFechaFin: cmExt.fechaFin || "", cmLiq: cmExt.liq || ""
   };
 }
 
@@ -886,7 +941,7 @@ function renderHistorial(doctor) {
   var resultados = [];
 
   meses.forEach(function(pid) {
-    var calc = calcularNetoLocal(pid, doctor);
+    var calc = calcularNetoLocal(pid, doctor, { cemFinDeMes: true });
     if (calc) resultados.push({ pid: pid, calc: calc });
   });
 
@@ -986,7 +1041,7 @@ function renderHistorial(doctor) {
       creditosHtml += '<div class="hist-dline"><span class="hist-dline-lbl">Préstamo Casa (reintegro ' + c.prestamoCasaCuota + ')</span><span class="hist-dline-val" style="color:#16a34a">+' + fmt(-c.prestamoCasa) + '</span></div>';
     }
     if (c.cm > 0) {
-      creditosHtml += '<div class="hist-dline"><span class="hist-dline-lbl">Centro Médico</span><span class="hist-dline-val cm">+' + fmt(c.cm) + '</span></div>';
+      creditosHtml += '<div class="hist-dline"><span class="hist-dline-lbl">Centro Médico' + (c.cmAlFinal ? ' <span style="font-size:.68rem;opacity:.6">· liquid. ' + c.cmLiq + ' (' + c.cmFechaFin + ')</span>' : '') + '</span><span class="hist-dline-val cm">+' + fmt(c.cm) + '</span></div>';
     }
 
     var totalCeotVal = (liquidacionData.totalCeot && liquidacionData.totalCeot[r.pid] && liquidacionData.totalCeot[r.pid][doctor.apellido]) || null;
@@ -1330,7 +1385,8 @@ function avisoTransfChequear(doctor) {
     var sd = calcularSueldoDirector(periodo, doctor, SUELDO_DIRECTOR_MONTO);
     monto = sd ? sd.monto : null;
   } else if (typeof calcularDetalleChequesProfesional === "function") {
-    var base = calcularDetalleChequesProfesional(periodo, doctor);
+    // Con el CEM a fin de mes, igual que Transferencias (transfDetalleCheques).
+    var base = typeof transfDetalleCheques === "function" ? transfDetalleCheques(periodo, doctor) : calcularDetalleChequesProfesional(periodo, doctor);
     monto = base ? base.totalNetoMes : null;
   }
 
