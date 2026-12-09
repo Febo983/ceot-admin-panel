@@ -88,6 +88,15 @@ function gdDestinoCambio() {
   gdInvalidarPlan();
 }
 
+// Límites opcionales del reparto (pedido de Marcelo, 09/12/2026, con
+// "Finalizacion Consultorios": 8 cuotas desde el 09/12, entre diciembre y enero):
+//   - Cuotas: se descuenta de los primeros N cheques posteriores al corte.
+//   - Hasta: solo cheques con fecha hasta esa (inclusive).
+// Vacíos = como antes, todos los cheques que siguen al corte.
+function gdCorteCambio() {
+  gdInvalidarPlan();
+}
+
 function gdInvalidarPlan() {
   _gdPlan = null;
   var b = document.getElementById('gdBtnAplicar');
@@ -204,6 +213,13 @@ async function gdPrevisualizar() {
   if (!corteStr) { gdMensaje('Elegí la fecha de corte.', 'err'); return; }
   var cp = corteStr.split('-');
   var corte = new Date(parseInt(cp[0], 10), parseInt(cp[1], 10) - 1, parseInt(cp[2], 10));
+  var hastaStr = (document.getElementById('gdHasta') || {}).value || '';
+  var hasta = null;
+  if (hastaStr) {
+    var hp = hastaStr.split('-');
+    hasta = new Date(parseInt(hp[0], 10), parseInt(hp[1], 10) - 1, parseInt(hp[2], 10));
+    if (hasta <= corte) { gdMensaje('La fecha "hasta" tiene que ser posterior a la de corte.', 'err'); return; }
+  }
 
   gdMensaje('Leyendo la planilla…');
   document.getElementById('gdBtnAplicar').style.display = 'none';
@@ -222,7 +238,7 @@ async function gdPrevisualizar() {
       if (vacios >= 3 && i > desde + 3) break;
       chs.forEach(function(c) {
         var dt = gdFechaCheque(c.fecha, GD_MESES[i]);
-        if (dt && dt > corte) futuros.push({ mes: GD_MESES[i], mesIdx: i, fecha: c.fecha, dt: dt, d: c.d || {} });
+        if (dt && dt > corte && (!hasta || dt <= hasta)) futuros.push({ mes: GD_MESES[i], mesIdx: i, fecha: c.fecha, dt: dt, d: c.d || {} });
       });
     } catch (e) {
       // un mes sin pestaña no es un problema; sí lo es si falla el mes de corte
@@ -230,8 +246,18 @@ async function gdPrevisualizar() {
     }
   }
   futuros.sort(function(a, b) { return a.dt - b.dt; });
+  var cuotasStr = String((document.getElementById('gdCuotas') || {}).value || '').trim();
+  if (cuotasStr) {
+    var cuotas = parseInt(cuotasStr, 10);
+    if (!(cuotas > 0)) { gdMensaje('La cantidad de cuotas tiene que ser un número mayor a 0.', 'err'); return; }
+    if (futuros.length < cuotas) {
+      gdMensaje('Pediste ' + cuotas + ' cuotas pero solo hay ' + futuros.length + ' cheque(s) cargados en la planilla después del corte' + (hasta ? ' y hasta la fecha elegida' : '') + '. Cargá los cheques que faltan o bajá la cantidad.', 'err');
+      return;
+    }
+    futuros = futuros.slice(0, cuotas);
+  }
   if (!futuros.length) {
-    gdMensaje('No encontré ningún cheque Colón con fecha posterior a la de corte.' +
+    gdMensaje('No encontré ningún cheque Colón con fecha posterior a la de corte' + (hasta ? ' y hasta la fecha elegida' : '') + '.' +
       (errores.length ? ' (' + gdEsc(errores.join('; ')) + ')' : ''), 'err');
     return;
   }
