@@ -64,6 +64,8 @@ function gdInicializarForm() {
     var h = new Date();
     f.value = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
   }
+  var fh = document.getElementById('gdHasta');
+  if (fh && !fh.value) gdHastaFinDeMes();
   // Selector de acreditación CM: mismas opciones que "Mes CM" del importador.
   var selCM = document.getElementById('gdMesCM'), srcCM = document.getElementById('impMesCM');
   if (selCM && srcCM && !selCM.options.length) {
@@ -85,6 +87,22 @@ function gdDestinoCambio() {
   var a = document.getElementById('gdCampoCorte'), b = document.getElementById('gdCampoCM');
   if (a) a.style.display = cm ? 'none' : '';
   if (b) b.style.display = cm ? '' : 'none';
+  gdInvalidarPlan();
+}
+
+// "Hasta": por defecto el último día del mes de la fecha de corte, para que un
+// gasto del mes no se reparta también en los cheques del mes siguiente (pedido
+// de Marcelo, 09/12/2026: "Finalizacion Consultorios" quedó entre diciembre y
+// enero). Vacío = sin límite, como antes.
+function gdHastaFinDeMes() {
+  var f = document.getElementById('gdCorte'), fh = document.getElementById('gdHasta');
+  if (!f || !fh || !f.value) return;
+  var p = f.value.split('-');
+  var ult = new Date(parseInt(p[0], 10), parseInt(p[1], 10), 0);
+  fh.value = ult.getFullYear() + '-' + String(ult.getMonth() + 1).padStart(2, '0') + '-' + String(ult.getDate()).padStart(2, '0');
+}
+function gdCorteCambio() {
+  gdHastaFinDeMes();
   gdInvalidarPlan();
 }
 
@@ -204,6 +222,13 @@ async function gdPrevisualizar() {
   if (!corteStr) { gdMensaje('Elegí la fecha de corte.', 'err'); return; }
   var cp = corteStr.split('-');
   var corte = new Date(parseInt(cp[0], 10), parseInt(cp[1], 10) - 1, parseInt(cp[2], 10));
+  var hastaStr = (document.getElementById('gdHasta') || {}).value || '';
+  var hasta = null;
+  if (hastaStr) {
+    var hp = hastaStr.split('-');
+    hasta = new Date(parseInt(hp[0], 10), parseInt(hp[1], 10) - 1, parseInt(hp[2], 10));
+    if (hasta <= corte) { gdMensaje('La fecha "hasta" tiene que ser posterior a la de corte.', 'err'); return; }
+  }
 
   gdMensaje('Leyendo la planilla…');
   document.getElementById('gdBtnAplicar').style.display = 'none';
@@ -222,7 +247,7 @@ async function gdPrevisualizar() {
       if (vacios >= 3 && i > desde + 3) break;
       chs.forEach(function(c) {
         var dt = gdFechaCheque(c.fecha, GD_MESES[i]);
-        if (dt && dt > corte) futuros.push({ mes: GD_MESES[i], mesIdx: i, fecha: c.fecha, dt: dt, d: c.d || {} });
+        if (dt && dt > corte && (!hasta || dt <= hasta)) futuros.push({ mes: GD_MESES[i], mesIdx: i, fecha: c.fecha, dt: dt, d: c.d || {} });
       });
     } catch (e) {
       // un mes sin pestaña no es un problema; sí lo es si falla el mes de corte
@@ -231,7 +256,7 @@ async function gdPrevisualizar() {
   }
   futuros.sort(function(a, b) { return a.dt - b.dt; });
   if (!futuros.length) {
-    gdMensaje('No encontré ningún cheque Colón con fecha posterior a la de corte.' +
+    gdMensaje('No encontré ningún cheque Colón con fecha posterior a la de corte' + (hasta ? ' y hasta la fecha elegida' : '') + '.' +
       (errores.length ? ' (' + gdEsc(errores.join('; ')) + ')' : ''), 'err');
     return;
   }
