@@ -54,7 +54,10 @@ var SB_MES_TAB = ["", "ENERO","FEB","MAR","ABR","MAY","JUN","JUL","AGOST","SEPT"
 // guardan en ceot_horas_sheets ({ "2027": "<id>" }), sincronizado entre PCs.
 // También lo usa el link "Sheet ↓" de la tarea r3-1 (js/admin-home.js).
 var HORAS_SHEETS_KEY = "ceot_horas_sheets";
-var HORAS_SHEETS_BASE = { "2026": SB_HORAS_SHEET_ID };
+var HORAS_SHEETS_BASE = {
+  "2026": SB_HORAS_SHEET_ID,
+  "2027": "1e2B1AEx24SGlgh5UR_v_v-y5OXb-DBdIRBMQx6pKS30"   // pasado por Marcelo 09/12/2026
+};
 function horasSheets() {
   var m = {}, k;
   for (k in HORAS_SHEETS_BASE) m[k] = HORAS_SHEETS_BASE[k];
