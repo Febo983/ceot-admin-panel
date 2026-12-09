@@ -296,5 +296,13 @@ function estRepControlesHtml() {
     + '<div style="display:flex;gap:6px;align-items:center">'
     +   '<span style="font-size:0.74rem;font-weight:700">Secretarias</span>'
     +   '<button onclick="estRepRankingSecretariasPdf()" title="Ranking de cada mes y acumulado 2026" style="' + e + '">⬇ Ranking mensual (PDF)</button>'
-    + '</div></div>';
+    + '</div>'
+    // Todos los datos cargados, en tablas (estadisticas-todo-pdf.js).
+    + (typeof estTodoPdf === "function"
+        ? '<div style="display:flex;gap:6px;align-items:center">'
+          + '<span style="font-size:0.74rem;font-weight:700">Todo</span>'
+          + '<button onclick="estTodoPdf(this)" title="Consultas, cirugías, turnos y ventanilla: todas las tablas con todos los datos cargados" style="' + e + '">⬇ Todos los datos (PDF)</button>'
+          + '</div>'
+        : '')
+    + '</div>';
 }
