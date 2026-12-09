@@ -474,6 +474,14 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     }
     var retCheq = pctApCheq ? Math.round(monto * pctApCheq) : 0;
     if (retCheq) descPartes.push('<span style="color:#b13a2c">ret. ' + pctRetTxt(pctApCheq) + ' −' + fmt(retCheq) + '</span>');
+    // Gasto a destiempo descontado de este cheque (ej. Finalizacion
+    // Consultorios): el bruto de arriba ya viene con el descuento hecho en la
+    // planilla; acá solo se dice, discreto, de qué fue. Pedido de Marcelo, 09/12/2026.
+    if (typeof tsDescuentosCheque === "function") {
+      tsDescuentosCheque(periodo, doctor.apellido, fecha).forEach(function(x) {
+        descPartes.push('<span style="color:rgba(32,36,31,.5)">ya descontado: ' + escAttr(x.concepto) + ' −' + fmt(x.monto) + '</span>');
+      });
+    }
     html += portalFilaNetoHtml(acred ? ' cl-acreditado' : ' cl-pendiente', fecha,
       'Cheque ' + (idx+1) + gaChipFor(fecha) + portalEstadoChequeHtml(fecha),
       netosPorFecha[fecha], monto, descPartes);
