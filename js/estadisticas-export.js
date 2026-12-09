@@ -57,14 +57,14 @@ function estExpSlug(s) {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-// Último mes de 2026 con dato cargado, para el encabezado.
+// Último mes con dato cargado del año que se muestra, para el encabezado.
 function estExpUltimoMes(vista) {
   try {
-    var meses;
-    if (vista === "turnos" || vista === "ventanilla") meses = estSecDatos(vista).meses;
-    else meses = estMesesConDato(estTotalPorMes((vista === "cirugias") ? estCxMatriz2026() : estConsMatriz2026()));
+    var meses, A = estAnioSel(vista);
+    if (vista === "turnos" || vista === "ventanilla") meses = estSecDatos(vista, A).meses;
+    else meses = estMesesConDato(estTotalPorMes((vista === "cirugias") ? estCxMatriz(A) : estConsMatriz(A)));
     if (!meses.length) return "";
-    return estCap(EST_MESES[meses[meses.length - 1]]) + " 2026";
+    return estCap(EST_MESES[meses[meses.length - 1]]) + " " + A;
   } catch (e) { return ""; }
 }
 
@@ -103,7 +103,7 @@ function estExpCabecera(vista) {
   var ultimo = estExpUltimoMes(vista);
   return estExpCabeceraNodo(
     'Estadísticas CEOT &mdash; ' + estExpTitulo(vista),
-    'Año 2026' + (ultimo ? ' &middot; datos hasta ' + ultimo : '') + ' &middot; emitido el ' + estExpHoy()
+    'Año ' + estAnioSel(vista) + (ultimo ? ' &middot; datos hasta ' + ultimo : '') + ' &middot; emitido el ' + estExpHoy()
   );
 }
 
@@ -111,7 +111,7 @@ function estExpCabeceraProf(doctor) {
   var ultimo = estExpUltimoMes("consultas");
   return estExpCabeceraNodo(
     'Estadísticas CEOT &mdash; ' + estExpNombreLindo(doctor && doctor.nombre ? doctor.nombre : ""),
-    'Mis consultas y cirugías &middot; año 2026'
+    'Mis consultas y cirugías &middot; año ' + estAnioSel("consultas")
     + (ultimo ? ' &middot; datos hasta ' + ultimo : '') + ' &middot; emitido el ' + estExpHoy()
   );
 }

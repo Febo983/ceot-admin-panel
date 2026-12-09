@@ -27,13 +27,15 @@ var EST_COL_2025      = "#c9933a";
 var EST_COL_2025_SOFT = "rgba(201,147,58,.45)";
 // Delta con flecha: "▲ +12" verde / "▼ -8" rojo / "= 0" gris. dPos/dNeg
 // son los colores (por defecto verde/rojo, invertibles si "más" es malo).
-function estDelta(cur, prev) {
-  if (prev == null || cur == null) return '<span style="color:var(--co-ink-dim,#6b6a5a)">sin dato 2025</span>';
+// anioPrev: año contra el que se compara (por defecto, el anterior al que se muestra).
+function estDelta(cur, prev, anioPrev) {
+  if (anioPrev == null) anioPrev = estAnioSel() - 1;
+  if (prev == null || cur == null) return '<span style="color:var(--co-ink-dim,#6b6a5a)">sin dato ' + anioPrev + '</span>';
   var d = cur - prev;
   var col = d > 0 ? "#166534" : (d < 0 ? "#b13a2c" : "#6b6a5a");
   var ar  = d > 0 ? "▲ +" : (d < 0 ? "▼ " : "= ");
   var pc  = prev ? " (" + (d >= 0 ? "+" : "") + Math.round(d / prev * 100) + "%)" : "";
-  return '<span style="color:' + col + '">' + ar + estN(Math.abs(d)) + pc + " vs 2025</span>";
+  return '<span style="color:' + col + '">' + ar + estN(Math.abs(d)) + pc + " vs " + anioPrev + "</span>";
 }
 
 // ── Estado sincronizado ───────────────────────────────────────────
@@ -60,38 +62,81 @@ function estGuardar() {
   } catch (e) {}
 }
 
-// ── Consolidación semilla + importado (año 2026) ──────────────────
-function estConsMatriz2026() {
+// ── Años ──────────────────────────────────────────────────────────
+// El módulo muestra un año por vez. 2026 es el primero (semilla + importes);
+// cualquier año siguiente sale solo de los meses importados ("AAAA-MM").
+// El año anterior (anio - 1) es la comparación, igual que 2025 lo es de 2026.
+var EST_ANIO_BASE = 2026;
+var estAnio = null;                 // año elegido; null = el último con datos
+var EST_TIPOS = ["consultas", "cirugias", "turnos", "ventanilla"];
+
+function estAnioDeYm(ym) { var a = parseInt(String(ym || "").split("-")[0], 10); return isNaN(a) ? null : a; }
+function estYm(anio, m) { return anio + "-" + String(m + 1).padStart(2, "0"); }
+// Años con datos (de un tipo, o de cualquiera si no se pasa): siempre 2026,
+// más los años que aparezcan en los meses importados.
+function estAniosConDatos(tipo) {
+  var set = {};
+  set[EST_ANIO_BASE] = true;
+  (tipo ? [tipo] : EST_TIPOS).forEach(function (t) {
+    Object.keys((EST_IMPORT && EST_IMPORT[t]) || {}).forEach(function (ym) {
+      var a = estAnioDeYm(ym);
+      if (a && a >= EST_ANIO_BASE && a < 2100) set[a] = true;
+    });
+  });
+  return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+}
+// Año que se muestra: el elegido, o el último con datos de ese tipo.
+function estAnioSel(tipo) {
+  if (estAnio && estAniosConDatos().indexOf(estAnio) !== -1) return estAnio;
+  var l = estAniosConDatos(tipo);
+  return l[l.length - 1];
+}
+function estElegirAnio(a) {
+  estAnio = a;
+  if (document.getElementById("estProfRoot") && estProfDoctor) estPintarProf(estProfDoctor);
+  if (document.getElementById("estRoot")) estPintarAdmin();
+}
+// Botones de año. Solo aparecen cuando hay más de un año con datos, así que
+// mientras todo sea 2026 la pantalla queda como siempre.
+function estBotonesAnio(tipo) {
+  var l = estAniosConDatos();
+  if (l.length < 2) return "";
+  var sel = estAnioSel(tipo);
+  return '<div data-est-skip="1" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px">'
+    + '<span style="font-size:0.75rem;color:var(--co-ink-dim,#6b6a5a)">Año:</span>'
+    + l.map(function (a) {
+        var on = a === sel;
+        return '<button onclick="estElegirAnio(' + a + ')" style="padding:5px 14px;border-radius:9px;border:1px solid ' + (on ? '#1f3a2e' : 'var(--co-line,#d9d0b8)')
+          + ';background:' + (on ? '#1f3a2e' : 'var(--co-card,#fbf8f0)') + ';color:' + (on ? '#fff' : 'var(--co-ink,#20241f)')
+          + ';font-size:0.76rem;font-weight:700;cursor:pointer">' + a + '</button>';
+      }).join("")
+    + '</div>';
+}
+function estSinDatosAnio(txt, anio) {
+  return '<div style="padding:18px;border-radius:10px;border:1px dashed var(--co-line,#d9d0b8);font-size:0.82rem;color:var(--co-ink-dim,#6b6a5a)">'
+    + 'Todavía no hay ' + txt + ' cargadas de ' + anio + '. Importá el Excel del mes para empezar.</div>';
+}
+
+// ── Consolidación semilla + importado, por año ────────────────────
+// 2025 = semilla completa; 2026 = semilla (ene-jul) + importes "2026-MM";
+// 2027 en adelante = solo los importes de ese año.
+function estMatrizAnio(tipo, anio) {
   var out = {};
-  EST_MEDICOS.forEach(function (m) { out[m.key] = new Array(12).fill(null); });
-  var seed = EST_SEED.consultas.porProf2026;
-  Object.keys(seed).forEach(function (k) {
+  var esCx = tipo === "cirugias";
+  if (!esCx) EST_MEDICOS.forEach(function (m) { out[m.key] = new Array(12).fill(null); });
+  var seed = null;
+  if (anio === 2026) seed = esCx ? EST_SEED.cirugias.porCirujano2026 : EST_SEED.consultas.porProf2026;
+  else if (anio === 2025) seed = esCx ? EST_SEED.cirugias.porCirujano2025 : EST_SEED.consultas.porProf2025;
+  Object.keys(seed || {}).forEach(function (k) {
     if (!out[k]) out[k] = new Array(12).fill(null);
     for (var i = 0; i < seed[k].length; i++) out[k][i] = seed[k][i];
   });
-  Object.keys(EST_IMPORT.consultas || {}).forEach(function (ym) {
+  if (anio < EST_ANIO_BASE) return out;
+  Object.keys(EST_IMPORT[tipo] || {}).forEach(function (ym) {
+    if (estAnioDeYm(ym) !== anio) return;
     var mm = parseInt(ym.split("-")[1], 10) - 1;
     if (isNaN(mm) || mm < 0 || mm > 11) return;
-    var obj = EST_IMPORT.consultas[ym] || {};
-    Object.keys(obj).forEach(function (k) {
-      if (k === "_total" || k === "_ts") return;
-      if (!out[k]) out[k] = new Array(12).fill(null);
-      out[k][mm] = obj[k];
-    });
-  });
-  return out;
-}
-function estCxMatriz2026() {
-  var out = {};
-  var seed = EST_SEED.cirugias.porCirujano2026;
-  Object.keys(seed).forEach(function (k) {
-    out[k] = new Array(12).fill(null);
-    for (var i = 0; i < seed[k].length; i++) out[k][i] = seed[k][i];
-  });
-  Object.keys(EST_IMPORT.cirugias || {}).forEach(function (ym) {
-    var mm = parseInt(ym.split("-")[1], 10) - 1;
-    if (isNaN(mm) || mm < 0 || mm > 11) return;
-    var obj = EST_IMPORT.cirugias[ym] || {};
+    var obj = EST_IMPORT[tipo][ym] || {};
     Object.keys(obj).forEach(function (k) {
       if (k.charAt(0) === "_") return;
       if (!out[k]) out[k] = new Array(12).fill(null);
@@ -100,20 +145,45 @@ function estCxMatriz2026() {
   });
   return out;
 }
-// Cobertura por mes 2026 (art / particular / total): semilla (ene-jul) + lo que
-// venga de cada import mensual (obj._cob = {art, particular, os}, obj._total).
+function estConsMatriz(anio) { return estMatrizAnio("consultas", anio || estAnioSel("consultas")); }
+function estCxMatriz(anio)   { return estMatrizAnio("cirugias", anio || estAnioSel("cirugias")); }
+// Compatibilidad: nombres viejos, siempre 2026.
+function estConsMatriz2026() { return estConsMatriz(2026); }
+function estCxMatriz2026()   { return estCxMatriz(2026); }
+// Matriz para comparar (año anterior): sin las filas vacías, null si no hay nada.
+function estMatrizComparar(tipo, anio) {
+  var mat = estMatrizAnio(tipo, anio), out = {}, hay = false;
+  Object.keys(mat).forEach(function (k) {
+    if (mat[k].some(function (v) { return v != null; })) { out[k] = mat[k]; hay = true; }
+  });
+  return hay ? out : null;
+}
+// Total del servicio por mes de un año (12 posiciones, null = sin dato).
+// Hasta 2025 sale del cuadro histórico de la semilla; desde 2026 es la suma
+// de la matriz, completando con la semilla los meses que no tenga.
+function estServicioMes(tipo, anio) {
+  var tab = (tipo === "cirugias") ? EST_SEED.cirugias.anualPorMes : EST_SEED.consultas.totalPorMesAnual;
+  var seedRow = tab[String(anio)] || null;
+  if (anio < EST_ANIO_BASE) return seedRow ? seedRow.slice() : null;
+  var t = estTotalPorMes(estMatrizAnio(tipo, anio)).map(function (v, i) { return v != null ? v : (seedRow ? seedRow[i] : null); });
+  return t.some(function (v) { return v != null; }) ? t : null;
+}
+
+// Cobertura por mes (art / particular / total). 2025 y 2026 traen semilla;
+// cada import mensual aporta obj._cob = {art, particular, os} y obj._total.
 // "Obras sociales" se deriva como total - art - particular (igual que la semilla).
-function estCxCoberturaPorMes() {
-  var seed = EST_SEED.cirugias.coberturaPorMes2026;
+function estCxCoberturaPorMes(anio) {
+  anio = anio || estAnioSel("cirugias");
+  var seed = anio === 2026 ? EST_SEED.cirugias.coberturaPorMes2026
+           : anio === 2025 ? EST_SEED.cirugias.coberturaPorMes2025 : null;
   var out = { art: [], particular: [], total: [] };
   for (var m = 0; m < 12; m++) {
-    var ym = "2026-" + String(m + 1).padStart(2, "0");
-    var imp = EST_IMPORT.cirugias && EST_IMPORT.cirugias[ym];
+    var imp = (anio >= EST_ANIO_BASE) && EST_IMPORT.cirugias && EST_IMPORT.cirugias[estYm(anio, m)];
     if (imp && imp._cob) {
       out.art[m]        = imp._cob.art || 0;
       out.particular[m] = imp._cob.particular || 0;
       out.total[m]      = (imp._total != null) ? imp._total : ((imp._cob.art || 0) + (imp._cob.particular || 0) + (imp._cob.os || 0));
-    } else if (seed.total[m] != null) {
+    } else if (seed && seed.total[m] != null) {
       out.art[m] = seed.art[m]; out.particular[m] = seed.particular[m]; out.total[m] = seed.total[m];
     } else {
       out.art[m] = null; out.particular[m] = null; out.total[m] = null;
@@ -121,9 +191,9 @@ function estCxCoberturaPorMes() {
   }
   return out;
 }
-// Acumulado 2026 de cobertura, hasta el último mes con dato.
-function estCxYtdCobertura() {
-  var c = estCxCoberturaPorMes();
+// Acumulado de cobertura del año, hasta el último mes con dato.
+function estCxYtdCobertura(anio) {
+  var c = estCxCoberturaPorMes(anio);
   var art = 0, particular = 0, total = 0;
   for (var m = 0; m < 12; m++) {
     if (c.total[m] == null) continue;
@@ -131,7 +201,7 @@ function estCxYtdCobertura() {
   }
   return { art: art, particular: particular, total: total, otras: total - art - particular };
 }
-// Total del servicio por mes (2026): suma de la matriz por columna.
+// Total del servicio por mes: suma de la matriz por columna.
 function estTotalPorMes(mat) {
   var t = new Array(12).fill(null);
   for (var m = 0; m < 12; m++) {
@@ -149,10 +219,12 @@ function estMesesConDato(totMes) {
   for (var m = 0; m < 12; m++) if (totMes[m] != null) out.push(m);
   return out;
 }
-function estOrigenMes(tipo, mm) {
-  var ym = "2026-" + String(mm + 1).padStart(2, "0");
+function estOrigenMes(tipo, mm, anio) {
+  anio = anio || estAnioSel(tipo);
+  var ym = estYm(anio, mm);
   if (EST_IMPORT[tipo] && EST_IMPORT[tipo][ym]) return "importado";
   if (tipo === "turnos" || tipo === "ventanilla") return (EST_SEED_SEC[tipo] && EST_SEED_SEC[tipo][ym]) ? "semilla" : null;
+  if (anio !== 2026) return null;
   if (tipo === "consultas" && mm <= EST_SEED_HASTA_MES) return "semilla";
   if (tipo === "cirugias"  && mm <= EST_SEED_HASTA_MES) return "semilla";
   return null;
@@ -218,7 +290,8 @@ function estPintarAdmin() {
     + (estVista !== "plata" && typeof estExpBotones === "function" ? estExpBotones() : "")
     + '</div>'
     + '</div>'
-    + (estVista !== "plata" && typeof estRepControlesHtml === "function" ? estRepControlesHtml() : "");
+    + (estVista !== "plata" && typeof estRepControlesHtml === "function" ? estRepControlesHtml() : "")
+    + (estVista !== "plata" ? estBotonesAnio(estVista) : "");
 
   // Solapa "Ingresos y egresos mensuales" (ex módulo Presentación, ver presPintar en presentacion.js).
   if (estVista === "plata") {
@@ -250,13 +323,13 @@ function estBloqueImport() {
   if (estImpPreview) {
     var p = estImpPreview;
     var opts = "";
-    for (var i = 0; i < 12; i++) {
-      var ym = "2026-" + String(i + 1).padStart(2, "0");
-      opts += '<option value="' + ym + '"' + (ym === p.ym ? " selected" : "") + '>' + estCap(EST_MESES[i]) + " 26</option>";
-    }
-    for (var j = 0; j < 12; j++) {
-      var ym27 = "2027-" + String(j + 1).padStart(2, "0");
-      opts += '<option value="' + ym27 + '"' + (ym27 === p.ym ? " selected" : "") + '>' + estCap(EST_MESES[j]) + " 27</option>";
+    // Desde 2026 hasta el año que viene (o el del archivo, si es posterior).
+    var aHasta = Math.max(EST_ANIO_BASE + 1, new Date().getFullYear() + 1, estAnioDeYm(p.ym) || 0);
+    for (var ai = EST_ANIO_BASE; ai <= aHasta; ai++) {
+      for (var i = 0; i < 12; i++) {
+        var ym = estYm(ai, i);
+        opts += '<option value="' + ym + '"' + (ym === p.ym ? " selected" : "") + '>' + estCap(EST_MESES[i]) + " " + String(ai).slice(2) + "</option>";
+      }
     }
     var filasHtml = p.filas.map(function (f) {
       return '<tr' + (f.ok ? "" : ' style="background:rgba(220,38,38,.08)"') + '>'
@@ -307,10 +380,11 @@ function estBloqueImport() {
 
   // Meses cargados
   var chips = [];
+  var aChips = estAnioSel(estVista);
   for (var m = 0; m < 12; m++) {
-    var o = estOrigenMes(estVista, m);
+    var o = estOrigenMes(estVista, m, aChips);
     if (!o) continue;
-    var ym = "2026-" + String(m + 1).padStart(2, "0");
+    var ym = estYm(aChips, m);
     var imp = o === "importado";
     chips.push('<span style="display:inline-flex;align-items:center;gap:4px;font-size:0.7rem;padding:3px 8px;border-radius:20px;'
       + 'background:' + (imp ? "rgba(29,158,117,.12)" : "rgba(32,36,31,.06)") + ';color:' + (imp ? "#0f7a52" : "rgba(32,36,31,.55)") + '">'
@@ -353,7 +427,7 @@ function estImportarExcel(file) {
         total += Number(num);
       });
       if (!filas.length) { alert("No encontré filas de médicos en el archivo. ¿Es el Excel de consultas del sistema?"); return; }
-      estImpPreview = { tipo: "consultas", ym: detYm || ("2026-" + String(new Date().getMonth() + 1).padStart(2, "0")), filas: filas, total: total };
+      estImpPreview = { tipo: "consultas", ym: detYm || estYm(new Date().getFullYear(), new Date().getMonth()), filas: filas, total: total };
       estPintarAdmin();
     } catch (err) {
       alert("No pude leer el archivo: " + err.message);
@@ -472,7 +546,7 @@ function estImportarCirugias(file) {
       var mm = (new Date()).getMonth();
       estImpPreview = {
         tipo: "cirugias",
-        ym: detYm || ("2026-" + String(mm + 1).padStart(2, "0")),
+        ym: detYm || estYm(new Date().getFullYear(), mm),
         filas: filas,
         total: (totFooter != null) ? totFooter : (grupos.length - excluidos),
         grupos: grupos.length,
@@ -495,6 +569,8 @@ function estConfirmarImport() {
   var sel = document.getElementById("estImpYm");
   var ym = sel ? sel.value : estImpPreview.ym;
   var p = estImpPreview;
+  // Después de guardar se muestra el año del mes importado.
+  if (estAnioDeYm(ym)) estAnio = estAnioDeYm(ym);
   if (p.tipo === "turnos" || p.tipo === "ventanilla") {
     EST_IMPORT[p.tipo][ym] = estSecObjImport(p);
     estGuardar();
@@ -534,17 +610,19 @@ function estQuitarMes(ym) {
 
 // ── ADMIN · Consultas ───────────────────────────────────────────
 function estAdminConsultas() {
-  var mat = estConsMatriz2026();
+  var A = estAnioSel("consultas"), AP = A - 1;
+  var mat = estConsMatriz(A);
   var totMes = estTotalPorMes(mat);
   var meses = estMesesConDato(totMes);
+  if (!meses.length) return estSinDatosAnio("consultas", A);
   var ytd = meses.reduce(function (s, m) { return s + (totMes[m] || 0); }, 0);
   var prom = meses.length ? Math.round(ytd / meses.length) : 0;
   var ultMes = meses.length ? meses[meses.length - 1] : null;
-  var anioPrev = EST_SEED.consultas.totalPorMesAnual["2025"];
+  var anioPrev = estServicioMes("consultas", AP);
   var deltaTxt = "";
   if (ultMes != null && anioPrev && anioPrev[ultMes] != null) {
     var d = totMes[ultMes] - anioPrev[ultMes];
-    deltaTxt = (d >= 0 ? "▲ +" : "▼ ") + estN(Math.abs(d)) + " vs " + estCap(EST_MESES[ultMes]) + " 2025";
+    deltaTxt = (d >= 0 ? "▲ +" : "▼ ") + estN(Math.abs(d)) + " vs " + estCap(EST_MESES[ultMes]) + " " + AP;
   }
 
   var rank = EST_MEDICOS.map(function (m) {
@@ -553,34 +631,34 @@ function estAdminConsultas() {
     return { label: m.label, total: s };
   }).filter(function (x) { return x.total > 0; }).sort(function (a, b) { return b.total - a.total; });
 
-  // Mismo período 2025 (servicio) para comparar.
-  var srv2025 = EST_SEED.consultas.totalPorMesAnual["2025"];
-  var ytd2025 = estSumHasta(srv2025, meses.length);
+  // Mismo período del año anterior (servicio) para comparar.
+  var ytdPrev = anioPrev ? estSumHasta(anioPrev, meses.length) : null;
 
   var html = '<div class="adm-kpis" style="flex-wrap:wrap">'
-    + estKpi("Consultas 2026 (a la fecha)", estN(ytd), estDelta(ytd, ytd2025), "#1f3a2e")
-    + estKpi("Promedio mensual", estN(prom), "2025: " + estN(Math.round(ytd2025 / meses.length)) + "/mes", "#1c78b0")
+    + estKpi("Consultas " + A + " (a la fecha)", estN(ytd), estDelta(ytd, ytdPrev, AP), "#1f3a2e")
+    + estKpi("Promedio mensual", estN(prom), AP + ": " + (ytdPrev == null ? "—" : estN(Math.round(ytdPrev / meses.length))) + "/mes", "#1c78b0")
     + estKpi("Último mes cargado", ultMes != null ? estCap(EST_MESES[ultMes]) + " · " + estN(totMes[ultMes]) : "—", deltaTxt, "#c9933a")
     + '</div>';
 
   html += '<div data-est-grid="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:6px">'
-    + estChartCard("Evolución mensual — servicio (2026 vs 2025 · 2024)", "estChartConsEvo", 260)
-    + estChartCard("Ranking por profesional · 2026 vs 2025 (mismo período)", "estChartConsRank", Math.max(240, rank.length * 30))
+    + estChartCard("Evolución mensual — servicio (" + A + " vs " + AP + " · " + (A - 2) + ")", "estChartConsEvo", 260)
+    + estChartCard("Ranking por profesional · " + A + " vs " + AP + " (mismo período)", "estChartConsRank", Math.max(240, rank.length * 30))
     + '</div>';
 
-  // Tabla prof × mes + comparación 2025
-  html += '<div style="margin-top:14px">' + estCardWrap("Detalle por profesional y mes · 2026",
-    estTablaMatriz(mat, totMes, meses, EST_SEED.consultas.porProf2025, meses.length)) + '</div>';
+  // Tabla prof × mes + comparación con el año anterior
+  html += '<div style="margin-top:14px">' + estCardWrap("Detalle por profesional y mes · " + A,
+    estTablaMatriz(mat, totMes, meses, estMatrizComparar("consultas", AP), meses.length, A)) + '</div>';
   return html;
 }
 
 // ── ADMIN · Cirugías ────────────────────────────────────────────
 function estAdminCirugias() {
-  var mat = estCxMatriz2026();
+  var A = estAnioSel("cirugias"), AP = A - 1;
+  var mat = estCxMatriz(A);
   var totMes = estTotalPorMes(mat);
   var meses = estMesesConDato(totMes);
-  var cob = estCxCoberturaPorMes();
-  var ytd = estCxYtdCobertura();
+  if (!meses.length) return estSinDatosAnio("cirugías", A);
+  var ytd = estCxYtdCobertura(A);
   var totYtd = meses.reduce(function (s, m) { return s + (totMes[m] || 0); }, 0);
 
   var rank = EST_MEDICOS.map(function (m) {
@@ -589,28 +667,30 @@ function estAdminCirugias() {
     return { label: m.label, total: s };
   }).filter(function (x) { return x.total > 0; }).sort(function (a, b) { return b.total - a.total; });
 
-  var totCob2025 = EST_SEED.cirugias.coberturaPorMes2025.total;
-  var totYtd2025 = estSumHasta(totCob2025, meses.length);
-  var artYtd2025 = estSumHasta(EST_SEED.cirugias.coberturaPorMes2025.art, meses.length);
-  var parYtd2025 = estSumHasta(EST_SEED.cirugias.coberturaPorMes2025.particular, meses.length);
+  var totPrev = estServicioMes("cirugias", AP);
+  var cobPrev = estCxCoberturaPorMes(AP);
+  var hayCobPrev = cobPrev.total.some(function (v) { return v != null; });
+  var totYtdPrev = totPrev ? estSumHasta(totPrev, meses.length) : null;
+  var artYtdPrev = hayCobPrev ? estSumHasta(cobPrev.art, meses.length) : null;
+  var parYtdPrev = hayCobPrev ? estSumHasta(cobPrev.particular, meses.length) : null;
 
   var html = '<div class="adm-kpis" style="flex-wrap:wrap">'
-    + estKpi("Cirugías 2026 (a la fecha)", estN(totYtd), estDelta(totYtd, totYtd2025), "#1f3a2e")
-    + estKpi("Con ART", estN(ytd.art), estPct(ytd.art / (totYtd || 1)) + " · 2025: " + estN(artYtd2025), "#d85a30")
-    + estKpi("Particulares", estN(ytd.particular), estPct(ytd.particular / (totYtd || 1)) + " · 2025: " + estN(parYtd2025), "#7f77dd")
+    + estKpi("Cirugías " + A + " (a la fecha)", estN(totYtd), estDelta(totYtd, totYtdPrev, AP), "#1f3a2e")
+    + estKpi("Con ART", estN(ytd.art), estPct(ytd.art / (totYtd || 1)) + " · " + AP + ": " + estN(artYtdPrev), "#d85a30")
+    + estKpi("Particulares", estN(ytd.particular), estPct(ytd.particular / (totYtd || 1)) + " · " + AP + ": " + estN(parYtdPrev), "#7f77dd")
     + '</div>';
 
   html += '<div data-est-grid="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:6px">'
-    + estChartCard("Evolución mensual (2026 vs 2025 · 2024)", "estChartCxEvo", 260)
-    + estChartCard("Ranking por cirujano · 2026 vs 2025 (mismo período)", "estChartCxRank", Math.max(240, rank.length * 30))
-    + estChartCard("Cobertura por mes · 2026 (ART / particular / obras sociales)", "estChartCxCob", 260)
-    + estChartCard("Cobertura acumulada · 2026 vs 2025", "estChartCxDona", 260)
+    + estChartCard("Evolución mensual (" + A + " vs " + AP + " · " + (A - 2) + ")", "estChartCxEvo", 260)
+    + estChartCard("Ranking por cirujano · " + A + " vs " + AP + " (mismo período)", "estChartCxRank", Math.max(240, rank.length * 30))
+    + estChartCard("Cobertura por mes · " + A + " (ART / particular / obras sociales)", "estChartCxCob", 260)
+    + estChartCard("Cobertura acumulada · " + A + " vs " + AP, "estChartCxDona", 260)
     + '</div>';
 
-  html += '<div style="margin-top:14px">' + estCardWrap("Detalle por cirujano y mes · 2026",
-    estTablaMatriz(mat, totMes, meses, EST_SEED.cirugias.porCirujano2025, meses.length)) + '</div>';
+  html += '<div style="margin-top:14px">' + estCardWrap("Detalle por cirujano y mes · " + A,
+    estTablaMatriz(mat, totMes, meses, estMatrizComparar("cirugias", AP), meses.length, A)) + '</div>';
 
-  html += '<div style="margin-top:14px">' + estCardWrap("Consultas que terminan en cirugía · 2026", estTablaConversion()) + '</div>';
+  html += '<div style="margin-top:14px">' + estCardWrap("Consultas que terminan en cirugía · " + A, estTablaConversion(null, A)) + '</div>';
 
   html += '<div style="margin-top:14px">' + estCardWrap("Por obra social individual",
     '<div style="font-size:0.78rem;color:var(--co-ink-dim,#6b6a5a);line-height:1.5">'
@@ -628,12 +708,14 @@ function estAdminCirugias() {
 // solo su fila ("Mis números") y la del servicio como referencia. La fila
 // del servicio lleva data-est-skip para que no viaje en el PDF/JPG del
 // profesional. Devuelve "" si ese médico no tiene consultas cargadas.
-function estTablaConversion(soloKey) {
-  var cons = estConsMatriz2026(), cx = estCxMatriz2026();
+// anio (opcional): año a mostrar; por defecto, el elegido.
+function estTablaConversion(soloKey, anio) {
+  var A = anio || estAnioSel("consultas");
+  var cons = estConsMatriz(A), cx = estCxMatriz(A);
   var totC = estTotalPorMes(cons), totX = estTotalPorMes(cx);
   var meses = [];
   for (var m = 0; m < 12; m++) if (totC[m] && totX[m] != null) meses.push(m);
-  if (!meses.length) return '<div style="font-size:0.78rem;color:var(--co-ink-dim,#6b6a5a)">Todavía no hay ningún mes con consultas y cirugías cargadas a la vez.</div>';
+  if (!meses.length) return soloKey ? "" : '<div style="font-size:0.78rem;color:var(--co-ink-dim,#6b6a5a)">Todavía no hay ningún mes con consultas y cirugías cargadas a la vez.</div>';
 
   var pct = function (x, c) { return c ? estPct(x / c) : "—"; };
   // Celda: "269 cons · 5 cx" arriba y el porcentaje abajo.
@@ -658,7 +740,7 @@ function estTablaConversion(soloKey) {
   var fijo = "position:sticky;left:0;background:var(--co-card,#fbf8f0)";
   var th = '<th style="padding:5px 8px;text-align:left;' + fijo + '">' + (soloKey ? "" : "Médico") + '</th>';
   meses.forEach(function (mm) { th += '<th style="padding:5px 8px;text-align:right">' + EST_MESES_CORTO[mm] + '</th>'; });
-  th += '<th style="padding:5px 8px;text-align:right">Total 2026</th>';
+  th += '<th style="padding:5px 8px;text-align:right">Total ' + A + '</th>';
 
   var body = filas.map(function (f) {
     var tds = '<td style="padding:4px 8px;font-weight:600;' + fijo + '">' + f.label + '</td>';
@@ -681,14 +763,16 @@ function estTablaConversion(soloKey) {
     + (soloKey
         ? (filas[0].sx ? 'En el período operaste 1 de cada ' + Math.round(filas[0].sc / filas[0].sx) + ' consultas.' : '')
         : 'En el período: ' + estN(gc) + ' consultas y ' + estN(gx) + ' cirugías (1 cada ' + Math.round(gc / gx) + ').') + '<br>'
-    + 'Ojo con el mes suelto: un paciente puede consultar a fin de un mes y operarse a principios del siguiente, así que esa cirugía cuenta en un mes distinto al de su consulta. El <b>Total 2026</b> compensa ese corrimiento y es el dato más representativo.</div>';
+    + 'Ojo con el mes suelto: un paciente puede consultar a fin de un mes y operarse a principios del siguiente, así que esa cirugía cuenta en un mes distinto al de su consulta. El <b>Total ' + A + '</b> compensa ese corrimiento y es el dato más representativo.</div>';
 }
 
 // ── Tabla genérica médico × mes ─────────────────────────────────
-// cmp2025 (opcional): { KEY: [12 valores] } → agrega columnas "2025 (mismo
-// período)" y "Δ" comparando contra los primeros `nComp` meses de 2025.
-function estTablaMatriz(mat, totMes, meses, cmp2025, nComp) {
-  var cmp = cmp2025 || null;
+// cmpPrev (opcional): { KEY: [12 valores] } del año anterior → agrega columnas
+// "<año anterior> (mismo período)" y "Δ" comparando contra sus primeros `nComp` meses.
+// anio: año que se muestra (por defecto, el elegido).
+function estTablaMatriz(mat, totMes, meses, cmpPrev, nComp, anio) {
+  var A = anio || estAnioSel();
+  var cmp = cmpPrev || null;
   var n = nComp || meses.length;
   var filas = EST_MEDICOS.map(function (m) {
     var row = mat[m.key];
@@ -707,8 +791,8 @@ function estTablaMatriz(mat, totMes, meses, cmp2025, nComp) {
 
   var th = '<th style="padding:5px 8px;text-align:left;position:sticky;left:0;background:var(--co-card,#fbf8f0)">Médico</th>';
   meses.forEach(function (m) { th += '<th style="padding:5px 8px;text-align:right">' + EST_MESES_CORTO[m] + '</th>'; });
-  th += '<th style="padding:5px 8px;text-align:right">Total 2026</th>';
-  if (cmp) th += '<th style="padding:5px 8px;text-align:right;color:' + EST_COL_2025 + '">2025 (mismo per.)</th><th style="padding:5px 8px;text-align:right">Δ</th>';
+  th += '<th style="padding:5px 8px;text-align:right">Total ' + A + '</th>';
+  if (cmp) th += '<th style="padding:5px 8px;text-align:right;color:' + EST_COL_2025 + '">' + (A - 1) + ' (mismo per.)</th><th style="padding:5px 8px;text-align:right">Δ</th>';
 
   var body = filas.map(function (f) {
     var tds = '<td style="padding:4px 8px;font-weight:600;position:sticky;left:0;background:var(--co-card,#fbf8f0)">' + f.label + '</td>';
@@ -752,26 +836,39 @@ function estChartBase() {
   Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
   return { grid: dark ? "rgba(241,237,226,.08)" : "rgba(32,36,31,.08)" };
 }
+// Líneas de evolución: el año que se muestra y los dos anteriores (los que tengan dato).
+function estDatasetsEvo(tipo, A, extra) {
+  var est = [
+    { borderColor: "#1f3a2e", backgroundColor: "rgba(31,58,46,.15)", tension: .3, fill: true },
+    { borderColor: "#c9933a", borderDash: [5, 4], tension: .3, fill: false },
+    { borderColor: "#7f77dd", borderDash: [2, 3], tension: .3, fill: false }
+  ];
+  var out = [];
+  [A, A - 1, A - 2].forEach(function (a, i) {
+    var data = estServicioMes(tipo, a);
+    if (!data) return;
+    var ds = { label: String(a), data: data };
+    Object.keys(est[i]).forEach(function (k) { ds[k] = est[i][k]; });
+    if (i === 0) Object.keys(extra || {}).forEach(function (k) { ds[k] = extra[k]; });
+    out.push(ds);
+  });
+  return out;
+}
 function estInitChartsConsultas() {
   estDestruir(["estChartConsEvo", "estChartConsRank", "estChartCxEvo", "estChartCxRank", "estChartCxCob", "estChartCxDona"].concat(EST_SEC_CHARTS));
   if (!window.Chart) return;
   var b = estChartBase();
-  var mat = estConsMatriz2026();
+  var A = estAnioSel("consultas");
+  var mat = estConsMatriz(A);
   var totMes = estTotalPorMes(mat);
-  var tpa = EST_SEED.consultas.totalPorMesAnual;
 
   var evo = document.getElementById("estChartConsEvo");
   if (evo) {
-    var cur2026 = totMes.map(function (v, i) { return v != null ? v : (tpa["2026"][i]); });
     estChartInstances.estChartConsEvo = new Chart(evo, {
       type: "line",
       data: {
         labels: EST_MESES_CORTO,
-        datasets: [
-          { label: "2026", data: cur2026, borderColor: "#1f3a2e", backgroundColor: "rgba(31,58,46,.15)", tension: .3, fill: true, spanGaps: false },
-          { label: "2025", data: tpa["2025"], borderColor: "#c9933a", borderDash: [5, 4], tension: .3, fill: false },
-          { label: "2024", data: tpa["2024"], borderColor: "#7f77dd", borderDash: [2, 3], tension: .3, fill: false }
-        ]
+        datasets: estDatasetsEvo("consultas", A, { spanGaps: false })
       },
       options: {
         responsive: true, maintainAspectRatio: false,
@@ -784,7 +881,7 @@ function estInitChartsConsultas() {
   var rk = document.getElementById("estChartConsRank");
   if (rk) {
     var nMeses = estMesesConDato(totMes).length;
-    var p2025 = EST_SEED.consultas.porProf2025;
+    var p2025 = estMatrizComparar("consultas", A - 1) || {};
     var rank = EST_MEDICOS.map(function (m) {
       var row = mat[m.key] || [];
       return {
@@ -798,8 +895,8 @@ function estInitChartsConsultas() {
       data: {
         labels: rank.map(function (r) { return r.label; }),
         datasets: [
-          { label: "2026", data: rank.map(function (r) { return r.total; }), backgroundColor: "#1c78b0", borderRadius: 4 },
-          { label: "2025 (mismo período)", data: rank.map(function (r) { return r.prev; }), backgroundColor: EST_COL_2025, borderRadius: 4 }
+          { label: String(A), data: rank.map(function (r) { return r.total; }), backgroundColor: "#1c78b0", borderRadius: 4 },
+          { label: (A - 1) + " (mismo período)", data: rank.map(function (r) { return r.prev; }), backgroundColor: EST_COL_2025, borderRadius: 4 }
         ]
       },
       options: {
@@ -814,24 +911,19 @@ function estInitChartsCirugias() {
   estDestruir(["estChartConsEvo", "estChartConsRank", "estChartCxEvo", "estChartCxRank", "estChartCxCob", "estChartCxDona"].concat(EST_SEC_CHARTS));
   if (!window.Chart) return;
   var b = estChartBase();
-  var mat = estCxMatriz2026();
+  var A = estAnioSel("cirugias");
+  var mat = estCxMatriz(A);
   var totMes = estTotalPorMes(mat);
-  var apm = EST_SEED.cirugias.anualPorMes;
-  var cob = estCxCoberturaPorMes();
-  var ytd = estCxYtdCobertura();
+  var cob = estCxCoberturaPorMes(A);
+  var ytd = estCxYtdCobertura(A);
 
   var evo = document.getElementById("estChartCxEvo");
   if (evo) {
-    var cur = totMes.map(function (v, i) { return v != null ? v : apm["2026"][i]; });
     estChartInstances.estChartCxEvo = new Chart(evo, {
       type: "line",
       data: {
         labels: EST_MESES_CORTO,
-        datasets: [
-          { label: "2026", data: cur, borderColor: "#1f3a2e", backgroundColor: "rgba(31,58,46,.15)", tension: .3, fill: true },
-          { label: "2025", data: apm["2025"], borderColor: "#c9933a", borderDash: [5, 4], tension: .3, fill: false },
-          { label: "2024", data: apm["2024"], borderColor: "#7f77dd", borderDash: [2, 3], tension: .3, fill: false }
-        ]
+        datasets: estDatasetsEvo("cirugias", A, {})
       },
       options: {
         responsive: true, maintainAspectRatio: false,
@@ -844,7 +936,7 @@ function estInitChartsCirugias() {
   var rk = document.getElementById("estChartCxRank");
   if (rk) {
     var nMeses = estMesesConDato(totMes).length;
-    var c2025 = EST_SEED.cirugias.porCirujano2025;
+    var c2025 = estMatrizComparar("cirugias", A - 1) || {};
     var rank = EST_MEDICOS.map(function (m) {
       var row = mat[m.key] || [];
       return {
@@ -858,8 +950,8 @@ function estInitChartsCirugias() {
       data: {
         labels: rank.map(function (r) { return r.label; }),
         datasets: [
-          { label: "2026", data: rank.map(function (r) { return r.total; }), backgroundColor: "#1f3a2e", borderRadius: 4 },
-          { label: "2025 (mismo período)", data: rank.map(function (r) { return r.prev; }), backgroundColor: EST_COL_2025, borderRadius: 4 }
+          { label: String(A), data: rank.map(function (r) { return r.total; }), backgroundColor: "#1f3a2e", borderRadius: 4 },
+          { label: (A - 1) + " (mismo período)", data: rank.map(function (r) { return r.prev; }), backgroundColor: EST_COL_2025, borderRadius: 4 }
         ]
       },
       options: {
@@ -872,7 +964,7 @@ function estInitChartsCirugias() {
 
   var cobC = document.getElementById("estChartCxCob");
   if (cobC) {
-    var n = 7;
+    var n = 0;
     for (var ci = 0; ci < 12; ci++) if (cob.total[ci] != null) n = Math.max(n, ci + 1);
     var art = cob.art.slice(0, n).map(function (v) { return v || 0; });
     var par = cob.particular.slice(0, n).map(function (v) { return v || 0; });
@@ -900,7 +992,7 @@ function estInitChartsCirugias() {
     var nMeses = estMesesConDato(totMes).length;
     var totYtd = ytd.total;
     var restoYtd = ytd.otras;
-    var c25 = EST_SEED.cirugias.coberturaPorMes2025;
+    var c25 = estCxCoberturaPorMes(A - 1);
     var art25 = estSumHasta(c25.art, nMeses), par25 = estSumHasta(c25.particular, nMeses);
     var resto25 = estSumHasta(c25.total, nMeses) - art25 - par25;
     estChartInstances.estChartCxDona = new Chart(dona, {
@@ -908,8 +1000,8 @@ function estInitChartsCirugias() {
       data: {
         labels: ["Obras sociales", "ART", "Particular"],
         datasets: [
-          { label: "2026", data: [restoYtd, ytd.art, ytd.particular], backgroundColor: ["#1c78b0", "#d85a30", "#7f77dd"], borderWidth: 1, borderColor: "var(--co-card,#fbf8f0)" },
-          { label: "2025", data: [resto25, art25, par25], backgroundColor: ["rgba(28,120,176,.4)", "rgba(216,90,48,.4)", "rgba(127,119,221,.4)"], borderWidth: 1, borderColor: "var(--co-card,#fbf8f0)" }
+          { label: String(A), data: [restoYtd, ytd.art, ytd.particular], backgroundColor: ["#1c78b0", "#d85a30", "#7f77dd"], borderWidth: 1, borderColor: "var(--co-card,#fbf8f0)" },
+          { label: String(A - 1), data: [resto25, art25, par25], backgroundColor: ["rgba(28,120,176,.4)", "rgba(216,90,48,.4)", "rgba(127,119,221,.4)"], borderWidth: 1, borderColor: "var(--co-card,#fbf8f0)" }
         ]
       },
       options: {
@@ -939,8 +1031,9 @@ function estPintarProf(doctor) {
   estProfDoctor = doctor;   // lo necesita la exportación para repintar
   var apellido = (doctor && doctor.apellido) ? doctor.apellido.toUpperCase() : "";
 
-  var consMat = estConsMatriz2026();
-  var cxMat   = estCxMatriz2026();
+  var A = estAnioSel("consultas"), AP = A - 1;
+  var consMat = estConsMatriz(A);
+  var cxMat   = estCxMatriz(A);
   var misC = consMat[apellido] || new Array(12).fill(null);
   var misX = cxMat[apellido]   || new Array(12).fill(null);
   var totC = estTotalPorMes(consMat);
@@ -948,8 +1041,8 @@ function estPintarProf(doctor) {
   var mesesC = estMesesConDato(totC);
   var mesesX = estMesesConDato(totX);
 
-  var misC2025 = (EST_SEED.consultas.porProf2025[apellido] || null);
-  var misX2025 = (EST_SEED.cirugias.porCirujano2025[apellido] || null);
+  var misC2025 = ((estMatrizComparar("consultas", AP) || {})[apellido] || null);   // año anterior
+  var misX2025 = ((estMatrizComparar("cirugias", AP) || {})[apellido] || null);
   var nC = mesesC.length, nX = mesesX.length;
 
   var miCYtd = misC.reduce(function (a, v) { return a + (v || 0); }, 0);
@@ -974,31 +1067,32 @@ function estPintarProf(doctor) {
     + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
     + (typeof estExpBotonesProf === "function" ? estExpBotonesProf() : "")
     + '</div></div>';
+  html += estBotonesAnio("consultas");
 
   html += '<div class="adm-kpis" style="flex-wrap:wrap;margin-bottom:12px">'
-    + estKpi("Mis consultas 2026", mp(miCYtd), estDelta(miCYtd, miCYtd25), "#1c78b0")
-    + estKpi("Mis cirugías 2026", mp(miXYtd), estDelta(miXYtd, miXYtd25), "#1f3a2e")
-    + estKpi("Mi lugar en cirugías", puestoTxt, "por volumen 2026", "#c9933a", 'data-est-skip="1"')
+    + estKpi("Mis consultas " + A, mp(miCYtd), estDelta(miCYtd, miCYtd25, AP), "#1c78b0")
+    + estKpi("Mis cirugías " + A, mp(miXYtd), estDelta(miXYtd, miXYtd25, AP), "#1f3a2e")
+    + estKpi("Mi lugar en cirugías", puestoTxt, "por volumen " + A, "#c9933a", 'data-est-skip="1"')
     + '</div>';
 
   html += '<div data-est-grid="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">'
-    + estChartCard("Mis consultas por mes · 2026 vs 2025", "estProfCons", 220)
-    + estChartCard("Mis cirugías por mes · 2026 vs 2025", "estProfCx", 220)
-    + estChartCard("Mi participación en el total del servicio · 2026", "estProfPart", 220, 'data-est-skip="1"')
+    + estChartCard("Mis consultas por mes · " + A + " vs " + AP, "estProfCons", 220)
+    + estChartCard("Mis cirugías por mes · " + A + " vs " + AP, "estProfCx", 220)
+    + estChartCard("Mi participación en el total del servicio · " + A, "estProfPart", 220, 'data-est-skip="1"')
     + '</div>';
 
-  var conv = estTablaConversion(apellido);
-  if (conv) html += '<div style="margin-top:14px">' + estCardWrap("Mis consultas que terminan en cirugía · 2026", conv) + '</div>';
+  var conv = estTablaConversion(apellido, A);
+  if (conv) html += '<div style="margin-top:14px">' + estCardWrap("Mis consultas que terminan en cirugía · " + A, conv) + '</div>';
 
   html += '<div data-est-skip="1" style="margin-top:12px;font-size:0.72rem;color:var(--co-ink-dim,#6b6a5a)">'
-    + 'La barra <span style="color:' + EST_COL_2025 + ';font-weight:700">ámbar</span> es 2025, para comparar. Tus números se comparan contra el total de CEOT; el detalle individual del resto solo lo ve la administración.'
+    + 'La barra <span style="color:' + EST_COL_2025 + ';font-weight:700">ámbar</span> es ' + AP + ', para comparar. Tus números se comparan contra el total de CEOT; el detalle individual del resto solo lo ve la administración.'
     + '</div>';
   html += '</div>';
 
   pane.innerHTML = html;
   if (window.lucide) lucide.createIcons();
 
-  estProfCtx = { misC: misC, misX: misX, totC: totC, totX: totX, misC2025: misC2025, misX2025: misX2025 };
+  estProfCtx = { anio: A, misC: misC, misX: misX, totC: totC, totX: totX, misC2025: misC2025, misX2025: misX2025 };
   estProfActivarCharts();
 }
 
@@ -1019,16 +1113,16 @@ function estProfActivarCharts() {
   estChartInstances.estProfCons = new Chart(document.getElementById("estProfCons"), {
     type: "bar",
     data: { labels: EST_MESES_CORTO, datasets: [
-      { label: "2026", data: c.misC, backgroundColor: "#1c78b0", borderRadius: 4 },
-      { label: "2025", data: c.misC2025 || [], backgroundColor: EST_COL_2025, borderRadius: 4 }
+      { label: String(c.anio), data: c.misC, backgroundColor: "#1c78b0", borderRadius: 4 },
+      { label: String(c.anio - 1), data: c.misC2025 || [], backgroundColor: EST_COL_2025, borderRadius: 4 }
     ] },
     options: grpOpts
   });
   estChartInstances.estProfCx = new Chart(document.getElementById("estProfCx"), {
     type: "bar",
     data: { labels: EST_MESES_CORTO, datasets: [
-      { label: "2026", data: c.misX, backgroundColor: "#1f3a2e", borderRadius: 4 },
-      { label: "2025", data: c.misX2025 || [], backgroundColor: EST_COL_2025, borderRadius: 4 }
+      { label: String(c.anio), data: c.misX, backgroundColor: "#1f3a2e", borderRadius: 4 },
+      { label: String(c.anio - 1), data: c.misX2025 || [], backgroundColor: EST_COL_2025, borderRadius: 4 }
     ] },
     options: grpOpts
   });
