@@ -556,11 +556,13 @@ function renderGastosCasa() {
       '<div class="adm-sec-title" style="margin:0">Libro de movimientos <span style="font-size:.7rem;font-weight:600;color:rgba(32,36,31,.4)">(' + c.n + ')</span></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
         '<input id="gcBuscar" value="' + gcEsc(_gcFiltroTxt) + '" placeholder="Buscar…" oninput="gcBuscar(this.value)" style="font-size:.72rem;padding:4px 10px;border:1px solid rgba(32,36,31,.2);border-radius:7px">' +
+        '<button class="gc-mini" onclick="gcTraerSheet()" title="Busca en la planilla los movimientos que todavía no están en el libro">⇣ Traer del Sheet</button>' +
         '<button class="gc-mini" onclick="gcExportExcel()">⬇ Excel</button>' +
         '<button class="gc-mini" onclick="gcExportPDF()">⬇ PDF</button>' +
         '<button class="gc-mini" onclick="gcResetSeed()" title="Volver a la importación original">↺ Reset</button>' +
       '</div>' +
     '</div>' +
+    '<div id="gcTraerWrap"></div>' +
     '<div class="gc-chips">' + chips + '</div>' +
     '<div class="adm-table-wrap"><table class="adm-table gc-libro"><thead><tr>' +
     '<th>Fecha</th><th>Concepto</th><th>Rubro / Socio</th><th>Método</th><th>Alias / CBU</th><th>Factura</th><th style="text-align:right">Importe</th><th style="text-align:right">Saldo</th><th></th>' +
@@ -796,6 +798,102 @@ function gcPasteConfirmar() {
     msgEl.textContent = '✗ ' + err.message;
     msgEl.style.color = '#b13a2c';
   });
+}
+
+// ── Traer del Sheet (pedido de Marcelo, 08/12/2026) ──────────────────
+// Lee la pestaña de la obra (CSV de gviz, mismo GC2067_SHEET_ID/GID) y
+// propone sumar al libro los movimientos que todavía no están. Columnas:
+// A fecha · B concepto · C método · D alias/CBU · E aporte · F gasto.
+// Un movimiento del Sheet ya está en el libro si hay uno con la misma fecha,
+// el mismo importe (no se mira el tipo: el 21/09 hay gastos que la planilla
+// anotó en la columna de aportes; se cuentan, así dos gastos iguales el
+// mismo día no se pisan). Sólo mira desde GC_TRAER_DESDE: lo anterior vino
+// en la importación original y la planilla tiene correcciones a mano ahí.
+// Alias/CBU NO se copian. Nada se guarda sin tocar "Sumar al libro".
+var GC_TRAER_DESDE = "2026-09-04";
+var _gcTraerFilas = [];
+function gcSheetFilasCsv(texto) {
+  var filas = [];
+  texto.split(/\r?\n/).forEach(function (linea) {
+    var cel = [], cur = "", q = false;
+    for (var i = 0; i < linea.length; i++) {
+      var ch = linea[i];
+      if (q) { if (ch === '"' && linea[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === ",") { cel.push(cur); cur = ""; } else cur += ch;
+    }
+    cel.push(cur);
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((cel[0] || "").trim());
+    if (!m) return;
+    var f = m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+    var ap = gcNum(cel[4]), ga = gcNum(cel[5]);
+    if (!ap && !ga) return;
+    filas.push({ f: f, c: (cel[1] || "").trim(), m: (cel[2] || "").trim(), imp: ap || ga, tipo: ap ? "aporte" : "gasto" });
+  });
+  return filas;
+}
+function gcSocioDeConcepto(c) {
+  var t = gcNorm(c), hit = "";
+  if (/(^| )dlc( |$)/.test(t)) return "DE LA COLINA"; // así lo anota la planilla
+  GC_APORTES_SEED.forEach(function (a) {
+    var k = gcNorm(a.k);
+    if (!hit && (t.indexOf(k) !== -1 || (k.length > 6 && t.indexOf(k.slice(0, 6)) !== -1))) hit = a.k;
+  });
+  return hit;
+}
+function gcTraerSheet() {
+  var wrap = document.getElementById("gcTraerWrap");
+  if (!wrap) return;
+  wrap.innerHTML = '<div style="font-size:.74rem;padding:8px 0">Leyendo la planilla…</div>';
+  var url = "https://docs.google.com/spreadsheets/d/" + GC2067_SHEET_ID + "/gviz/tq?tqx=out:csv&headers=0&gid=" + GC2067_GID;
+  fetch(url).then(function (r) { return r.text(); }).then(function (texto) {
+    var sheet = gcSheetFilasCsv(texto).filter(function (x) { return x.f >= GC_TRAER_DESDE; });
+    var usados = {};
+    gcLeer().forEach(function (x) {
+      var k = x.f + "|" + Math.round(x.imp);
+      usados[k] = (usados[k] || 0) + 1;
+    });
+    _gcTraerFilas = sheet.filter(function (x) {
+      var k = x.f + "|" + Math.round(x.imp);
+      if (usados[k]) { usados[k]--; return false; }
+      return true;
+    }).map(function (x) {
+      var auto = x.tipo === "gasto" && typeof gcAutocompletar === "function" ? gcAutocompletar(x.c) : null;
+      return {
+        id: gcUID(), f: x.f, c: x.c, m: x.m ? x.m.charAt(0).toUpperCase() + x.m.slice(1) : "Transferencia", d: "", fac: "",
+        imp: x.imp, mon: "ARS", tipo: x.tipo, socio: x.tipo === "aporte" ? gcSocioDeConcepto(x.c) : "",
+        rubro: x.tipo === "aporte" ? "Aporte de capital" : ((auto && auto.rubro) || "Otros"), sSheet: null, hist: false
+      };
+    });
+    if (!_gcTraerFilas.length) {
+      wrap.innerHTML = '<div style="font-size:.74rem;padding:8px 0;color:#16a34a">✓ El libro ya tiene todo lo que hay en la planilla (' + sheet.length + ' movimientos desde ' + gcFechaAR(GC_TRAER_DESDE) + ').</div>';
+      return;
+    }
+    var totG = 0, totA = 0;
+    _gcTraerFilas.forEach(function (x) { if (x.tipo === "aporte") totA += x.imp; else totG += x.imp; });
+    wrap.innerHTML = '<div style="border:1px solid #1d6b62;border-radius:6px;padding:12px;margin:10px 0;background:rgba(29,107,98,.04)">' +
+      '<div style="font-weight:700;font-size:.8rem;margin-bottom:6px">En la planilla hay ' + _gcTraerFilas.length + ' movimiento(s) que no están en el libro</div>' +
+      '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Rubro / Socio</th><th style="text-align:right">Importe</th></tr></thead><tbody>' +
+      _gcTraerFilas.map(function (x) {
+        return '<tr><td>' + gcFechaAR(x.f) + '</td><td>' + gcEsc(x.c) + '</td><td>' + gcEsc(x.tipo === "aporte" ? (x.socio || "¿socio?") : x.rubro) + '</td>' +
+          '<td style="text-align:right;color:' + (x.tipo === "aporte" ? "#1d6b62" : "#b13a2c") + '">' + (x.tipo === "aporte" ? "+ " : "− ") + gcFmt(x.imp) + '</td></tr>';
+      }).join("") +
+      '</tbody></table></div>' +
+      '<div style="font-size:.72rem;margin:6px 0">Gastos − ' + gcFmt(totG) + ' · Aportes + ' + gcFmt(totA) + '. El rubro se puede corregir después en el libro.</div>' +
+      '<div style="display:flex;gap:8px"><button class="cpsm-calc-btn" style="background:#1f3a2e;color:#fff" onclick="gcTraerConfirmar()">✓ Sumar al libro</button>' +
+      '<button class="cpsm-calc-btn" onclick="document.getElementById(\'gcTraerWrap\').innerHTML=\'\'">Cancelar</button></div></div>';
+  }).catch(function (e) {
+    wrap.innerHTML = '<div style="font-size:.74rem;padding:8px 0;color:#b13a2c">✗ No se pudo leer la planilla: ' + gcEsc(e.message) + '</div>';
+  });
+}
+function gcTraerConfirmar() {
+  if (!_gcTraerFilas.length) return;
+  var arr = gcLeer().concat(_gcTraerFilas); // al final, igual que gcAgregar
+  gcGuardar(arr);
+  var n = _gcTraerFilas.length;
+  _gcTraerFilas = [];
+  renderGastosCasa();
+  var w = document.getElementById("gcTraerWrap");
+  if (w) w.innerHTML = '<div style="font-size:.74rem;padding:8px 0;color:#16a34a">✓ ' + n + ' movimiento(s) sumados al libro.</div>';
 }
 
 // ── mutaciones: libro de movimientos ────────────────────────────────

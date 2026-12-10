@@ -741,10 +741,44 @@ function prestamosCasaNormalizar(lista) {
       cuotaPersonal: Number(p.cuotaPersonal) || 0,
       inicio: { mes: p.inicio.mes, anio: Number(p.inicio.anio) || PERIODOS_ANIO_BASE },
       cuotas: Number(p.cuotas) || PRESTAMO_CASA_TOTAL_CUOTAS,
-      reparteEntre: Number(p.reparteEntre) || TOTAL_SOCIOS_CASA
+      reparteEntre: Number(p.reparteEntre) || TOTAL_SOCIOS_CASA,
+      cambios: prestamoCambiosNormalizar(p.cambios)
     });
   });
   return out.length ? out : null;
+}
+
+// Cambios de cuota (pedido de Marcelo, 08/12/2026: la tasa es variable).
+// Cada cambio = { mes, anio, cuota }: desde ese mes rige la cuota nueva y los
+// meses anteriores siguen con la que tenían. Sin cambios, rige cuotaPersonal.
+function prestamoCambiosNormalizar(lista) {
+  if (!lista || !lista.length) return [];
+  return lista.filter(function(c) {
+    return c && MESES_ORD_PRESTAMO.indexOf(c.mes) !== -1 && Number(c.anio) && Number(c.cuota) > 0;
+  }).map(function(c) {
+    return { mes: c.mes, anio: Number(c.anio), cuota: Number(c.cuota) };
+  }).sort(function(a, b) {
+    return (a.anio * 12 + MESES_ORD_PRESTAMO.indexOf(a.mes)) - (b.anio * 12 + MESES_ORD_PRESTAMO.indexOf(b.mes));
+  });
+}
+// Cuota de cada uno que rige en el mes absoluto `abs` (año*12 + índice de mes).
+function prestamoCuotaEnAbs(p, abs) {
+  var cuota = p.cuotaPersonal;
+  (p.cambios || []).forEach(function(c) {
+    if (c.anio * 12 + MESES_ORD_PRESTAMO.indexOf(c.mes) <= abs) cuota = c.cuota;
+  });
+  return cuota;
+}
+// Cuota que rige en el período `pid` (mes, con o sin año).
+function prestamoCuotaDelMes(p, pid, anio) {
+  var per = prestamoPeriodoParse(pid, anio);
+  return per ? prestamoCuotaEnAbs(p, per.anio * 12 + per.idx) : p.cuotaPersonal;
+}
+// Total que paga cada uno en todo el préstamo, con los cambios de cuota.
+function prestamoTotalPorSocio(p) {
+  var i0 = p.inicio.anio * 12 + MESES_ORD_PRESTAMO.indexOf(p.inicio.mes), tot = 0;
+  for (var k = 0; k < (p.cuotas || PRESTAMO_CASA_TOTAL_CUOTAS); k++) tot += prestamoCuotaEnAbs(p, i0 + k);
+  return tot;
 }
 
 function prestamosCasaLeerLocal() {
@@ -895,8 +929,9 @@ function prestamoCasaCalc(pid, apellido, anio) {
   PRESTAMOS_CASA.forEach(function(p) {
     var cuota = prestamoCuotaNro(p, pid, anio);
     if (!cuota) return;
-    var parteJusta = p.cuotaPersonal * p.socios.length / (p.reparteEntre || TOTAL_SOCIOS_CASA);
-    var monto = p.socios.indexOf(apellido) !== -1 ? -(p.cuotaPersonal - parteJusta) : parteJusta;
+    var cuotaMes = prestamoCuotaDelMes(p, pid, anio);
+    var parteJusta = cuotaMes * p.socios.length / (p.reparteEntre || TOTAL_SOCIOS_CASA);
+    var monto = p.socios.indexOf(apellido) !== -1 ? -(cuotaMes - parteJusta) : parteJusta;
     total += monto;
     // El total de cuotas sale de cada préstamo: el de León no tiene por qué
     // ser de 48 solo porque el principal lo sea.

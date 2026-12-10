@@ -682,11 +682,7 @@ function ayudPacienteKey(reg) {
   return reg.factura + '|nom:' + String(reg.pacienteNombre || '').trim().toUpperCase();
 }
 
-// opts.licenciados (opcional): apellidos normalizados de profesionales de
-// licencia en el período que se importa (ver ceotAyudLicenciadosEnPeriodo) —
-// todo lo que figuren como AY2 va al Fondo CEOT, sin importar ESP/AY1.
 function billingDesdeRegistros(registros, opts) {
-  var licenciados = (opts && opts.licenciados) || [];
   var osdeBill = {}, difBill = {};
   SOCIOS_IMP.forEach(function(k){ osdeBill[k] = 0; difBill[k] = 0; });
   var gasEqAjenoOsde = 0, gasEqAjenoDif = 0;
@@ -727,15 +723,11 @@ function billingDesdeRegistros(registros, opts) {
     var sgn  = obs.indexOf('DEB') !== -1 ? -1 : 1;
 
     var esAy2 = String(reg.rol || '').trim().toUpperCase() === 'AY2';
-    // Licencia (pedido de Marcelo, 30/11/2026): si el profesional está de
-    // licencia en este período, cualquier AY2 suyo es ayudantía cruzada →
-    // Fondo CEOT, sin mirar quién es el ESP/AY1. Lo que cobre como ESP/AY1
-    // sigue normal.
     var ay2Fijo = esAy2 && AYUD_AY2_SIEMPRE_FONDO.indexOf(key) !== -1;
-    if (ay2Fijo || (esAy2 && licenciados.indexOf(key) !== -1)) {
+    if (ay2Fijo) {
       if (inst === 'OSDE') ceotAyudantiaOsde += imp * sgn;
       else                 ceotAyudantiaDif  += imp * sgn;
-      ceotAyudantiaDetalle.push({ esp: '', ay2: key, licencia: !ay2Fijo, fijo: ay2Fijo, importe: imp * sgn, os: inst, factura: reg.factura, paciente: reg.pacienteNombre || reg.pacienteDni || '' });
+      ceotAyudantiaDetalle.push({ esp: '', ay2: key, fijo: ay2Fijo, importe: imp * sgn, os: inst, factura: reg.factura, paciente: reg.pacienteNombre || reg.pacienteDni || '' });
       return;
     }
     if (esAy2 && (AYUD_CRUZADA_A.indexOf(key) !== -1 || AYUD_CRUZADA_B.indexOf(key) !== -1)) {
@@ -875,13 +867,11 @@ function ceotAyudCruzadaCargar(onDone) {
     }
   } catch (e) {}
   ceotAyudExtrCargarLocal_();
-  ceotAyudLicCargarLocal_();
   if (onDone) onDone();
   if (!_ceotAyudPulled) {
     _ceotAyudPulled = true;
     syncPull('ceot_ayud_cruzada', function() { ceotAyudCruzadaCargar(onDone); });
     syncPull(CEOT_AYUD_EXTR_KEY, function() { ceotAyudCruzadaCargar(onDone); });
-    syncPull(CEOT_AYUD_LIC_KEY, function() { ceotAyudCruzadaCargar(onDone); });
   }
 }
 
@@ -943,71 +933,6 @@ function ceotAyudExtrAnular(id, anular) {
 function ceotAyudExtraidoTotal() {
   return CEOT_AYUD_EXTRACCIONES.reduce(function(s, r) { return s + (r.anulada ? 0 : (r.monto || 0)); }, 0);
 }
-// ── Licencias: AY2 del profesional de licencia → Fondo CEOT ──
-// Pedido de Marcelo, 30/11/2026: "hay ocasiones en donde los profesionales se
-// toman licencias (ej. De la Colina). Cuando figure como AY2 es para el fondo
-// CEOT, es ayudantía cruzada." Cada licencia = profesional + rango de meses
-// de LIQUIDACIÓN (el "Mes a importar"), en formato YYYY-MM. Rige al importar
-// (o reimportar) la liquidación de un mes dentro del rango. Igual que las
-// extracciones: nada se borra, anular la deja en el historial; misma
-// sincronización (localStorage + Sheet).
-var CEOT_AYUD_LIC_KEY = 'ceot_ayud_licencias';
-var CEOT_AYUD_LICENCIAS = [];
-function ceotAyudLicCargarLocal_() {
-  try {
-    var raw = localStorage.getItem(CEOT_AYUD_LIC_KEY);
-    var guardado = raw ? (JSON.parse(raw) || []) : [];
-    var unido = ceotAyudExtrMerge_(CEOT_AYUD_LICENCIAS, guardado);
-    CEOT_AYUD_LICENCIAS = unido;
-    var unidoJson = JSON.stringify(unido);
-    if (unido.length && unidoJson !== raw) {
-      localStorage.setItem(CEOT_AYUD_LIC_KEY, unidoJson);
-      syncPush(CEOT_AYUD_LIC_KEY);
-    }
-  } catch (e) {}
-}
-function ceotAyudLicGuardar_() {
-  try { localStorage.setItem(CEOT_AYUD_LIC_KEY, JSON.stringify(CEOT_AYUD_LICENCIAS)); } catch (e) {}
-  syncPush(CEOT_AYUD_LIC_KEY);
-}
-function ceotAyudLicAgregar(prof, desde, hasta, nota) {
-  ceotAyudLicCargarLocal_();
-  var ahora = new Date().toISOString();
-  CEOT_AYUD_LICENCIAS.push({ id: 'lic_' + Date.now(), prof: prof, desde: desde, hasta: hasta, nota: nota || '', creado: ahora, actualizado: ahora });
-  ceotAyudLicGuardar_();
-}
-function ceotAyudLicAnular(id, anular) {
-  ceotAyudLicCargarLocal_();
-  CEOT_AYUD_LICENCIAS = CEOT_AYUD_LICENCIAS.map(function(r) {
-    if (r.id !== id) return r;
-    var c = {}; Object.keys(r).forEach(function(k) { c[k] = r[k]; });
-    c.anulada = !!anular;
-    c.actualizado = new Date().toISOString();
-    return c;
-  });
-  ceotAyudLicGuardar_();
-}
-// "noviembre-2026" → "2026-11" ('' si no se reconoce).
-function ceotAyudPeriodoYM(periodoKey) {
-  var m = String(periodoKey || '').toLowerCase().match(/^([a-zñ]+)-(\d{4})$/);
-  if (!m) return '';
-  var idx = DEB_MESES.indexOf(m[1]);
-  return idx === -1 ? '' : m[2] + '-' + String(idx + 1).padStart(2, '0');
-}
-// Profesionales (apellido normalizado) con licencia vigente en ese período.
-function ceotAyudLicenciadosEnPeriodo(periodoKey) {
-  ceotAyudLicCargarLocal_();
-  var ym = ceotAyudPeriodoYM(periodoKey);
-  if (!ym) return [];
-  var out = [];
-  CEOT_AYUD_LICENCIAS.forEach(function(l) {
-    if (l.anulada || !l.prof || !l.desde) return;
-    var hasta = l.hasta || l.desde;
-    if (ym >= l.desde && ym <= hasta && out.indexOf(l.prof) === -1) out.push(l.prof);
-  });
-  return out;
-}
-
 // Lo que queda en el fondo: ingresado por ayudantías cruzadas − extracciones.
 function ceotAyudCruzadaSaldo() {
   return ceotAyudCruzadaTotal() - ceotAyudExtraidoTotal();
@@ -1374,7 +1299,7 @@ async function procesarArchivosImport() {
     }
     impPeriodoActual = periodoKeyArchivo;
 
-    bill = billingDesdeRegistros(registros, { licenciados: ceotAyudLicenciadosEnPeriodo(periodoKeyArchivo) });
+    bill = billingDesdeRegistros(registros);
     var osdeBill = bill.osdeBill, difBill = bill.difBill;
     gasEqAjenoOsde = bill.gasEqAjenoOsde; gasEqAjenoDif = bill.gasEqAjenoDif;
     var ceotAyudantiaOsde = bill.ceotAyudantiaOsde, ceotAyudantiaDif = bill.ceotAyudantiaDif, ceotAyudantiaDetalle = bill.ceotAyudantiaDetalle;
