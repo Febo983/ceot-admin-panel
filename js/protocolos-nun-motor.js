@@ -482,6 +482,146 @@ async function pnOcrTexto(src, opts) {
   return (r && r.data && r.data.text) || "";
 }
 
+// ══════ CODIFICACIÓN SUGERIDA (texto → código NUN) ══════════════
+// Similitud TF-IDF entre el diagnóstico/procedimiento del protocolo y cada código del NUN 6ª ed.
+// Cada código se describe con su texto oficial + (si se pasan) los diagnósticos de órdenes
+// anteriores de la planilla de Cirugías que usaron ese código: así aprende cómo escribe la clínica.
+var PN_SINONIMOS = [
+  [/\bmanguito (hemostatic|neumatic)\w*/g, " "], [/\b(asepsia|antisepsia)\b/g, " "],
+  [/\bfx\b|\bfract\b/g, " fractura "], [/\brafi\b|\borif\b/g, " reduccion abierta osteosintesis "], [/\brcfi\b|\brcfp\b/g, " reduccion cerrada osteosintesis percutanea "],
+  [/\blca\b/g, " ligamento cruzado anterior "], [/\blcp\b/g, " ligamento cruzado posterior "], [/\blli\b|\blcm\b/g, " ligamento colateral medial "],
+  [/\b(vac|vaa|vas|avc|artroscopic\w*)\b/g, " artroscopia "], [/\b(atc|rtc|ptc)\b/g, " artroplastia reemplazo protesis total cadera "],
+  [/\b(atr|rtr|ptr|atk|tkr)\b/g, " artroplastia reemplazo protesis total rodilla "], [/\b(rth|ath|pth)\b/g, " artroplastia reemplazo protesis hombro "],
+  [/\b(meniscectom|menisectom)\w*/g, " menisco meniscectomia "], [/\bmenisc\w*/g, " menisco "],
+  [/\bmtts?\b/g, " metatarsiano "], [/\bmcf\b/g, " metacarpofalangica "], [/\bmtf\b/g, " metatarsofalangica "], [/\bif[pd]\b/g, " interfalangica "],
+  [/\bek\b|\bkirschner\b/g, " kirschner clavija enclavijado "], [/\bosteosint\w*/g, " osteosintesis "], [/\bmos\b/g, " material osteosintesis "],
+  [/\bcoxartrosis\b/g, " artrosis cadera coxartrosis "], [/\bgonartrosis\b/g, " artrosis rodilla gonartrosis "], [/\bomartrosis\b/g, " artrosis hombro "],
+  [/\b(reemplazo|artroplastia|protesis)\b/g, " reemplazo artroplastia protesis "], [/\b(rotura|ruptura)\b/g, " ruptura rotura lesion "],
+  [/\b(tutor|fijador) externo\b/g, " tutor fijador externo "], [/\bmanguito rotador\b/g, " manguito rotador "], [/\bstc\b/g, " sindrome tunel carpiano "],
+  [/\bclavo\b/g, " clavo endomedular enclavado "], [/\bplaca\b/g, " placa osteosintesis "], [/\btornillos?\b/g, " tornillo osteosintesis "],
+  [/\byeso\b|\bvalva\b/g, " yeso inmovilizacion "], [/\bhv\b/g, " hallux valgus "], [/\bdiafis\w*/g, " diafisaria "], [/\bmetafis\w*/g, " metafisaria "]
+];
+var PN_STOP = " de del la las los el en con por para sin una uno unos unas que se al y o a e u su sus lo le les es son fue ser como mas menos muy otro otra este esta estos estas ese esa paciente dr dra izquierdo izquierda derecho derecha lado cirugia quirurgico quirurgica protocolo fecha hora inicio fin edad dni anestesia anestesiologo cirujano ayudante general raquidea plexual sedacion tecnica diagnostico procedimiento realiza realizado realizada procede efectua previa posterior anterior incluye caso casos excluye segun hasta cada nivel niveles tipo tratamiento quirurgicos unico procedimientos campo campos esteril estéril hemostasia hemostatico isquemia cierre planos piel celular subcutaneo nylon vicryl vendaje compresivo aposito apositos posicion decubito supino prono control alta internacion evolucion indicaciones medicacion cefazolina profilaxis antibiotica previo bajo mediante luego finaliza finalizacion sin complicaciones intercurrencias ";
+function pnTokens(t) {
+  t = " " + pnNorm(t).replace(/[^a-z0-9ñ ]+/g, " ") + " ";
+  PN_SINONIMOS.forEach(function(s){ t = t.replace(s[0], s[1]); });
+  var out = [];
+  t.split(/\s+/).forEach(function(w) {
+    if (w.length < 3 || /^\d+$/.test(w) || PN_STOP.indexOf(" " + w + " ") >= 0) return;
+    if (w.length > 5 && /es$/.test(w)) w = w.slice(0, -2); else if (w.length > 4 && /s$/.test(w)) w = w.slice(0, -1);
+    out.push(w.slice(0, 7));
+  });
+  return out;
+}
+// Índice: { docs: {codigo: {tf}}, idf, n } — ejemplos: [{codigo, texto}] (órdenes anteriores)
+function pnIndiceCodigos(ejemplos) {
+  var docs = {}, df = {}, n = 0;
+  function sumar(cod, texto, peso) {
+    var d = docs[cod] || (docs[cod] = {});
+    pnTokens(texto).forEach(function(w){ d[w] = (d[w] || 0) + peso; });
+  }
+  (typeof NUN_CODIGOS !== "undefined" ? NUN_CODIGOS : []).forEach(function(c){ sumar(c.codigo, c.texto, 1); });
+  (ejemplos || []).forEach(function(e){ if (docs[e.codigo]) sumar(e.codigo, e.texto, 1); });
+  Object.keys(docs).forEach(function(c){ n++; Object.keys(docs[c]).forEach(function(w){ df[w] = (df[w] || 0) + 1; }); });
+  var idf = {}; Object.keys(df).forEach(function(w){ idf[w] = Math.log(1 + n / df[w]); });
+  var vec = {};
+  Object.keys(docs).forEach(function(c) {
+    var v = {}, norma = 0;
+    Object.keys(docs[c]).forEach(function(w){ var x = (1 + Math.log(docs[c][w])) * idf[w]; v[w] = x; norma += x * x; });
+    vec[c] = { v: v, norma: Math.sqrt(norma) || 1 };
+  });
+  return { vec: vec, idf: idf };
+}
+// kNN sobre órdenes anteriores + similitud con el texto del NUN
+function pnVec(tokens, idf) {
+  var q = {}, n = 0;
+  tokens.forEach(function(w){ if (idf[w]) q[w] = (q[w] || 0) + 1; });
+  Object.keys(q).forEach(function(w){ q[w] = (1 + Math.log(q[w])) * idf[w]; n += q[w] * q[w]; });
+  return { v: q, norma: Math.sqrt(n) || 1 };
+}
+function pnCos(a, b) { var s = 0; for (var w in a.v) if (b.v[w]) s += a.v[w] * b.v[w]; return s / (a.norma * b.norma); }
+function pnModeloCodigos(ejemplos) {
+  var base = pnIndiceCodigos(ejemplos);  // idf con todo el vocabulario
+  // Para comparar contra órdenes, el peso de cada palabra sale de cuán frecuente es ENTRE las órdenes
+  // (así "lesión", "interno", "rodilla" pesan poco y "cruzado" o "bimaleolar" mucho).
+  var lista = (ejemplos || []).filter(function(e){ return base.vec[e.codigo]; }).map(function(e){ return { codigo: e.codigo, toks: pnTokens(e.texto) }; });
+  var dfE = {}, nE = lista.length || 1, idfE = {};
+  lista.forEach(function(e){ e.toks.filter(function(w, i, a){ return a.indexOf(w) === i; }).forEach(function(w){ dfE[w] = (dfE[w] || 0) + 1; }); });
+  Object.keys(base.idf).forEach(function(w){ idfE[w] = dfE[w] ? Math.log(1 + nE / dfE[w]) : base.idf[w]; });
+  base.idfEj = idfE;
+  var ej = lista.map(function(e){ return { codigo: e.codigo, vec: pnVec(e.toks, idfE) }; });
+  var nun = pnIndiceCodigos([]);
+  return { base: base, nun: nun, ej: ej };
+}
+function pnTerminosRaros(indice, dfMax) {
+  var df = {}, out = {};
+  Object.keys(indice.vec).forEach(function(c){ Object.keys(indice.vec[c].v).forEach(function(w){ (df[w] = df[w] || []).push(c); }); });
+  Object.keys(df).forEach(function(w){ if (df[w].length <= dfMax) out[w] = df[w]; });
+  return out;
+}
+function pnPuntajesCodigos(texto, modelo, max, P) {
+  // Parámetros elegidos midiendo contra ~850 órdenes de la planilla (validación cruzada: ~69 % acierta
+  // el 1.º, ~80 % está entre los 3 primeros). cap: cada orden parecida extra del mismo código suma la mitad,
+  // para que el código más frecuente (artroscopía simple) no tape al que describe el texto.
+  P = P || { k: 7, wN: 1, wE: 1, wR: 0.2, df: 3, cap: 0.5 };
+  var toks = pnTokens(texto), qb = pnVec(toks, modelo.base.idfEj || modelo.base.idf), qn = pnVec(toks, modelo.nun.idf), sc = {};
+  Object.keys(modelo.nun.vec).forEach(function(c){ var s = pnCos(qn, modelo.nun.vec[c]); if (s > 0) sc[c] = P.wN * s; });
+  var vec = modelo.ej.map(function(e){ return { c: e.codigo, s: pnCos(qb, e.vec) }; }).filter(function(x){ return x.s > 0.05; });
+  vec.sort(function(a, b){ return b.s - a.s; });
+  var nv = {};
+  vec.slice(0, P.k).forEach(function(x){ sc[x.c] = (sc[x.c] || 0) + P.wE * x.s * (P.cap ? Math.pow(P.cap, nv[x.c] || 0) : 1); nv[x.c] = (nv[x.c] || 0) + 1; });
+  // Términos distintivos (aparecen en pocos códigos del NUN: "bimaleolar", "pilon", "cruzado"…): suman
+  // aunque las órdenes parecidas tiren hacia el código más frecuente.
+  if (P.wR) {
+    var raros = modelo.raros || (modelo.raros = pnTerminosRaros(modelo.nun, P.df || 3));
+    Object.keys(qn.v).forEach(function(w){ (raros[w] || []).forEach(function(c){ sc[c] = (sc[c] || 0) + P.wR; }); });
+  }
+  var res = Object.keys(sc).map(function(c){ return { codigo: c, score: sc[c], vecinos: nv[c] || 0 }; });
+  res.sort(function(a, b){ return b.score - a.score; });
+  return res.slice(0, max || 5);
+}
+// Zona anatómica → región NUN (raíces de pnTokens). Solo términos sin ambigüedad entre regiones.
+var PN_ANATOMIA = {
+  MS: "hombro clavicu escapul acromio humero humeral codo olecran radio radial cubito cubital antebra muneca carpo carpian escafoi mano pulgar metacar tenar manguit rotador bicipit epicond tunel dupuytr quervai rizartr supraes glenoi gatillo resorte",
+  PC: "cadera pelvis pelvian acetabu iliaco coxartr trocant pubis isquion subcapi intertro",
+  RO: "rodilla rotula patela patelar menisco menisca cruzado platill gonartr tibiofe condral genu",
+  PP: "tobillo pie tarso tarsal tarsian astraga calcane metatar hallux aquiles maleolo maleola bimaleo trimale pilon perone encarna plantar sindesm morton juanete",
+  CO: "columna vertebr lumbar cervica disco discal espondi cifosi escolio laminec foramin"
+};
+var PN_ANAT_IDX = (function() { var m = {}; Object.keys(PN_ANATOMIA).forEach(function(r){ PN_ANATOMIA[r].split(" ").forEach(function(w){ m[w.slice(0, 7)] = r; }); }); return m; })();
+function pnRegionesTexto(tokens) {
+  var c = {}; tokens.forEach(function(w){ var r = PN_ANAT_IDX[w]; if (r) c[r] = (c[r] || 0) + 1; });
+  return c;
+}
+// Sugerencia final: [{ codigo, complejidad, texto, score, vecinos, region }] — vecinos = órdenes parecidas con ese código.
+// Si el texto nombra una zona del cuerpo, baja los códigos de otras regiones.
+function pnPuntajesConRegion(texto, modelo, max, regTexto) {
+  var r = pnPuntajesCodigos(texto, modelo, max), reg = pnRegionesTexto(pnTokens(regTexto || texto)), regs = Object.keys(reg);
+  if (regs.length) {
+    var top = Math.max.apply(null, regs.map(function(k){ return reg[k]; }));
+    r.forEach(function(x) { var n = reg[x.codigo.slice(0, 2)] || 0; x.score *= n === top ? 1 : (n ? 0.8 : 0.45); });
+    r.sort(function(a, b){ return b.score - a.score; });
+  }
+  return r;
+}
+// Sugerencia final (máx. `max`). Si el protocolo describe más de una práctica por la misma vía,
+// la de mayor complejidad aparece entre las alternativas: la app avisa la NP 1b y el médico elige.
+// (Se probó elegirla sola por frases y se equivocaba en cadera y tobillo: queda a criterio humano.)
+function pnSugerirCodigos(texto, modelo, max) {
+  modelo = modelo || pnSugerirCodigos._base || (pnSugerirCodigos._base = pnModeloCodigos([]));
+  var r = pnPuntajesConRegion(texto, modelo, 40);
+  var out = r.slice(0, max || 5).map(function(x) {
+    var c = (typeof NUN_INDEX !== "undefined" && NUN_INDEX[x.codigo]) || {};
+    return { codigo: x.codigo, complejidad: c.complejidad, texto: c.texto || "", region: x.codigo.slice(0, 2), score: x.score, vecinos: x.vecinos || 0 };
+  });
+  return out;
+}
+// Órdenes de la planilla con un solo código → ejemplos para el modelo (diagnóstico + materiales)
+function pnEjemplosDePlanilla(filas) {
+  return (filas || []).filter(function(r){ return (r.codigos || []).length === 1 && (r.dx || "").length > 3; })
+    .map(function(r){ return { codigo: r.codigos[0], texto: r.dx + " " + (r.materiales || "") }; });
+}
+
 // ══════════════════════════════════════════════════════════════════
 // REVISIÓN PREVIA — lo que ve el médico en la app del celular
 // La pregunta no es "¿se facturó bien?" sino "¿lo que está escrito alcanza para
@@ -544,9 +684,22 @@ function pnRevisar(texto, opts) {
   var deLaOrden = {};
   if (fila) {
     if (d.edad == null && fila.edad != null) { d.edad = fila.edad; deLaOrden.edad = true; }
-    if (!(d.codigos || []).length && (fila.codigos || []).length) { d.codigos = fila.codigos.slice(); deLaOrden.codigos = true; }
     if (!d.fecha && fila.fecha) { d.fecha = fila.fecha; deLaOrden.fecha = true; }
   }
+  // La edad casi nunca está en el protocolo: se carga a mano (opts.edad) o sale de la orden
+  if (opts.edad != null && opts.edad !== "" && !isNaN(+opts.edad)) { d.edad = +opts.edad; deLaOrden.edad = false; }
+
+  // ── Codificación: qué código corresponde a lo descripto (NUN 6ª ed. + órdenes parecidas)
+  var escritos = (p.datos.codigos || []).slice();
+  var sugeridos = pnSugerirCodigos([d.diagnostico || "", d.operacion || "", texto || ""].join("\n"), opts.modelo, 4);
+  var enTop = function(c){ return sugeridos.some(function(x){ return x.codigo === c; }); };
+  var ordenCod = fila && (fila.codigos || [])[0];
+  var origen = null;
+  if (opts.codigo) { d.codigos = [opts.codigo]; origen = "elegido"; }
+  else if (escritos.length) origen = "protocolo";
+  else if (ordenCod && enTop(ordenCod)) { d.codigos = fila.codigos.slice(); origen = "orden"; }
+  else if (sugeridos.length) { d.codigos = [sugeridos[0].codigo]; origen = "sugerido"; }
+  else if (ordenCod) { d.codigos = fila.codigos.slice(); origen = "orden"; }
   var res = pnEvaluar(d, {}, { feriados: opts.feriados });
   var it = {}; res.items.forEach(function(x){ it[x.clave] = x; });
   var txCod = pnNorm(res.codigos.map(function(c){ return c.texto || ""; }).join(" "));
@@ -562,8 +715,6 @@ function pnRevisar(texto, opts) {
     var dur = ((+hf[0] * 60 + +hf[1]) - (+hi[0] * 60 + +hi[1]) + 1440) % 1440;
     if (dur > 10 * 60) add("revisar", "horas", "Duración rara: " + Math.floor(dur / 60) + " h " + (dur % 60) + " min", "Inicio " + d.horaInicio + " → fin " + d.horaFin + ". ¿Están bien escritas (o bien leídas)?");
   }
-  if (d.edad == null) add("falta", "edad", "Falta la edad o la fecha de nacimiento", "Hasta 10 años o más de 65 corresponde +20% (edad extrema).", "Edad: __ años");
-  else if (deLaOrden.edad) add("revisar", "edad", "La edad no está en el protocolo", "Se tomó de la orden (" + d.edad + " años). Si el auditor no la ve en la historia clínica, puede objetar la edad extrema.");
   if (!d.diagnostico) add("falta", "diagnostico", "No encontré el diagnóstico", "Escribilo con la etiqueta “Diagnóstico:” — es lo primero que mira el auditor para validar el código.", "Diagnóstico: ");
   var hayDescripcion = !!d.operacion || /\b(descripcion|tecnica( quirurgica| operatoria)?|procedimiento|se realiza|se procede|se efectua|se coloca)\b/.test(txt);
   if (!hayDescripcion) add("falta", "descripcion", "No encontré la descripción de la técnica", "El protocolo tiene que describir qué se hizo (abordaje, gestos, implantes). Sin eso el código no se sostiene.");
@@ -575,9 +726,8 @@ function pnRevisar(texto, opts) {
   // ── 2. Código NUN
   var malos = pnCodigosInexistentes(txt);
   if (malos.length) add("revisar", "codigos", "Código que no existe en el NUN 6ª ed.: " + malos.join(", "), "¿Está mal escrito o la foto se leyó mal? Revisalo.");
-  if (!(d.codigos || []).length) add("revisar", "codigos", "No figura el código NUN", "Sin código no puedo saber si el injerto o la reintervención ya están incluidos ni cuántos ayudantes corresponden.");
-  else if (deLaOrden.codigos) add("ok", "codigos", "Código de la orden: " + d.codigos.join(", "), "No está escrito en el protocolo; se usó el de la planilla de Cirugías.");
-  else add("ok", "codigos", "Código: " + res.codigos.map(function(c){ return c.codigo + (c.complejidad ? " (C" + c.complejidad + ")" : ""); }).join(", "), res.codigos.map(function(c){ return c.texto; }).filter(Boolean).join(" · "));
+  if (escritos.length && sugeridos.length && !opts.codigo && !enTop(escritos[0]))
+    add("revisar", "codigos", "El código escrito (" + escritos[0] + ") no se parece a lo descripto", "Por la descripción corresponde más " + sugeridos[0].codigo + " (C" + sugeridos[0].complejidad + "). Revisá cuál es el correcto.");
 
   // ── 3. Adicionales
   // Emergencia (NS 3): no alcanza con escribir "urgencia"
@@ -601,7 +751,7 @@ function pnRevisar(texto, opts) {
     else add("plata", "injerto", "Injerto " + { autologo: "autólogo +25%", banco: "de banco +15%", sustituto: "sustituto óseo +5%" }[d.injerto], ev.injerto || "");
     if (d.injerto === "banco" && !/\blote\b|rotulo|sticker|etiqueta|trazabilidad/.test(txt)) add("justificar", "injerto", "Injerto de banco sin lote", "Agregá el lote o rótulo del banco de tejidos (y pegá el sticker en la historia clínica).", "Injerto óseo de banco de tejidos, lote N° ____.");
     if (d.injerto === "autologo" && !/cresta|iliac|peron|tibia|olecranon|radio distal|local/.test(txt)) add("justificar", "injerto", "Injerto autólogo: falta el sitio dador", "Indicá de dónde se tomó (cresta ilíaca, local, etc.).", "Injerto óseo autólogo de [sitio dador].");
-  } else if (pnMenciona(txt, [/\binjerto\b/])) {
+  } else if (pnMenciona(txt, [/\binjerto\b(?! (de )?(tendon|tendinoso|isquiotib|semitend|recto|cuadricip|hueso[- ]tendon|piel|grasa))/])) {
     add("justificar", "injerto", "Mencionás injerto pero no el tipo", "Cada tipo paga distinto: autólogo +25%, de banco +15%, sustituto óseo +5%.", "Injerto óseo [autólogo de … / de banco de tejidos, lote … / sustituto óseo (marca)].");
   } else if (injEsp) {
     add("justificar", "injerto", "El código incluye injerto y el protocolo no lo describe", "Si el código elegido lleva injerto, el protocolo tiene que mencionarlo.");
@@ -641,7 +791,8 @@ function pnRevisar(texto, opts) {
   var cuenta = {}; PN_NIVELES.forEach(function(n){ cuenta[n] = 0; });
   H.forEach(function(h){ cuenta[h.nivel]++; });
   H.sort(function(a, b){ return PN_NIVELES.indexOf(a.nivel) - PN_NIVELES.indexOf(b.nivel); });
-  return { datos: d, evid: ev, res: res, lado: lado, hallazgos: H, cuenta: cuenta, totalPct: res.totalPct, fila: fila, cruce: cruce, deLaOrden: deLaOrden };
+  return { datos: d, evid: ev, res: res, lado: lado, hallazgos: H, cuenta: cuenta, totalPct: res.totalPct, fila: fila, cruce: cruce, deLaOrden: deLaOrden,
+    sugeridos: sugeridos, escritos: escritos, codigoOrigen: origen };
 }
 
 // Orden (planilla) vs protocolo: lo pedido tiene que estar escrito; lo escrito y no pedido se avisa.
@@ -670,7 +821,7 @@ function pnCruzarFila(fila, d, res, lado, H) {
   else if (!c.edad && it.edad.aplica && !(c.urg && it.emergencia.aplica)) add("plata", "edad", "Corresponde edad extrema (+20%) y la orden no la pide", "Paciente de " + d.edad + " años. Avisá a la secretaría.");
   if (fila.edad != null && d.edad != null && Math.abs(fila.edad - d.edad) > 1) add("revisar", "edad2", "Edad distinta: orden " + fila.edad + " / protocolo " + d.edad, "Una de las dos está mal.");
   var cp = (d.codigos || []).slice().sort().join(","), co = (fila.codigos || []).slice().sort().join(",");
-  if (cp && co && cp !== co) add("revisar", "codigos", "Código distinto: orden " + fila.codigos.join(", ") + " / protocolo " + d.codigos.join(", "), "La facturación sale con el de la orden: que coincidan.");
+  if (cp && co && cp !== co) add("revisar", "codigos", "Código distinto: la orden pide " + fila.codigos.join(", ") + " y lo descripto corresponde a " + d.codigos.join(", "), "La facturación sale con el de la orden: que coincidan.");
   var lo = pnLado(pnNorm(fila.lado || ""));
   if (lo && lado && lo !== lado && lado !== "ambos" && lo !== "ambos") add("revisar", "lado", "Lado distinto: orden “" + fila.lado + "” / protocolo " + ({ der: "derecho", izq: "izquierdo", bilateral: "bilateral" }[lado]), "Revisá cuál es el correcto.");
   return { pedidoPct: fila.pedidoPct, cmp: pnComparar(res.totalPct, fila.pedidoPct) };
@@ -709,5 +860,5 @@ function pnSugerirFilas(texto, datos, filas) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { pnParsear: pnParsear, pnEvaluar: pnEvaluar, pnHorario: pnHorario, pnComparar: pnComparar, pnFilaPlanilla: pnFilaPlanilla,
-    pnEvaluarFila: pnEvaluarFila, pnFechaLibre: pnFechaLibre, pnRevisar: pnRevisar, pnFilasDelDr: pnFilasDelDr, pnSugerirFilas: pnSugerirFilas, pnLado: pnLado };
+    pnEvaluarFila: pnEvaluarFila, pnFechaLibre: pnFechaLibre, pnRevisar: pnRevisar, pnSugerirCodigos: pnSugerirCodigos, pnModeloCodigos: pnModeloCodigos, pnEjemplosDePlanilla: pnEjemplosDePlanilla, pnFilasDelDr: pnFilasDelDr, pnSugerirFilas: pnSugerirFilas, pnLado: pnLado };
 }

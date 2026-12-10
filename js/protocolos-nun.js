@@ -107,6 +107,7 @@ function pnRepintar() {
   } else {
     h += '<div class="pn-aviso pn-falta">No se encontró código NUN en el protocolo. Cargalo arriba: sin código no se puede saber si el injerto/reintervención ya está incluido ni cuántos ayudantes corresponden.</div>';
   }
+  if (pnActual.texto) h += pnSugeridosHtml(d);
   if (d.diagnostico || d.operacion) h += '<div style="font-size:.72rem;color:#6b6a5a;margin-bottom:6px">' + (d.diagnostico ? '<div><b>Dx:</b> ' + pnEsc(d.diagnostico) + '</div>' : '') + (d.operacion ? '<div><b>Op:</b> ' + pnEsc(d.operacion) + '</div>' : '') + '</div>';
 
   // Tabla de adicionales
@@ -154,11 +155,31 @@ function pnRepintar() {
   root.innerHTML = h;
 }
 
+// Codificación sugerida por la descripción (texto del NUN + órdenes de la planilla, si ya se abrió)
+var pnModeloCache = null;
+function pnModelo() {
+  if (!pnPlan) return null;
+  if (!pnModeloCache || pnModeloCache.ts !== pnPlan.ts) pnModeloCache = { ts: pnPlan.ts, m: pnModeloCodigos(pnEjemplosDePlanilla(pnPlan.filas)) };
+  return pnModeloCache.m;
+}
+function pnSugeridosHtml(d) {
+  var sug;
+  try { sug = pnSugerirCodigos([d.diagnostico || "", d.operacion || "", pnActual.texto].join("\n"), pnModelo(), 4); } catch (e) { return ""; }
+  if (!sug.length) return "";
+  var act = (d.codigos || [])[0];
+  return '<div style="font-size:.72rem;margin:-2px 0 8px;display:flex;flex-wrap:wrap;gap:5px;align-items:center"><span style="color:#6b6a5a;font-weight:700">Por la descripción corresponde:</span>'
+    + sug.map(function(x, i) {
+      var on = x.codigo === act;
+      return '<button class="deb-btn" style="font-size:.7rem;padding:3px 8px' + (on ? ';border-color:#16a34a;color:#16a34a' : '') + '" title="' + pnEsc(x.texto) + '" onclick="pnSetCampo(\'codigos\',\'' + x.codigo + '\')">' + (on ? '✓ ' : '') + x.codigo + ' · C' + x.complejidad + (x.vecinos ? ' · ' + x.vecinos + ' órd.' : '') + '</button>';
+    }).join("")
+    + (pnPlan ? '' : '<span style="color:#9a8c78">(abrí la Planilla de Cirugías para afinar con órdenes anteriores)</span>') + '</div>';
+}
+
 // Lo mismo que ve el médico en la app (protocolo/): qué falta escribir o justificar en el protocolo
 var PN_PREV_NIVEL = { falta: ["#b13a2c", "Corregir"], justificar: ["#92610f", "Justificar"], plata: ["#8a5f17", "Adicional"], revisar: ["#6b6a5a", "Revisar"], ok: ["#166534", "OK"] };
 function pnRevisionPreviaHtml() {
   var rv;
-  try { rv = pnRevisar(pnActual.texto, { fila: pnActual.fila }); } catch (e) { return ""; }
+  try { rv = pnRevisar(pnActual.texto, { fila: pnActual.fila, modelo: pnModelo(), codigo: (pnActual.datos.codigos || [])[0] || null, edad: pnActual.datos.edad }); } catch (e) { return ""; }
   var c = rv.cuenta, hs = rv.hallazgos.filter(function(x){ return x.nivel !== "ok"; });
   var h = '<details style="margin-top:10px;border:1px solid #d9d0b8;border-radius:8px;padding:8px 12px"' + (c.falta || c.justificar ? " open" : "") + '>'
     + '<summary style="cursor:pointer;font-size:.78rem;font-weight:700">📱 Revisión previa del protocolo (lo que ve el médico en la app) — '

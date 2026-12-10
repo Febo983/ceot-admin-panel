@@ -1,9 +1,13 @@
 // protocolo/app.js — App de los médicos: revisión del protocolo quirúrgico antes de cerrarlo.
 // El médico saca foto de la pantalla con el protocolo recién cargado; la foto se lee en el
 // teléfono (OCR, no se sube a ningún lado) y el motor compartido con el panel
-// (js/protocolos-nun-motor.js) dice qué falta escribir, qué hay que justificar y qué
-// adicionales NUN corresponden. Si se vincula con la orden de la planilla de Cirugías,
-// compara lo pedido con lo que el protocolo sostiene.
+// (js/protocolos-nun-motor.js) dice:
+//   1. qué código NUN 6ª ed. corresponde a lo descripto (texto del NUN + órdenes parecidas
+//      de la planilla de Cirugías), con alternativas para elegir;
+//   2. qué Normas Primarias y Secundarias se suman (fecha y hora → horario; la edad casi
+//      nunca está en el protocolo: sale de la orden o se carga a mano);
+//   3. qué falta escribir o justificar para que no lo debiten.
+// Si se vincula con la orden de la planilla, compara lo pedido con lo que corresponde.
 // Ingreso: el mismo de Portal Profesionales (apellido + matrícula, Script de Liquidación).
 
 var PA_LOGIN_URL = "https://script.google.com/macros/s/AKfycbyTQSTf6gQEXFZYgrI2MPnS8RcxKOy7M-C-UD4PZsNtqtse8iK_Jy46oK-yFAAJ8kt3yw/exec"; // = LIQUIDACION_ENDPOINT (js/datos.js)
@@ -30,6 +34,9 @@ var pa = {
   editando: false,
   ts: null,          // id del análisis actual (historial)
   plan: null,        // { filas, ts } planilla completa
+  modelo: null,      // modelo de codificación (NUN + órdenes de la planilla)
+  codigo: "",        // código elegido a mano entre las sugerencias ("" = automático)
+  edad: "",          // edad cargada a mano (el protocolo no la trae)
   planErr: "",
   planCargando: false,
   ordQ: "", ordDr: "",
@@ -164,7 +171,7 @@ function filasMias() {
   var ap = apellidoDr();
   return ap ? pnFilasDelDr(pa.plan.filas, ap) : pa.plan.filas;
 }
-function analizar() {
+function analizar(sinScroll) {
   if (!pa.texto) return;
   var base = pnParsear(pa.texto).datos;
   // Vinculación automática con la orden si hay una sola candidata clara
@@ -172,10 +179,10 @@ function analizar() {
     var sug = pnSugerirFilas(pa.texto, base, filasMias());
     if (sug.length && sug[0].score >= 80 && (!sug[1] || sug[1].score < sug[0].score - 20)) pa.fila = sug[0].fila;
   }
-  pa.rev = pnRevisar(pa.texto, { fila: pa.fila });
+  pa.rev = pnRevisar(pa.texto, { fila: pa.fila, modelo: pa.modelo, codigo: pa.codigo || null, edad: pa.edad });
   guardarHist();
   render();
-  window.scrollTo(0, 0);
+  if (!sinScroll) window.scrollTo(0, 0);
 }
 function vincular(idx) {
   pa.fila = (pa.plan && pa.plan.filas || []).filter(function(r){ return r.idx === idx; })[0] || null;
@@ -186,12 +193,13 @@ function desvincular() { pa.fila = null; pa.sinOrden = true; if (pa.texto) anali
 function nuevo(silencioso) {
   pa.fotos.forEach(function(f){ URL.revokeObjectURL(f.url); });
   pa.fotos = []; pa.texto = ""; pa.rev = null; pa.fila = null; pa.sinOrden = false; pa.editando = false; pa.ts = null; pa.error = "";
+  pa.codigo = ""; pa.edad = "";
   if (!silencioso) { render(); window.scrollTo(0, 0); }
 }
 // Después de corregir el protocolo en la PC: nueva foto, misma orden vinculada
 function volverASacar() {
-  var fila = pa.fila;
-  nuevo(true); pa.fila = fila;
+  var fila = pa.fila, edad = pa.edad;
+  nuevo(true); pa.fila = fila; pa.edad = edad;
   render(); window.scrollTo(0, 0);
 }
 function editarTexto() { pa.editando = true; render(); }
@@ -210,6 +218,7 @@ function cargarPlanilla(forzar) {
     pa.planCargando = false;
     if (!x) { pa.planErr = err || "No se pudo leer la planilla de Cirugías."; render(); return; }
     pa.plan = x;
+    try { pa.modelo = pnModeloCodigos(pnEjemplosDePlanilla(x.filas)); } catch (e) { pa.modelo = null; }
     if (pa.texto && !pa.fila && !pa.sinOrden) analizar(); else render();
   });
 }
@@ -220,13 +229,14 @@ function guardarHist() {
   if (!pa.rev || !pa.ts) return;
   var d = pa.rev.datos, h = hist().filter(function(x){ return x.ts !== pa.ts; });
   h.unshift({ ts: pa.ts, paciente: d.paciente || (pa.fila && pa.fila.paciente) || "", fecha: d.fecha || "", codigos: d.codigos || [],
-    cuenta: pa.rev.cuenta, total: pa.rev.totalPct, texto: pa.texto.slice(0, 15000), filaIdx: pa.fila ? pa.fila.idx : null });
+    cuenta: pa.rev.cuenta, total: pa.rev.totalPct, texto: pa.texto.slice(0, 15000), filaIdx: pa.fila ? pa.fila.idx : null,
+    codigo: pa.codigo, edad: pa.edad });
   try { localStorage.setItem(PA_HIST_KEY, JSON.stringify(h.slice(0, PA_HIST_MAX))); } catch (e) {}
 }
 function abrirHist(ts) {
   var x = hist().filter(function(y){ return y.ts === ts; })[0]; if (!x) return;
   nuevo(true);
-  pa.texto = x.texto; pa.ts = x.ts; pa.tab = "revisar";
+  pa.texto = x.texto; pa.ts = x.ts; pa.tab = "revisar"; pa.codigo = x.codigo || ""; pa.edad = x.edad || "";
   if (x.filaIdx != null && pa.plan) pa.fila = pa.plan.filas.filter(function(r){ return r.idx === x.filaIdx; })[0] || null;
   if (x.filaIdx == null) pa.sinOrden = true;
   analizar();
@@ -238,13 +248,17 @@ function borrarHist(ts) {
 }
 
 // ══════ enviar a administración ═════════════════════════════════
+var PA_ORIGEN = { elegido: "elegido a mano", protocolo: "escrito en el protocolo", orden: "el de la orden", sugerido: "sugerido por la descripción" };
 var PA_NIVEL_TXT = { falta: "CORREGIR", justificar: "JUSTIFICAR", plata: "ADICIONAL", revisar: "REVISAR", ok: "OK" };
 function resumenTexto(conProtocolo) {
   var r = pa.rev, d = r.datos, c = r.cuenta, L = [];
   L.push("Revisión de protocolo — " + nombreUsuario());
   L.push("Paciente: " + (d.paciente || (pa.fila && pa.fila.paciente) || "—") + " · Fecha cx: " + (fFecha(d.fecha) || "—") + " · Código: " + ((d.codigos || []).join(", ") || "—"));
   if (pa.fila) L.push("Orden (planilla, fila " + pa.fila.idx + "): " + pa.fila.nunTxt + (pa.fila.pedidoPct ? " — pide +" + pa.fila.pedidoPct + "%" : ""));
-  L.push("Resultado: " + c.falta + " a corregir, " + c.justificar + " a justificar. El protocolo sostiene +" + r.totalPct + "% de recargo.");
+  var cu = r.res.codigo;
+  L.push("Codificación: " + (cu ? cu.codigo + " (C" + cu.complejidad + ") " + cu.texto : "sin código") + " — " + (PA_ORIGEN[r.codigoOrigen] || ""));
+  L.push("Normas: " + (r.res.items.filter(function(x){ return x.aplica && !x.excluida; }).map(function(x){ return x.norma + " " + x.titulo + " +" + x.pct + "%"; }).join(" · ") || "ninguna") + " → +" + r.totalPct + "% sobre el código.");
+  L.push("Documentación: " + c.falta + " a corregir, " + c.justificar + " a justificar.");
   L.push("");
   r.hallazgos.filter(function(h){ return h.nivel !== "ok"; }).forEach(function(h) {
     L.push("[" + PA_NIVEL_TXT[h.nivel] + "] " + h.titulo + (h.detalle ? " — " + h.detalle : ""));
@@ -364,47 +378,94 @@ var PA_GRUPOS = [
   { n: "revisar",    t: "Para revisar",                i: "?" },
   { n: "ok",         t: "Está bien",                   i: "✓" }
 ];
+function elegirCodigo(c) { pa.codigo = c; analizar(true); }
+function setEdad(v) { pa.edad = String(v || "").replace(/\D/g, "").slice(0, 3); analizar(true); }
+
+// Hallazgos "plata" que ya se ven en la tabla de normas: no se repiten abajo
+var PA_EN_TABLA = { edad: 1, horario: 1, injerto: 1, reint: 1, doblevia: 1, emergencia: 1 };
 function htmlResultado() {
-  var r = pa.rev, c = r.cuenta, d = r.datos;
-  var cls = c.falta ? "mal" : (c.justificar ? "medio" : "bien");
-  var v1 = c.falta ? "✕ Corregí " + c.falta + " cosa" + (c.falta > 1 ? "s" : "") + " antes de cerrar"
-    : c.justificar ? "! Falta justificar " + c.justificar + (c.justificar > 1 ? " adicionales" : " adicional")
-    : "✓ El protocolo está completo";
-  var h = '<div class="ver ' + cls + '"><div class="v1">' + v1 + '</div>'
-    + '<div class="v2">Recargo que sostiene el protocolo: <span class="pct">+' + r.totalPct + '%</span>'
-    + (r.cruce && r.fila.pedidoPct != null ? '<br>La orden pide <b class="num">+' + r.fila.pedidoPct + '%</b>' + (r.cruce.cmp && r.cruce.cmp.tipo !== "ok"
-        ? (r.cruce.cmp.tipo === "exceso" ? ' → <b style="color:var(--negative)">pide ' + (r.fila.pedidoPct - r.totalPct) + '% más de lo que el protocolo justifica</b>'
-                                         : ' → <b style="color:#8a5f17">el protocolo justifica ' + (r.totalPct - r.fila.pedidoPct) + '% más</b>') : ' ✓') : '')
-    + '</div></div>';
+  var r = pa.rev, c = r.cuenta, d = r.datos, res = r.res, cu = res.codigo;
+  var h = "";
+
+  // ── 1. Codificación
+  h += '<div class="card"><h2>Codificación NUN 6ª ed.</h2>';
+  if (cu) {
+    h += '<div class="cod"><div class="cc num">' + esc(cu.codigo) + '</div><div class="cx">C' + esc(cu.complejidad) + ' · ' + esc(NUN_REGIONES[cu.codigo.slice(0, 2)] || "") + '</div></div>'
+      + '<div class="small" style="margin-top:4px">' + esc(cu.texto) + '</div>'
+      + '<div class="tiny dim" style="margin-top:4px">' + esc(PA_ORIGEN[r.codigoOrigen] || "")
+      + (function(){ var s0 = (r.sugeridos || []).filter(function(x){ return x.codigo === cu.codigo; })[0]; return s0 && s0.vecinos ? ' · usado en ' + s0.vecinos + ' orden' + (s0.vecinos > 1 ? 'es' : '') + ' parecida' + (s0.vecinos > 1 ? 's' : '') : ''; })()
+      + (pa.codigo ? ' · <a href="#" onclick="elegirCodigo(\'\');return false">volver al automático</a>' : '') + '</div>';
+  } else h += '<div class="aviso">No pude deducir el código: el texto leído no tiene diagnóstico ni procedimiento reconocibles. <a href="#" onclick="editarTexto();return false">Corregí el texto</a>.</div>';
+  var alt = (r.sugeridos || []).filter(function(x){ return !cu || x.codigo !== cu.codigo; }).slice(0, 3);
+  if (r.escritos.length && cu && r.escritos[0] !== cu.codigo && !alt.some(function(x){ return x.codigo === r.escritos[0]; }) && NUN_INDEX[r.escritos[0]]) {
+    var e0 = NUN_INDEX[r.escritos[0]]; alt.unshift({ codigo: e0.codigo, complejidad: e0.complejidad, texto: e0.texto, region: e0.codigo.slice(0, 2), escrito: true });
+  }
+  if (alt.length) {
+    h += '<div class="gt" style="font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px;color:var(--ink-dim)">Otras opciones</div>';
+    alt.forEach(function(x) {
+      var np1 = cu && x.region === cu.codigo.slice(0, 2) && x.complejidad > cu.complejidad;
+      h += '<div class="alt"><div style="flex:1"><b class="num">' + esc(x.codigo) + '</b> <span class="tiny dim">C' + esc(x.complejidad) + (x.escrito ? ' · escrito en el protocolo' : '') + (x.vecinos ? ' · ' + x.vecinos + ' orden' + (x.vecinos > 1 ? 'es' : '') + ' parecida' + (x.vecinos > 1 ? 's' : '') : '') + '</span>'
+        + '<div class="tiny">' + esc(x.texto) + '</div>'
+        + (np1 ? '<div class="tiny" style="color:#8a5f17;margin-top:2px">Si además hiciste esto por la misma vía, se factura el de mayor complejidad (NP 1b).</div>' : '') + '</div>'
+        + '<button class="btn sm" onclick="elegirCodigo(\'' + x.codigo + '\')">Usar</button></div>';
+    });
+  }
+  if (!pa.modelo) h += '<div class="tiny dim" style="margin-top:8px">' + (pa.planCargando ? 'Cargando las órdenes de la planilla para afinar la sugerencia…' : 'Sugerencia solo con el texto del NUN (sin la planilla de Cirugías es menos precisa).') + '</div>';
+  h += '</div>';
+
+  // ── 2. Normas primarias y secundarias
+  var it = {}; res.items.forEach(function(x){ it[x.clave] = x; });
+  var fila = function(x, extra) {
+    var si = x.aplica && !x.excluida;
+    return '<tr class="' + (si ? 'si' : '') + '"><td class="nn">' + esc(x.norma) + '</td><td><div class="nt">' + esc(x.titulo) + '</div><div class="tiny dim">' + esc(x.detalle) + '</div>' + (extra || '') + '</td>'
+      + '<td class="np num">' + (x.excluida ? '<span class="tiny">no acumula</span>' : si ? '+' + x.pct + '%' : '—') + '</td></tr>';
+  };
+  var edadIn = '<div class="edad"><label for="inEdad" style="margin:0">Edad</label><input id="inEdad" type="text" inputmode="numeric" maxlength="3" value="' + esc(pa.edad !== "" ? pa.edad : (d.edad != null ? d.edad : "")) + '" placeholder="—" onchange="setEdad(this.value)"><span class="tiny dim">años' + (r.deLaOrden.edad ? ' (de la orden)' : (d.edad == null ? ' · no está en el protocolo: cargala si la sabés' : '')) + '</span></div>';
+  h += '<div class="card"><h2>Normas NUN</h2><table class="nor"><tbody>'
+    + '<tr class="sub"><td colspan="3">Primarias</td></tr>' + fila(it.reint) + fila(it.injerto) + fila(it.doblevia)
+    + '<tr class="sub"><td colspan="3">Secundarias</td></tr>' + fila(it.edad, edadIn)
+    + fila(it.horario, '<div class="tiny" style="margin-top:2px">Fecha ' + (d.fecha ? esc(fFecha(d.fecha)) : '<b style="color:var(--negative)">no figura</b>') + ' · inicio ' + (d.horaInicio ? esc(d.horaInicio) + ' h' : '<b style="color:var(--negative)">no figura</b>') + '</div>')
+    + fila(it.emergencia) + fila(it.radio)
+    + '<tr class="tot"><td colspan="2">Recargo sobre el código</td><td class="np num">+' + r.totalPct + '%</td></tr>'
+    + '</tbody></table>'
+    + '<div class="small" style="margin-top:8px"><b>Ayudantes:</b> ' + esc(res.ayudantes.detalle) + (res.ayudantes.cantidad ? ' En el protocolo figura' + (res.ayudantes.cantidad > 1 ? 'n ' : ' ') + res.ayudantes.cantidad + '.' : ' En el protocolo no figuran.') + '</div>'
+    + (res.ayudantes.alerta ? '<div class="small" style="color:var(--negative)">' + esc(res.ayudantes.alerta) + '</div>' : '')
+    + '<div class="tiny dim" style="margin-top:6px">NP 1: una sola complejidad por intervención (si hubo varias prácticas por la misma vía, la de mayor valor). NP 2a: intervenciones por distintas vías y patologías se facturan al 100% cada una.</div>';
+  if (r.cruce && r.fila.pedidoPct != null) {
+    var dif = r.totalPct - r.fila.pedidoPct;
+    h += '<div class="' + (dif === 0 ? 'okbox' : 'aviso') + '" style="margin-top:8px">La orden pide <b class="num">' + esc(r.fila.nunTxt || "") + '</b> → +' + r.fila.pedidoPct + '%. '
+      + (dif === 0 ? 'Coincide con lo que corresponde.' : dif > 0 ? 'Corresponde ' + dif + '% más: avisá a la secretaría.' : 'Pide ' + (-dif) + '% más de lo que el protocolo justifica: lo pueden debitar.') + '</div>';
+  }
+  h += '</div>';
 
   h += '<div class="card">' + htmlOrdenVinculada() + '</div>';
 
-  // Datos leídos
-  var dato = function(lbl, v) { return '<div><b>' + lbl + '</b>' + (v ? esc(v) : '<span class="vacio">no figura</span>') + '</div>'; };
-  var ladoTxt = { der: "Derecho", izq: "Izquierdo", bilateral: "Bilateral", ambos: "Der. e izq." }[r.lado] || "";
-  h += '<div class="card"><h2>Lo que leí</h2><div class="datos">'
-    + dato("Paciente", d.paciente) + dato("Fecha", fFecha(d.fecha) + (r.deLaOrden.fecha ? " (de la orden)" : ""))
-    + dato("Inicio / fin", d.horaInicio ? d.horaInicio + (d.horaFin ? " – " + d.horaFin : "") : "") + dato("Edad", d.edad != null ? d.edad + " años" + (r.deLaOrden.edad ? " (de la orden)" : "") : "")
-    + dato("Código", (d.codigos || []).join(", ")) + dato("Lado", ladoTxt)
-    + dato("Ayudantes", d.ayudantes ? String(d.ayudantes) : "") + dato("Complejidad", r.res.complejidad ? "C" + r.res.complejidad : "")
-    + '</div><div class="tiny dim" style="margin-top:8px">¿Algo mal leído? <a href="#" onclick="editarTexto();return false">Corregí el texto</a> y lo reviso de nuevo.</div></div>';
-
-  // Hallazgos
-  h += '<div class="card"><h2>Revisión</h2>';
+  // ── 3. Para que no lo debiten
+  var hs = r.hallazgos.filter(function(x){ return x.nivel !== "ok" && !(x.nivel === "plata" && PA_EN_TABLA[x.clave]); });
+  var v1 = c.falta ? "✕ Corregí " + c.falta + " cosa" + (c.falta > 1 ? "s" : "") + " antes de cerrar"
+    : c.justificar ? "! Falta justificar " + c.justificar + (c.justificar > 1 ? " adicionales" : " adicional") : "✓ Bien documentado";
+  h += '<div class="card"><h2>Para que no lo debiten</h2><div class="ver ' + (c.falta ? "mal" : c.justificar ? "medio" : "bien") + '" style="margin-bottom:6px;padding:10px"><div class="v1" style="font-size:1rem">' + v1 + '</div></div>';
   PA_GRUPOS.forEach(function(g) {
-    var hs = r.hallazgos.filter(function(x){ return x.nivel === g.n; });
-    if (!hs.length) return;
-    var abierto = g.n !== "ok";
-    h += '<div class="grp">' + (abierto ? "" : '<details><summary class="gt t-ok" style="cursor:pointer">✓ Está bien (' + hs.length + ')</summary>')
-      + (abierto ? '<div class="gt t-' + g.n + '">' + g.i + ' ' + g.t + ' (' + hs.length + ')</div>' : '');
-    hs.forEach(function(x, i) {
+    var xs = hs.filter(function(x){ return x.nivel === g.n; });
+    if (!xs.length) return;
+    h += '<div class="grp"><div class="gt t-' + g.n + '">' + g.i + ' ' + g.t + ' (' + xs.length + ')</div>';
+    xs.forEach(function(x) {
       h += '<div class="h n-' + g.n + '"><div class="ht">' + esc(x.titulo) + '</div>' + (x.detalle ? '<div class="hd">' + esc(x.detalle) + '</div>' : '');
       if (x.sugerencia) h += '<div class="hs"><code>' + esc(x.sugerencia) + '</code><button class="btn sm" data-s="' + esc(x.sugerencia) + '" onclick="copiar(this.dataset.s)">Copiar</button></div>';
       h += '</div>';
     });
-    h += abierto ? '</div>' : '</details></div>';
+    h += '</div>';
   });
-  h += '<div class="tiny dim" style="margin-top:10px">Las frases sugeridas son para dejar escrito lo que pasó en la cirugía. No agregues nada que no haya ocurrido. Detección automática por palabras: ante la duda, consultá con administración.</div></div>';
+  h += '<div class="tiny dim" style="margin-top:10px">Las frases sugeridas son para dejar escrito lo que pasó en la cirugía. No agregues nada que no haya ocurrido. La codificación es una sugerencia automática: ante la duda, consultá con administración.</div></div>';
+
+  // ── 4. Lo leído
+  var dato = function(lbl, v) { return '<div><b>' + lbl + '</b>' + (v ? esc(v) : '<span class="vacio">no figura</span>') + '</div>'; };
+  var ladoTxt = { der: "Derecho", izq: "Izquierdo", bilateral: "Bilateral", ambos: "Der. e izq." }[r.lado] || "";
+  h += '<div class="card"><h2>Lo que leí</h2><div class="datos">'
+    + dato("Paciente", d.paciente) + dato("Fecha", fFecha(d.fecha) + (r.deLaOrden.fecha ? " (de la orden)" : ""))
+    + dato("Inicio / fin", d.horaInicio ? d.horaInicio + (d.horaFin ? " – " + d.horaFin : "") : "") + dato("Lado", ladoTxt)
+    + dato("Diagnóstico", d.diagnostico) + dato("Procedimiento", d.operacion)
+    + '</div><div class="tiny dim" style="margin-top:8px">¿Algo mal leído? <a href="#" onclick="editarTexto();return false">Corregí el texto</a> y lo reviso de nuevo.</div></div>';
 
   // Acciones
   h += '<div class="card"><h2>Y ahora</h2>'

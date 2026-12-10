@@ -107,6 +107,24 @@
   .login .brand .seal { width: 56px; height: 56px; margin: 0 auto 8px; border: 1.5px solid var(--gold); color: var(--gold); border-radius: 3px; display: grid; place-items: center; font: 700 .8rem var(--font-display); }
   .login .brand .t { font: 700 1.5rem var(--font-display); }
   .pie { font-size: .7rem; color: var(--ink-faint); text-align: center; margin: 18px 0 8px; }
+  /* codificación y normas */
+  .cod { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .cod .cc { font-size: 1.7rem; font-weight: 700; color: var(--green); }
+  .cod .cx { font-size: .8rem; font-weight: 700; color: var(--ink-dim); text-transform: uppercase; letter-spacing: .4px; }
+  .alt { display: flex; gap: 8px; align-items: flex-start; border-top: 1px solid var(--line); padding: 8px 0; }
+  .nor { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .nor td { border-bottom: 1px solid var(--line); padding: 7px 4px; vertical-align: top; }
+  .nor .sub td { font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--ink-dim); padding-top: 10px; border-bottom: 2px solid var(--green); }
+  .nor .nn { font-weight: 700; white-space: nowrap; width: 42px; }
+  .nor .nt { font-weight: 600; }
+  .nor .np { text-align: right; white-space: nowrap; width: 70px; color: var(--ink-faint); }
+  .nor tr.si .np { color: var(--positive); font-weight: 700; }
+  .nor tr.si .nt::before { content: "✓ "; color: var(--positive); }
+  .nor .tot td { border-top: 2px solid var(--ink); border-bottom: none; font-weight: 700; font-size: .95rem; padding-top: 9px; }
+  .nor .tot .np { color: var(--ink); font-size: 1.2rem; }
+  .edad { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .edad input { width: 64px; padding: 6px 8px; font-family: var(--font-num); }
+  .okbox { background: var(--positive-soft); color: #166534; border-radius: 5px; padding: 10px; font-size: .85rem; }
   .hidden { display: none !important; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -116,8 +134,8 @@
 <input type="file" id="inCamara" accept="image/*" capture="environment" class="hidden">
 <input type="file" id="inGaleria" accept="image/*" multiple class="hidden">
 
-<script src="../js/nun-data.js?v=2026-12-10-protocolo-app"></script>
-<script src="../js/protocolos-nun-motor.js?v=2026-12-10-protocolo-app"></script>
-<script src="app.js?v=2026-12-10-protocolo-app"></script>
+<script src="../js/nun-data.js?v=2026-12-10-protocolo-codificacion"></script>
+<script src="../js/protocolos-nun-motor.js?v=2026-12-10-protocolo-codificacion"></script>
+<script src="app.js?v=2026-12-10-protocolo-codificacion"></script>
 </body>
 </html>
