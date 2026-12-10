@@ -1581,7 +1581,9 @@ body { background: var(--iv0); color: var(--ink); }
 .tc-fecha.tc-elegible:hover { background:rgba(37,99,235,.10); }
 .tc-fila.tc-sel { background:rgba(37,99,235,.09); }
 /* Plan de transferencias (sueldo → familiares → dividendos) */
-.tc-plan { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin:1px 0 3px; font-size:.7rem; line-height:1.3; }
+.tc-linea { display:flex; flex-wrap:wrap; gap:3px 5px; align-items:center; min-width:0; }
+.tc-linea > .tc-nota { flex:1 1 90px; width:auto; }
+.tc-plan { display:contents; font-size:.7rem; line-height:1.3; }
 .tc-plan-m { font-family:var(--font-num); font-variant-numeric:tabular-nums; font-weight:600; letter-spacing:-.01em; }
 .tc-plan-chip { display:inline-flex; align-items:baseline; gap:5px; padding:2px 8px; border-radius:4px; font-weight:600; white-space:nowrap; border:1px solid transparent; }
 .tc-plan-chip i { font-style:normal; font-weight:400; opacity:.75; }
@@ -1599,8 +1601,10 @@ body { background: var(--iv0); color: var(--ink); }
 .tc-plan-edit { font-size:.66rem; color:var(--co-ink-dim,#6b6a5a); text-decoration:none; white-space:nowrap; opacity:.7; }
 .tc-plan-edit:hover { color:var(--co-ink,#20241f); text-decoration:underline; opacity:1; }
 .tc-plan-edit-r { margin-left:auto; padding-left:8px; }
+.tc-plan .tc-plan-edit-r { margin-left:0; padding:0 3px; font-size:.78rem; }
+.tc-plan .tc-plan-chip { padding:1px 6px; }
 .tc-fila:hover .tc-plan-edit { opacity:1; }
-.tc-fila.ok .tc-plan { opacity:.6; }
+.tc-fila.ok .tc-plan > * { opacity:.6; }
 .tc-plan-arr { font-size:.7rem; color:#1f3a2e; background:rgba(29,107,98,.08); border-left:3px solid #1d6b62; border-radius:0 4px 4px 0; padding:3px 8px; margin:6px 0 2px; }
 [data-theme="dark"] .tc-plan-sue { background:rgba(74,222,128,.12); color:#86efac; }
 [data-theme="dark"] .tc-plan-fam { background:rgba(201,147,58,.18); color:#e8b765; }
@@ -2507,37 +2511,37 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/portal-render.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/backup.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/admin-home.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/gastos-obra.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/coberturas.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/convenios-datos.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/convenios.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/cirugias.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/presentacion.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/sueldo-b.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/retencion-reporte.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/dla.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/redsom.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/conciliacion.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/nun-data.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/accesos-debitos.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/protocolos-nun.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/tareas-hoy.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/estadisticas.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/estadisticas-export.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/estadisticas-todo-pdf.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/buzon.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/gastos-casa.js?v=2026-12-10-cheques-prolijo"></script>
-<script src="js/notas.js?v=2026-12-10-cheques-prolijo"></script>
+<script src="js/datos.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/portal-render.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/backup.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/admin-home.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/gastos-obra.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/coberturas.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/convenios-datos.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/convenios.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/cirugias.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/presentacion.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/sueldo-b.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/retencion-reporte.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/dla.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/redsom.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/conciliacion.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/nun-data.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/accesos-debitos.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/protocolos-nun.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/tareas-hoy.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/estadisticas.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/estadisticas-export.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/estadisticas-todo-pdf.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/buzon.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/gastos-casa.js?v=2026-12-10-cheques-una-fila"></script>
+<script src="js/notas.js?v=2026-12-10-cheques-una-fila"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -4810,16 +4814,15 @@ function planFilaHtml(plan, fecha) {
     var acum = Math.max(0, fila.acum), obj = fila.objetivo.monto;
     var pct = obj > 0 ? Math.min(100, Math.round(acum / obj * 100)) : 0;
     var para = fila.objetivo.tipo === 'sueldo' && fila.objetivo.nombre.indexOf(' de ') === -1 ? 'el ' + escAttr(fila.objetivo.nombre.toLowerCase()) : escAttr(fila.objetivo.nombre);
-    partes.push('<span class="tc-plan-junta" title="Queda en la cuenta CEOT hasta juntar lo de ' + escAttr(fila.objetivo.nombre) + '">'
-      + 'Junta para ' + para
+    partes.push('<span class="tc-plan-junta" title="Junta para ' + para + ': en cuenta ' + fmt(acum) + ' de ' + fmt(obj) + '">'
       + '<span class="tc-plan-bar"><i style="width:' + pct + '%"></i></span>'
-      + '<span class="tc-plan-m">' + fmt(acum) + '</span> de <span class="tc-plan-m">' + fmt(obj) + '</span></span>');
+      + escAttr(fila.objetivo.nombre) + ': faltan <span class="tc-plan-m">' + fmt(obj - acum) + '</span></span>');
   }
   if (fila.real && fila.real.nota) partes.push('<span class="tc-plan-junta">“' + escAttr(fila.real.nota) + '”</span>');
   var a = "'" + tsJs(plan.periodo) + "','" + tsJs(plan.apellido) + "','" + tsJs(fecha) + "'";
   partes.push('<a href="javascript:void(0)" class="tc-plan-edit tc-plan-edit-r" onclick="planRealAbrir(' + a + ')"'
     + ' title="' + (fila.real ? 'Cambiar lo que registraste para este cheque' : 'Registrar lo que hiciste de verdad con este cheque, si no fue lo del plan') + '">'
-    + (fila.real ? '✎ editar' : '✎ hice otra cosa') + '</a>');
+    + '✎</a>');
   return '<div class="tc-plan">' + partes.join('') + '</div>';
 }
 
@@ -5056,8 +5059,10 @@ function transfChequesProfHtml(periodo, apellido) {
       + '<input type="checkbox" title="Marcar"' + (est.ok ? ' checked' : '') + (d.pendiente ? ' disabled' : '') + ' onchange="chequeNotaTilde(this,\'' + cJs + '\')">'
       + fechaHtml
       + montoHtml
-      + '<input type="text" class="tc-nota" placeholder="nota…" value="' + escAttr(est.nota || '') + '" onchange="chequeNotaSet(\'' + cJs + '\',\'nota\',this.value)">'
-      + (plan && !d.pendiente ? planFilaHtml(plan, d.fecha) : '')
+      + '<div class="tc-linea">'
+      +   (plan && !d.pendiente ? planFilaHtml(plan, d.fecha) : '')
+      +   '<input type="text" class="tc-nota" placeholder="nota…" value="' + escAttr(est.nota || '') + '" onchange="chequeNotaSet(\'' + cJs + '\',\'nota\',this.value)">'
+      + '</div>'
       + '</div>';
   }).join('');
   return '<div class="tc-prof">'
@@ -9748,7 +9753,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-10-cheques-prolijo';
+  var CURRENT_BUILD = '2026-12-10-cheques-una-fila';
   function mostrarBannerActualizacion() {
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
