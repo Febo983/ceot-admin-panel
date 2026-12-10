@@ -122,7 +122,7 @@ var GC_RUBRO_COLOR = {
 var GC_APORTES_SEED = [
   { k: "BRUNI",        n: "Bruni, Maximiliano E.",   primer: 10000000, segundo: 20000000, segundoCpsm: true,  tercer: 0,       cuarto: 0,        total: 30000000 },
   { k: "CORELICH",     n: "Corelich, Daniel O.",     primer: 10000000, segundo: 20000000, segundoCpsm: true,  tercer: 5000000, cuarto: 2000000,  total: 37000000 },
-  { k: "DE LA COLINA", n: "De la Colina, Juan P.",   primer: 5000000,  segundo: 0,        segundoCpsm: false, tercer: 2000000, cuarto: 0,        total: 7000000 },
+  { k: "DE LA COLINA", n: "De la Colina, Juan P.",   primer: 5000000,  segundo: 0,        segundoCpsm: false, tercer: 2000000, cuarto: 3000000,  total: 10000000 },
   { k: "DEGANUTTI",    n: "Deganutti, Cristian G.",  primer: 10000000, segundo: 20000000, segundoCpsm: true,  tercer: 10000000, cuarto: 10034358, total: 50034358 },
   { k: "LABAYEN",      n: "Labayen, Daniel G.",      primer: 10000000, segundo: 20000000, segundoCpsm: true,  tercer: 6000000, cuarto: 0,        total: 36000000 },
   { k: "LEON",         n: "León, Joaquín E.",        primer: 5000000,  segundo: 15000000, segundoCpsm: true,  tercer: 0,       cuarto: 0,        total: 20000000 },
@@ -342,11 +342,38 @@ function gcGuardar(arr) {
   try { localStorage.setItem(GC_K, JSON.stringify(arr)); if (typeof syncPush === "function") syncPush(GC_K); } catch (e) {}
 }
 
+// ── aportes de capital: correcciones puntuales sobre lo ya guardado ──
+// Lo guardado (localStorage + sync) manda sobre GC_APORTES_SEED, así que un
+// cambio en el seed no llega solo. Cada corrección se aplica una única vez:
+// sólo si la fila todavía tiene exactamente los valores viejos (si alguien ya
+// lo editó a mano, no se toca). Devuelve true si cambió algo.
+//  · 10/12/2026 — De la Colina aportó $3.000.000 más → 4º aporte 0 → 3.000.000,
+//    total 7.000.000 → 10.000.000.
+var GC_APORTES_CORRECCIONES = [
+  { k: "DE LA COLINA", antes: { cuarto: 0, total: 7000000 }, despues: { cuarto: 3000000, total: 10000000 } }
+];
+function gcAportesCorregir(arr) {
+  var cambio = false;
+  GC_APORTES_CORRECCIONES.forEach(function (c) {
+    arr.forEach(function (r) {
+      if (r.k !== c.k) return;
+      var coincide = Object.keys(c.antes).every(function (f) { return (Number(r[f]) || 0) === c.antes[f]; });
+      if (!coincide) return;
+      Object.keys(c.despues).forEach(function (f) { r[f] = c.despues[f]; });
+      cambio = true;
+    });
+  });
+  return cambio;
+}
+
 // ── aportes de capital: leer/guardar ────────────────────────────────
 function gcAportesLeer() {
   try {
     var v = JSON.parse(localStorage.getItem(GC_K_APORTES));
-    if (Array.isArray(v) && v.length && v.every(function (r) { return r && r.k && ("cuarto" in r); })) return v;
+    if (Array.isArray(v) && v.length && v.every(function (r) { return r && r.k && ("cuarto" in r); })) {
+      if (gcAportesCorregir(v)) gcAportesGuardar(v);
+      return v;
+    }
   } catch (e) {}
   var seed = GC_APORTES_SEED.map(function (r) { return Object.assign({}, r); });
   gcAportesGuardar(seed);
