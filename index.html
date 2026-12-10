@@ -2565,7 +2565,7 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
 <script src="js/estadisticas-reportes.js?v=2026-12-10-protocolo-app"></script>
 <script src="js/estadisticas-todo-pdf.js?v=2026-12-10-protocolo-app"></script>
 <script src="js/buzon.js?v=2026-12-10-protocolo-app"></script>
-<script src="js/gastos-casa.js?v=2026-12-10-protocolo-app"></script>
+<script src="js/gastos-casa.js?v=2026-12-10-quinto-aporte"></script>
 <script src="js/notas.js?v=2026-12-10-protocolo-app"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
@@ -8519,7 +8519,7 @@ function prestAportesResumenHtml() {
       e.tags.push((p.tag || 'Préstamo') + ' ' + p.cuotas + ' × ' + fmt(p.cuotaPersonal) + ((p.cambios || []).length ? ' (con cambios de cuota)' : ''));
     });
   });
-  var tot = { p: 0, s: 0, c: 0, t: 0, q: 0, o: 0, g: 0, T: 0, X: 0 };
+  var tot = { p: 0, s: 0, c: 0, t: 0, q: 0, v: 0, o: 0, g: 0, T: 0, X: 0 };
   var th = 'style="text-align:right"';
   // 1º aporte de Garmendia (US$): queda registrado en su fila, pero es un
   // ingreso a CEOT que se reparte en partes iguales entre los otros socios
@@ -8534,7 +8534,7 @@ function prestAportesResumenHtml() {
     var extra = prestExtra[r.k] || { monto: 0, tags: [] };
     var rep = r.k === 'GARMENDIA' ? -garmArs : parteGarm;
     var total = n(r.total) + extra.monto + rep;
-    tot.p += primer; tot.s += n(r.segundo); tot.t += n(r.tercer); tot.q += n(r.cuarto); tot.o += extra.monto; tot.g += rep; tot.T += total;
+    tot.p += primer; tot.s += n(r.segundo); tot.t += n(r.tercer); tot.q += n(r.cuarto); tot.v += n(r.quinto); tot.o += extra.monto; tot.g += rep; tot.T += total;
     if (r.segundoCpsm) tot.c += n(r.segundo);
     var sinCpsm = total - (r.segundoCpsm ? n(r.segundo) : 0);
     tot.X += sinCpsm;
@@ -8543,12 +8543,14 @@ function prestAportesResumenHtml() {
     if (n(r.segundo)) dev.push(r.segundoCpsm ? '2º por cuotas CPSM' : '2º sin definir');
     if (n(r.tercer)) dev.push('3º sin definir');
     if (n(r.cuarto)) dev.push('4º sin definir');
+    if (n(r.quinto)) dev.push('5º sin definir');
     if (extra.monto) dev.push(extra.tags.join(', ') + ' sin definir');
     return '<tr><td style="font-weight:700">' + r.n + '</td>'
       + '<td class="ipt-num">' + fmt(primer) + '</td>'
       + '<td class="ipt-num">' + (n(r.segundo) ? fmt(r.segundo) + (r.segundoCpsm ? ' <span style="font-size:.6rem;font-weight:700;color:#1d6b62">CPSM</span>' : '') : '—') + '</td>'
       + '<td class="ipt-num">' + (n(r.tercer) ? fmt(r.tercer) : '—') + '</td>'
       + '<td class="ipt-num">' + (n(r.cuarto) ? fmt(r.cuarto) : '—') + '</td>'
+      + '<td class="ipt-num">' + (n(r.quinto) ? fmt(r.quinto) : '—') + '</td>'
       + '<td class="ipt-num">' + (extra.monto ? fmt(extra.monto) + '<div style="font-size:.6rem;color:rgba(32,36,31,.55)">' + extra.tags.join('<br>') + '</div>' : '—') + '</td>'
       + '<td class="ipt-num" style="color:' + (rep < 0 ? '#b13a2c' : '#1d6b62') + '">' + (rep ? (rep < 0 ? '− ' + fmt(-rep) : '+ ' + fmt(rep)) : '—') + '</td>'
       + '<td class="ipt-num" style="font-weight:800">' + fmt(total) + '</td>'
@@ -8558,13 +8560,14 @@ function prestAportesResumenHtml() {
   return '<div style="margin-top:22px;font-weight:700;font-size:.85rem">Aportes de capital — resumen completo</div>'
     + '<div style="font-size:.68rem;color:rgba(32,36,31,.5);margin:3px 0 8px">Solo lectura; se editan en Gastos Casa. La marca CPSM es el 2º aporte financiado con préstamo, que se devuelve por las cuotas de arriba. Los demás préstamos de arriba (ej. Mercadolibre) suman como aporte del socio (cuota × cuotas), sin CPSM. El 1º aporte de Garmendia (US$) es un ingreso a CEOT: se le descuenta a ella y se reparte en partes iguales entre los otros ' + nOtros + ' socios (' + fmt(parteGarm) + ' cada uno). El resto todavía no tiene criterio de devolución.</div>'
     + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>'
-    +   '<th>Profesional</th><th ' + th + '>1er aporte</th><th ' + th + '>2º aporte</th><th ' + th + '>3er aporte</th><th ' + th + '>4º aporte</th><th ' + th + '>Préstamos (no CPSM)</th><th ' + th + '>Reparto 1º Garmendia</th><th ' + th + '>Total</th><th ' + th + '>Aportes sin CPSM</th><th>Devolución</th>'
+    +   '<th>Profesional</th><th ' + th + '>1er aporte</th><th ' + th + '>2º aporte</th><th ' + th + '>3er aporte</th><th ' + th + '>4º aporte</th><th ' + th + '>5º aporte</th><th ' + th + '>Préstamos (no CPSM)</th><th ' + th + '>Reparto 1º Garmendia</th><th ' + th + '>Total</th><th ' + th + '>Aportes sin CPSM</th><th>Devolución</th>'
     + '</tr></thead><tbody>' + rows + '</tbody><tfoot><tr class="adm-totals">'
     +   '<td style="text-align:right;font-weight:800">Total general</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.p) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.s) + '<div style="font-size:.6rem;color:#1d6b62">CPSM ' + fmt(tot.c) + '</div></td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.t) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.q) + '</td>'
+    +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.v) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.o) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.g) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.T) + '</td><td class="ipt-num" style="font-weight:800;color:#1d6b62">' + fmt(tot.X) + '</td><td></td>'
