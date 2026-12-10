@@ -137,7 +137,6 @@ function redsomOrdenDe(it) {
 function renderSeguimientoRedsom(periodo) {
   cerrarAdmSidenav();
   admDesactivarSidebar();
-  admSubtabs('liquidaciones', 'redsom');
   var btn = document.getElementById('adm-sidenav-redsom');
   if (btn) btn.className = 'adm-sidenav-btn active';
   redsomPull(REDSOM_GUARD_KEY);
