@@ -1360,7 +1360,6 @@ async function cpsmFetchHonorarios(mesFuente) {
 function renderCpsm() {
   cerrarAdmSidenav();
   admDesactivarSidebar();
-  admSubtabs("liquidaciones", "cpsm");
   var btn = document.getElementById("adm-sidenav-cpsm");
   if (btn) btn.className = "adm-sidenav-btn active";
 

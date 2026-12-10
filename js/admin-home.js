@@ -42,11 +42,10 @@ function admHomeCatColor(k) { return admHomeCat(k).tile; }
 // módulos del grupo la vuelven a poner.
 var ADM_SUBTABS = {
   // "Liquidación" junta Del mes y Total CEOT (este último como "Acumulado"):
-  // ver ADM_SUBVISTAS. Pedido de Marcelo, 10/12/2026.
+  // ver ADM_SUBVISTAS. CPSM y Seguimiento REDSOM son módulos aparte (con su
+  // mosaico y su botón en el menú). Pedido de Marcelo, 10/12/2026.
   liquidaciones: [
-    { k:"liquidaciones", lbl:"Liquidación",        fn:"renderAdminPanelPage(tabMesActual())", tambien:["totalceot"] },
-    { k:"cpsm",          lbl:"CPSM",               fn:"renderCpsm()" },
-    { k:"redsom",        lbl:"Seguimiento REDSOM", fn:"renderSeguimientoRedsom()" }
+    { k:"liquidaciones", lbl:"Liquidación",        fn:"renderAdminPanelPage(tabMesActual())", tambien:["totalceot"] }
   ],
   licencias: [
     { k:"licencias",    lbl:"Del personal", fn:"renderLicencias()" },
@@ -66,14 +65,16 @@ function admSubtabs(grupo, activa) {
   var tabs = ADM_SUBTABS[grupo] || [];
   var madre = tabs.filter(function(s) { return s.k === activa || (s.tambien || []).indexOf(activa) !== -1; })[0];
   var vistas = madre ? ADM_SUBVISTAS[madre.k] : null;
+  // Con una sola pestaña no hace falta la píldora: queda solo el selector.
+  var pildoras = tabs.length > 1 || !vistas;
   el.innerHTML = '<div style="display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0">'
-    + tabs.map(function(s) {
+    + (!pildoras ? '' : tabs.map(function(s) {
         var on = s === madre;
         return '<span onclick="' + s.fn + '" style="flex-shrink:0;cursor:pointer;font-size:0.72rem;padding:5px 13px;border-radius:20px;white-space:nowrap;font-weight:700;border:1px solid '
           + (on ? '#1f3a2e;background:#1f3a2e;color:#fff' : 'rgba(32,36,31,.15);background:rgba(32,36,31,.04);color:rgba(32,36,31,.55)')
           + '">' + s.lbl + '</span>';
-      }).join("")
-    + (vistas ? '<span style="flex-shrink:0;width:1px;height:18px;background:rgba(32,36,31,.15);margin:0 4px"></span>'
+      }).join(""))
+    + (vistas ? (pildoras ? '<span style="flex-shrink:0;width:1px;height:18px;background:rgba(32,36,31,.15);margin:0 4px"></span>' : '')
       + '<span style="flex-shrink:0;display:inline-flex;border:1px solid rgba(32,36,31,.18);border-radius:6px;overflow:hidden">'
       + vistas.map(function(v) {
           var on = v.k === activa;
@@ -110,8 +111,8 @@ var ADM_HOME_MODULOS = [
   { key:"fondoceot",        ico:"landmark",        lbl:"Fondo CEOT",    cat:"mes", home:false, fn:"abrirSdVista('fondoceot')" },
   { key:"gastoequipo",      ico:"settings",        lbl:"Gasto de Equipos", cat:"clinica", home:false, fn:"abrirSdVista('gastoequipo')" },
   { key:"aporteceot",       ico:"percent",         lbl:"Retención Ganancias",   cat:"mes", fn:"renderAporteCeot()" },
-  { key:"cpsm",             ico:"landmark",        lbl:"CPSM",          cat:"mes", home:false, fn:"renderCpsm()" },
-  { key:"redsom",           ico:"stethoscope",     lbl:"Seguimiento REDSOM", cat:"mes", home:false, fn:"renderSeguimientoRedsom()" },
+  { key:"cpsm",             ico:"landmark",        lbl:"CPSM",          cat:"mes", fn:"renderCpsm()" },
+  { key:"redsom",           ico:"stethoscope",     lbl:"Seguimiento REDSOM", cat:"mes", fn:"renderSeguimientoRedsom()" },
   { key:"debitos",          ico:"alert-triangle",  lbl:"Débitos",       cat:"mes", fn:"renderDebitos()" },
   { key:"conciliacion",     ico:"scale",           lbl:"Conciliación bancaria", cat:"casa", fn:"renderConciliacion()" },
   { key:"facturas",         ico:"receipt",         lbl:"Facturas",      cat:"mes", home:false, fn:"renderFacturas()" },
