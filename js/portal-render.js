@@ -231,8 +231,10 @@ function portalCemExt(periodo, apellido) {
     return e0;
   }
   var sig = periodoSiguiente(periodo);
-  var e = sig ? getExtra(sig, "cm", apellido) : { val: null, pendiente: true, fecha: "" };
-  if (e.pendiente && sig) {
+  // Hasta el último día hábil no hay importe (ver transfCemFinLlego, index.html).
+  var llego = typeof transfCemFinLlego !== "function" || transfCemFinLlego(periodo);
+  var e = sig && llego ? getExtra(sig, "cm", apellido) : { val: null, pendiente: true, fecha: "" };
+  if (e.pendiente && sig && llego) {
     var doc = DOCTORES.filter(function(d) { return d.apellido === apellido; })[0];
     var cr = (doc && typeof gastosACemCrudo_ === "function") ? gastosACemCrudo_(sig, doc) : null;
     if (cr && cr.bruto > 0) {
