@@ -8500,10 +8500,16 @@ function prestAportesResumenHtml() {
   // Préstamos que NO financian el 2º aporte CPSM (ej. Mercadolibre de Bruni):
   // también son aportes de capital del socio, por cuotaPersonal × cuotas.
   // Los CPSM (principal/León/Mazzola) ya están dentro del 2º aporte.
-  var PREST_CPSM_IDS = ['principal', 'leon', 'mazzola'];
+  // OJO: el de Mazzola se cargó desde la pantalla y quedó con id 'psu6vr5l';
+  // por eso también se reconoce por tag (si no, se sumaba dos veces: 2º aporte
+  // CPSM + préstamo como aporte extra).
+  var PREST_CPSM_IDS = ['principal', 'leon', 'mazzola', 'psu6vr5l'];
+  var esPrestCpsm = function (p) {
+    return PREST_CPSM_IDS.indexOf(p.id) !== -1 || /maz+ol|le[oó]n/i.test(p.tag || '');
+  };
   var prestExtra = {}; // socio -> { monto, tags[] }
   ((typeof PRESTAMOS_CASA !== 'undefined') ? PRESTAMOS_CASA : []).forEach(function (p) {
-    if (!p || PREST_CPSM_IDS.indexOf(p.id) !== -1) return;
+    if (!p || esPrestCpsm(p)) return;
     var monto = prestamoTotalPorSocio(p);
     if (!monto) return;
     (p.socios || []).forEach(function (s) {
