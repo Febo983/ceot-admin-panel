@@ -15,6 +15,8 @@ No hay build: lo que está en `master` es lo que ven los profesionales.
    muestra qué cambiaría. Sin este paso, quien tenga la página abierta no ve el
    aviso "hay versión nueva" y los navegadores se quedan con el JS viejo en caché.
    (No hace falta editar nada a mano: son 20 lugares y tienen que coincidir todos.)
+   También actualiza el `?v=` de la app de los médicos (`protocolo/index.html`),
+   que carga `js/nun-data.js` y `js/protocolos-nun-motor.js` del panel.
 
 2. **Correr el chequeo automático:**
    ```

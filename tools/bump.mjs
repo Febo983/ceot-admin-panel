@@ -9,6 +9,7 @@
 //   1. version.txt (sin salto de línea final, como lo espera el auto-chequeo)
 //   2. CURRENT_BUILD dentro de index.html
 //   3. el ?v= de cada <script src="..."> LOCAL de index.html (cache-bust)
+//      y de las sub-apps que cargan los mismos archivos (SUBAPPS, p. ej. protocolo/index.html)
 // Los scripts externos (http/https) no se tocan. Después corré
 // `node tools/preflight.mjs`, que verifica que quedó todo alineado.
 
@@ -46,6 +47,19 @@ let out = html.replace(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi, (tag, src
   return tag.replace(/([?&]v=)[^"'&\s>]*/, `$1${build}`);
 });
 
+// Sub-apps (páginas aparte que cargan js/ del panel): mismo ?v= en sus <script src> locales
+const SUBAPPS = ['protocolo/index.html'];
+const subOut = SUBAPPS.map((rel) => {
+  const src0 = readFileSync(ROOT + rel, 'utf8');
+  let n = 0;
+  const txt = src0.replace(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi, (tag, src) => {
+    if (/^(https?:)?\/\//i.test(src) || !/[?&]v=/.test(src)) return tag;
+    n++;
+    return tag.replace(/([?&]v=)[^"'&\s>]*/, `$1${build}`);
+  });
+  return { rel, txt, n };
+});
+
 let nBuild = 0;
 out = out.replace(/(CURRENT_BUILD\s*=\s*')[^']*(')/, (_, a, b) => { nBuild++; return `${a}${build}${b}`; });
 
@@ -63,10 +77,12 @@ if (build === anterior) {
 
 console.log(`${dry ? '[dry] ' : ''}build: "${anterior}" -> "${build}"`);
 console.log(`  ${nSrc} <script src> local(es) con ?v=, CURRENT_BUILD y version.txt`);
+subOut.forEach((x) => console.log(`  ${x.rel}: ${x.n} <script src> local(es) con ?v=`));
 if (nSinV) console.warn(`  ! ${nSinV} <script src> local(es) SIN ?v= (no se cachean-bustean; agregales ?v=${build} si deberían)`);
 
 if (!dry) {
   writeFileSync(htmlPath, out);
   writeFileSync(verPath, build);
+  subOut.forEach((x) => writeFileSync(ROOT + x.rel, x.txt));
   console.log('Listo. Ahora: node tools/preflight.mjs');
 }

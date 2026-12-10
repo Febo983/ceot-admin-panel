@@ -80,6 +80,28 @@ const html = rd('index.html');
   if (i && !bad && !staleBust) ok(`${i} archivo(s) <script src> local(es): sintaxis OK y ?v= al día`);
 }
 
+// 2c. sub-apps (protocolo/index.html): sus <script src> locales existen, parsean y tienen el ?v= al día
+{
+  const ver = rd('version.txt').trim();
+  for (const rel of ['protocolo/index.html']) {
+    const page = rd(rel);
+    const dir = rel.replace(/[^/]*$/, '');
+    const re = /<script\b[^>]*\bsrc=["']([^"']+?)["'][^>]*>/gi;
+    let m, i = 0, bad = 0;
+    while ((m = re.exec(page))) {
+      const src = m[1];
+      if (/^https?:/.test(src)) continue;
+      i++;
+      const vq = new URLSearchParams(src.split('?')[1] || '').get('v');
+      if (vq !== ver) { bad++; fail(`${rel}: ${src} — el ?v= ("${vq}") no coincide con version.txt ("${ver}")`); }
+      const path = new URL(src.split('?')[0], 'file:///' + dir).pathname.slice(1);
+      try { new vm.Script(rd(path), { filename: path }); }
+      catch (e) { bad++; fail(`${rel} → ${path}: ${e.message}`); }
+    }
+    if (i && !bad) ok(`${rel}: ${i} <script src> local(es) OK y ?v= al día`);
+  }
+}
+
 // 3. version.txt === CURRENT_BUILD
 {
   const ver = rd('version.txt').trim();
