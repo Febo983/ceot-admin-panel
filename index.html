@@ -1651,6 +1651,25 @@ body { background: var(--iv0); color: var(--ink); }
 .tc-txtbtn:disabled { opacity:.45; cursor:default; }
 .tc-dl { font:inherit; font-size:.68rem; font-weight:600; margin-left:8px; padding:1px 7px; border:1px solid rgba(29,78,216,.45); border-radius:4px; background:none; color:#1d4ed8; cursor:pointer; }
 .tc-dl:hover { background:rgba(29,78,216,.08); }
+.tc-edit-btn { color:#1f3a2e; border-color:rgba(31,58,46,.45); }
+.tc-edit-btn:hover { background:rgba(31,58,46,.08); }
+.tc-prof.tc-editando { border-color:#1f3a2e; box-shadow:0 0 0 2px rgba(31,58,46,.12); }
+.tc-e-ayuda { font-size:.66rem; color:var(--co-ink-dim,#6b6a5a); padding:5px 0 3px; line-height:1.4; }
+.tc-erow { display:grid; grid-template-columns:62px 120px minmax(0,1fr) minmax(90px,.5fr); gap:6px 8px; align-items:start; padding:6px 0; border-bottom:1px solid rgba(217,208,184,.6); font-size:.78rem; }
+.tc-erow > .tc-fecha { padding-top:4px; }
+.tc-erow > .tc-monto { padding-top:4px; }
+.tc-e-neto, .tc-e-con, .tc-e-mon { font:inherit; font-size:.76rem; padding:3px 6px; border:1px solid var(--co-line,#d9d0b8); border-radius:4px; background:var(--co-card,#fbf8f0); color:inherit; min-width:0; box-sizing:border-box; }
+.tc-e-neto, .tc-e-mon { font-family:var(--font-num); text-align:right; }
+.tc-e-neto { width:100%; font-weight:600; }
+.tc-e-items { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.tc-e-lista { display:flex; flex-direction:column; gap:3px; }
+.tc-e-it { display:grid; grid-template-columns:minmax(0,1fr) 110px 18px; gap:4px; align-items:center; }
+.tc-e-x { border:none; background:none; color:#b13a2c; cursor:pointer; font-size:.7rem; padding:0; }
+.tc-e-items > .tc-plan-edit { align-self:flex-start; opacity:1; }
+.tc-e-btns { display:flex; gap:8px; padding:8px 0 2px; }
+.tc-e-btns button { font:inherit; font-size:.76rem; padding:5px 12px; border-radius:5px; border:1px solid var(--co-line,#d9d0b8); background:none; color:inherit; cursor:pointer; }
+.tc-e-btns .tc-e-ok { background:#1f3a2e; border-color:#1f3a2e; color:#fff; font-weight:700; }
+@media (max-width:600px) { .tc-erow { grid-template-columns:52px minmax(0,1fr); } .tc-erow > .tc-e-items, .tc-erow > .tc-e-nota { grid-column:1 / -1; } }
 .ts-vista { font-size:.74rem; color:var(--co-ink-dim,#6b6a5a); text-decoration:underline; cursor:pointer; background:none; border:0; padding:0; font-family:inherit; }
 .tf-add { opacity:.4; }
 tr:hover .tf-add { opacity:1; }
@@ -2517,37 +2536,37 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/portal-render.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/backup.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/admin-home.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/gastos-obra.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/coberturas.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/convenios-datos.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/convenios.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/cirugias.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/presentacion.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/sueldo-b.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/retencion-reporte.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/dla.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/redsom.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/conciliacion.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/nun-data.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/accesos-debitos.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/protocolos-nun.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/tareas-hoy.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/estadisticas.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/estadisticas-export.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/estadisticas-todo-pdf.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/buzon.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/gastos-casa.js?v=2026-12-10-obra-gasto-destiempo"></script>
-<script src="js/notas.js?v=2026-12-10-obra-gasto-destiempo"></script>
+<script src="js/datos.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/portal-render.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/backup.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/admin-home.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/gastos-obra.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/coberturas.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/convenios-datos.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/convenios.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/cirugias.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/presentacion.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/sueldo-b.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/retencion-reporte.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/dla.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/redsom.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/conciliacion.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/nun-data.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/accesos-debitos.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/protocolos-nun.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/tareas-hoy.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/estadisticas.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/estadisticas-export.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/estadisticas-todo-pdf.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/buzon.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/gastos-casa.js?v=2026-12-10-editar-profesional"></script>
+<script src="js/notas.js?v=2026-12-10-editar-profesional"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -4336,7 +4355,15 @@ function renderSueldoDirector() {
     + sdAcc('resto', '💳 Resto de profesionales', restoProfesionalesTabHtml(periodo))
     + '</div>';
 
+  // Tarjetas en edición: se conservan tal cual (con lo que se esté escribiendo)
+  // si algo repinta la pantalla mientras tanto (sync, tildes, etc.).
+  var editando = {};
+  document.querySelectorAll('.tc-prof.tc-editando[data-ap]').forEach(function(n) { editando[n.getAttribute('data-ap')] = n; });
   document.getElementById("adm-content").innerHTML = html;
+  document.querySelectorAll('.tc-prof.tc-editando[data-ap]').forEach(function(n) {
+    var viejo = editando[n.getAttribute('data-ap')];
+    if (viejo) n.replaceWith(viejo); else tsEditConectar(n);
+  });
   document.querySelectorAll('#sueldoDirectorScreenRoot > .sd-acc').forEach(function(d) {
     d.addEventListener('toggle', function() {
       SD_ACC_OPEN[d.getAttribute('data-acc')] = d.open;
@@ -4798,7 +4825,9 @@ function planTransferenciasCalc_(periodo, apellido) {
     .map(function(o) { return { id: o.id, tipo: o.tipo, nombre: o.nombre, monto: o.monto, pagado: 0 }; });
   var conArrastre = arrastre && (Math.abs(arrastre.retenido) > 0.5 || arrastre.adeudados.length);
   var conObra = obraFinCuotas(apellido).some(function(x) { return x.mes === periodo || (x.tipo === 'cm' && periodoAnterior(x.mes) === periodo); });
-  if (!objetivos.length && !conArrastre && !conObra) return null;
+  var pref = periodo + '|' + apellido + '|';
+  var conReal = Object.keys(PLAN_REAL.real).some(function(k) { return k.indexOf(pref) === 0; });
+  if (!objetivos.length && !conArrastre && !conObra && !conReal) return null;
   var doc = DOCTORES.filter(function(d) { return d.apellido === apellido; })[0];
   var base = doc ? transfDetalleCheques(periodo, doc) : null;
   if (!base) return null;
@@ -5140,6 +5169,7 @@ function transfChequesProfHtml(periodo, apellido) {
   if (!base) {
     return '<div class="tc-prof"><div class="tc-head"><b>' + escAttr(apellido) + '</b><span class="tc-sub">sin datos cargados</span></div></div>';
   }
+  if (TS_EDIT[apellido]) return tsEditProfHtml(periodo, apellido, base, plan);
   var neto = 0;
   var filas = base.detalle.map(function(d) {
     var esCem = /CEM/.test(d.fecha), esOsde = /OSDE/.test(d.fecha);
@@ -5177,12 +5207,170 @@ function transfChequesProfHtml(periodo, apellido) {
   }).join('');
   return '<div class="tc-prof">'
     + '<div class="tc-head"><b>' + escAttr(apellido) + '</b><span class="tc-sub">neto ' + fmt(neto)
+    +   '<button type="button" class="tc-dl tc-edit-btn" title="Editar importes, conceptos y notas de ' + escAttr(apellido) + '" onclick="tsEditAbrir(\'' + tsJs(apellido) + '\')">✎ Editar</button>'
     +   (neto ? '<button type="button" class="tc-dl" title="Bajar PDF con las acreditaciones de ' + escAttr(apellido) + ' y el total del mes" onclick="tsProfPdfDescargar(\'' + tsJs(apellido) + '\')">⬇ PDF</button>' : '')
     + '</span></div>'
     + obraFinResumenHtml(periodo, apellido)
     + planResumenHtml(plan)
     + (filas || '<div class="tc-sub" style="padding:6px 0">Sin cheques este mes.</div>')
     + '</div>';
+}
+
+// ── Edición por profesional (pedido de Marcelo, 10/12/2026) ─────────────────
+// "Necesito que sea todo editable, valores y conceptos. Un botón de guardar por
+// cada profesional." Con ✎ Editar la tarjeta muestra, por cheque: el neto
+// (NETO_OVERRIDE), los conceptos con su importe (PLAN_REAL: lo que se hizo de
+// verdad; texto libre o uno del plan: Sueldo, familiares, Dividendos, Retenido)
+// y la nota (CHEQUE_NOTAS). Todo se guarda junto con "Guardar".
+// Si los conceptos de un cheque quedan como los proponía el plan, no se
+// registra nada (el plan se sigue recalculando solo).
+var TS_EDIT = {};
+function tsMontoTxt(n) { return n > 0 || n < 0 ? fmt(n).replace(/^\$\s*/, '') : ''; }
+function tsEditAbrir(apellido) { TS_EDIT[apellido] = true; renderSueldoDirector(); }
+function tsEditCancelar(apellido) {
+  delete TS_EDIT[apellido];
+  var n = document.querySelector('.tc-prof.tc-editando[data-ap="' + apellido.replace(/"/g, '') + '"]');
+  if (n) n.classList.remove('tc-editando');
+  renderSueldoDirector();
+}
+function tsEditItemHtml(con, mon) {
+  return '<div class="tc-e-it">'
+    + '<input type="text" class="tc-e-con" placeholder="concepto" value="' + escAttr(con || '') + '">'
+    + '<input type="text" inputmode="decimal" class="tc-e-mon" placeholder="el resto" value="' + escAttr(mon || '') + '">'
+    + '<button type="button" class="tc-e-x" title="Sacar" onclick="this.parentNode.remove()">✕</button></div>';
+}
+function tsEditListaId(apellido) { return 'tcEditCon_' + String(apellido).replace(/[^A-Za-z0-9]/g, '_'); }
+// Conecta cada campo "concepto" con las sugerencias de su profesional.
+function tsEditConectar(card) {
+  if (!card) return;
+  var id = tsEditListaId(card.getAttribute('data-ap'));
+  card.querySelectorAll('.tc-e-con').forEach(function(i) { i.setAttribute('list', id); });
+}
+function tsEditAgregar(el) {
+  var cont = el.parentNode.querySelector('.tc-e-lista');
+  cont.insertAdjacentHTML('beforeend', tsEditItemHtml('', ''));
+  tsEditConectar(el.closest('.tc-prof'));
+  var ins = cont.querySelectorAll('.tc-e-con');
+  if (ins.length) ins[ins.length - 1].focus();
+}
+// Nombre visible de un ítem registrado ({d, monto}).
+function tsEditNombre(plan, d) {
+  if (d === 'dividendo') return 'Dividendos';
+  if (d === 'retenido') return 'Retenido';
+  var o = plan ? planBuscarObj(plan.objetivos, d) : null;
+  return o ? o.nombre : String(d).replace(/^fam:/, '');
+}
+// Texto del concepto → id del plan ("sueldo", "fam:…", "arr:…", "dividendo", "retenido") o el texto tal cual.
+function tsEditId(plan, txt) {
+  var t = String(txt || '').trim(), low = t.toLowerCase();
+  if (!t) return '';
+  if (/^dividendo/.test(low)) return 'dividendo';
+  if (/^reten/.test(low)) return 'retenido';
+  var objs = plan ? plan.objetivos : [];
+  var o = objs.filter(function(x) { return x.nombre.toLowerCase() === low; })[0]
+       || planBuscarObj(objs, 'fam:' + t);
+  return o ? o.id : t;
+}
+function tsEditFirma(lista) {
+  return lista.map(function(x) { return String(x[0]).trim().toLowerCase() + '=' + Math.round(parsearMontoImp(x[1])); }).join('|');
+}
+function tsEditProfHtml(periodo, apellido, base, plan) {
+  var conceptos = ['Dividendos', 'Retenido'].concat(plan ? plan.objetivos.map(function(o) { return o.nombre; }) : []);
+  var filas = base.detalle.map(function(d) {
+    var esCem = /CEM/.test(d.fecha), esOsde = /OSDE/.test(d.fecha);
+    if (d.pendiente && !esCem && !esOsde) return '';
+    var rotulo = esCem ? 'CEM' : (esOsde ? 'OSDE' : d.fecha);
+    var rotuloHtml = escAttr(rotulo) + (transfEsCemFin(d.fecha) ? '<span class="tc-fecha-sub">' + escAttr(d.fecha.slice(4)) + '</span>' : '');
+    var clave = chequeNotaClave(periodo, apellido, d.fecha);
+    var est = CHEQUE_NOTAS[clave] || {};
+    var notaHtml = '<input type="text" class="tc-nota tc-e-nota" placeholder="nota…" value="' + escAttr(est.nota || '') + '">';
+    if (d.pendiente) {
+      return '<div class="tc-erow" data-fecha="' + escAttr(d.fecha) + '" data-pend="1">'
+        + '<span class="tc-fecha">' + rotuloHtml + '</span><span class="tc-monto tc-pend">pendiente</span><div></div>' + notaHtml + '</div>';
+    }
+    var n = netoEfectivo(transfFamKey(periodo, apellido, d.fecha), d.neto);
+    var fila = plan && plan.filas[d.fecha];
+    var items = [];
+    if (fila && fila.real) {
+      fila.real.items.forEach(function(it) { items.push([tsEditNombre(plan, it.d), it.monto > 0 ? tsMontoTxt(it.monto) : '']); });
+    } else if (fila) {
+      fila.eventos.forEach(function(e) { items.push([e.tipo === 'dividendo' ? 'Dividendos' : (e.tipo === 'retenido' ? 'Retenido' : e.nombre), tsMontoTxt(e.monto)]); });
+    }
+    var obra = obraFinChipHtml(periodo, apellido, d.fecha);
+    return '<div class="tc-erow" data-fecha="' + escAttr(d.fecha) + '" data-neto="' + (d.neto || 0) + '" data-firma="' + escAttr(tsEditFirma(items)) + '"'
+      + (fila && fila.real ? ' data-real="1"' : '') + '>'
+      + '<span class="tc-fecha">' + rotuloHtml + (obra ? '<span class="tc-fecha-sub">' + obra + '</span>' : '') + '</span>'
+      + '<input type="text" inputmode="decimal" class="tc-e-neto" title="Neto del cheque" value="' + escAttr(tsMontoTxt(n)) + '">'
+      + '<div class="tc-e-items"><div class="tc-e-lista">' + items.map(function(x) { return tsEditItemHtml(x[0], x[1]); }).join('') + '</div>'
+      +   '<a href="javascript:void(0)" class="tc-plan-edit" onclick="tsEditAgregar(this)">+ concepto</a></div>'
+      + notaHtml + '</div>';
+  }).join('');
+  var a = "'" + tsJs(periodo) + "','" + tsJs(apellido) + "'";
+  return '<div class="tc-prof tc-editando" data-ap="' + escAttr(apellido) + '">'
+    + '<datalist id="' + tsEditListaId(apellido) + '">' + conceptos.map(function(c) { return '<option value="' + escAttr(c) + '">'; }).join('') + '</datalist>'
+    + '<div class="tc-head"><b>' + escAttr(apellido) + '</b><span class="tc-sub">editando</span></div>'
+    + '<div class="tc-e-ayuda">Neto · conceptos con su importe (importe vacío = el resto del cheque; lo que no se reparta queda retenido) · nota. '
+    +   'Si dejás los conceptos como los proponía el plan, el plan se sigue recalculando solo. Sin conceptos = vuelve al plan.</div>'
+    + filas
+    + '<div class="tc-e-btns"><button type="button" class="tc-e-ok" onclick="tsEditGuardar(' + a + ')">Guardar ' + escAttr(apellido) + '</button>'
+    +   '<button type="button" onclick="tsEditCancelar(\'' + tsJs(apellido) + '\')">Cancelar</button></div>'
+    + '</div>';
+}
+function tsEditGuardar(periodo, apellido) {
+  var card = document.querySelector('.tc-prof.tc-editando[data-ap="' + apellido.replace(/"/g, '') + '"]');
+  if (!card) return;
+  _planMemo = {};
+  var plan = planTransferencias(periodo, apellido);
+  var errores = [], cambios = { neto: {}, real: {}, nota: {} };
+  card.querySelectorAll('.tc-erow').forEach(function(row) {
+    var fecha = row.getAttribute('data-fecha');
+    var clave = chequeNotaClave(periodo, apellido, fecha);
+    cambios.nota[clave] = row.querySelector('.tc-e-nota').value;
+    if (row.getAttribute('data-pend')) return;
+    // Neto
+    var orig = parseFloat(row.getAttribute('data-neto')) || 0;
+    var txtN = row.querySelector('.tc-e-neto').value.trim();
+    var key = transfFamKey(periodo, apellido, fecha);
+    if (txtN === '') cambios.neto[key] = null;
+    else {
+      var v = parsearMontoImp(txtN);
+      if (isNaN(v)) { errores.push(fecha + ': neto inválido'); return; }
+      cambios.neto[key] = Math.abs(v - orig) < 0.5 ? null : v;
+    }
+    // Conceptos
+    var lista = [];
+    row.querySelectorAll('.tc-e-it').forEach(function(it) {
+      var c = it.querySelector('.tc-e-con').value.trim(), m = it.querySelector('.tc-e-mon').value.trim();
+      if (c || m) lista.push([c, m]);
+    });
+    if (lista.some(function(x) { return !x[0]; })) { errores.push(fecha + ': hay un importe sin concepto'); return; }
+    if (lista.filter(function(x) { return !x[1]; }).length > 1) { errores.push(fecha + ': solo un concepto puede quedar sin importe (se lleva el resto)'); return; }
+    var igualAlPlan = !row.getAttribute('data-real') && tsEditFirma(lista) === row.getAttribute('data-firma');
+    if (igualAlPlan) return;
+    cambios.real[clave] = lista.length ? lista.map(function(x) {
+      var mo = parsearMontoImp(x[1]);
+      return { d: tsEditId(plan, x[0]), monto: mo > 0 ? mo : null };
+    }) : null;
+  });
+  if (errores.length) { alert('Revisá:\n' + errores.join('\n')); return; }
+  Object.keys(cambios.neto).forEach(function(k) {
+    if (cambios.neto[k] === null) delete NETO_OVERRIDE[k]; else NETO_OVERRIDE[k] = cambios.neto[k];
+  });
+  Object.keys(cambios.real).forEach(function(k) {
+    if (!cambios.real[k]) { delete PLAN_REAL.real[k]; return; }
+    var prev = PLAN_REAL.real[k] || {};
+    PLAN_REAL.real[k] = { items: cambios.real[k], nota: prev.nota || '', actualizado: new Date().toISOString() };
+  });
+  Object.keys(cambios.nota).forEach(function(k) {
+    var e = CHEQUE_NOTAS[k] || {}, nv = String(cambios.nota[k] || '').trim();
+    if ((e.nota || '') === nv) return;
+    chequeNotaSet(k, 'nota', nv);
+  });
+  netoOverrideGuardarTodo();
+  planRealGuardar();
+  delete TS_EDIT[apellido];
+  card.classList.remove('tc-editando');
+  renderSueldoDirector();
 }
 
 // Una sola vez (pedido de Marcelo, 01/12/2026): en Noviembre tildar todos los
@@ -9864,7 +10052,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-10-obra-gasto-destiempo';
+  var CURRENT_BUILD = '2026-12-10-editar-profesional';
   function mostrarBannerActualizacion() {
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
