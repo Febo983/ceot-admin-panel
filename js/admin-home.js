@@ -41,27 +41,46 @@ function admHomeCatColor(k) { return admHomeCat(k).tile; }
 // puesta el innerHTML de cada módulo; admDesactivarSidebar la limpia y los
 // módulos del grupo la vuelven a poner.
 var ADM_SUBTABS = {
+  // "Liquidación" junta Del mes y Total CEOT (este último como "Acumulado"):
+  // ver ADM_SUBVISTAS. Pedido de Marcelo, 10/12/2026.
   liquidaciones: [
-    { k:"liquidaciones", lbl:"Del mes",    fn:"renderAdminPanelPage(tabMesActual())" },
-    { k:"cpsm",          lbl:"CPSM",       fn:"renderCpsm()" },
-    { k:"totalceot",     lbl:"Total CEOT", fn:"renderTotalCeot()" },
-    { k:"redsom",        lbl:"REDSOM",     fn:"renderSeguimientoRedsom()" }
+    { k:"liquidaciones", lbl:"Liquidación",        fn:"renderAdminPanelPage(tabMesActual())", tambien:["totalceot"] },
+    { k:"cpsm",          lbl:"CPSM",               fn:"renderCpsm()" },
+    { k:"redsom",        lbl:"Seguimiento REDSOM", fn:"renderSeguimientoRedsom()" }
   ],
   licencias: [
     { k:"licencias",    lbl:"Del personal", fn:"renderLicencias()" },
     { k:"coberturas",   lbl:"Coberturas",   fn:"renderCoberturas()" }
   ]
 };
+// Segundo nivel dentro de una sub-pestaña: dos vistas de lo mismo.
+var ADM_SUBVISTAS = {
+  liquidaciones: [
+    { k:"liquidaciones", lbl:"Del mes",   fn:"renderAdminPanelPage(adminPeriodoAct || tabMesActual())" },
+    { k:"totalceot",     lbl:"Acumulado", fn:"renderTotalCeot()" }
+  ]
+};
 function admSubtabs(grupo, activa) {
   var el = document.getElementById("adm-subtabs");
   if (!el) return;
-  el.innerHTML = '<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0">'
-    + (ADM_SUBTABS[grupo] || []).map(function(s) {
-        var on = s.k === activa;
+  var tabs = ADM_SUBTABS[grupo] || [];
+  var madre = tabs.filter(function(s) { return s.k === activa || (s.tambien || []).indexOf(activa) !== -1; })[0];
+  var vistas = madre ? ADM_SUBVISTAS[madre.k] : null;
+  el.innerHTML = '<div style="display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:12px 16px 0">'
+    + tabs.map(function(s) {
+        var on = s === madre;
         return '<span onclick="' + s.fn + '" style="flex-shrink:0;cursor:pointer;font-size:0.72rem;padding:5px 13px;border-radius:20px;white-space:nowrap;font-weight:700;border:1px solid '
           + (on ? '#1f3a2e;background:#1f3a2e;color:#fff' : 'rgba(32,36,31,.15);background:rgba(32,36,31,.04);color:rgba(32,36,31,.55)')
           + '">' + s.lbl + '</span>';
       }).join("")
+    + (vistas ? '<span style="flex-shrink:0;width:1px;height:18px;background:rgba(32,36,31,.15);margin:0 4px"></span>'
+      + '<span style="flex-shrink:0;display:inline-flex;border:1px solid rgba(32,36,31,.18);border-radius:6px;overflow:hidden">'
+      + vistas.map(function(v) {
+          var on = v.k === activa;
+          return '<span onclick="' + v.fn + '" style="cursor:pointer;font-size:0.68rem;padding:4px 11px;white-space:nowrap;font-weight:700;'
+            + (on ? 'background:rgba(31,58,46,.12);color:#1f3a2e' : 'background:none;color:rgba(32,36,31,.5)') + '">' + v.lbl + '</span>';
+        }).join('<span style="width:1px;background:rgba(32,36,31,.18)"></span>')
+      + '</span>' : '')
     + '</div>';
 }
 function admSubtabsLimpiar() {
