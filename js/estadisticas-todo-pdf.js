@@ -140,14 +140,14 @@ function estTodoCeldasMeses(row) {
   return out;
 }
 
-// Tabla persona × mes de 2026 (consultas o cirugías), con el mismo período de
-// 2025 al lado, como la pantalla. meses = meses de 2026 con dato.
-function estTodoMatriz2026(ctx, titulo, colNombre, mat, prev2025, nota) {
+// Tabla persona × mes de un año desde 2026 (consultas o cirugías), con el mismo
+// período del año anterior al lado, como la pantalla. meses = meses del año con dato.
+function estTodoMatrizConPrev(ctx, titulo, colNombre, mat, prev2025, nota, anio) {
   var totMes = estTotalPorMes(mat);
   var meses = estMesesConDato(totMes);
   var filas = Object.keys(mat).map(function (k) {
     var row = mat[k], tot = estSum(row);
-    var p = prev2025 && prev2025[k] ? estSumMeses(prev2025[k], meses) : null;
+    var p = prev2025 && prev2025[k] ? estSumMesesN(prev2025[k], meses) : null;
     return { k: k, row: row, tot: tot, p: p };
   }).filter(function (f) { return f.tot > 0; }).sort(function (a, b) { return b.tot - a.tot; });
   var t25 = 0, hay25 = false;
@@ -157,9 +157,9 @@ function estTodoMatriz2026(ctx, titulo, colNombre, mat, prev2025, nota) {
   });
   var totAll = estSum(totMes);
   out.push({ tot: true, c: ["TOTAL SERVICIO"].concat(estTodoCeldasMeses(totMes), [estRepN(totAll), hay25 ? estRepN(t25) : "—", hay25 ? estTodoDelta(totAll, t25) : "—"]) });
-  var cols = estTodoColsMeses(colNombre, 30, [{ t: "Total 2026", w: 18 }, { t: "2025 mismo per.", w: 21 }, { t: "Var.", w: 12 }]);
+  var cols = estTodoColsMeses(colNombre, 30, [{ t: "Total " + anio, w: 18 }, { t: (anio - 1) + " mismo per.", w: 21 }, { t: "Var.", w: 12 }]);
   estTodoTabla(ctx, titulo, cols, out,
-    (nota ? nota + " " : "") + "\"2025 mismo per.\" = el mismo profesional en los mismos meses de 2025 que 2026 tiene cargados. \"—\" = mes sin dato.");
+    (nota ? nota + " " : "") + "\"" + (anio - 1) + " mismo per.\" = el mismo profesional en los mismos meses de " + (anio - 1) + " que " + anio + " tiene cargados. \"—\" = mes sin dato.");
 }
 // Tabla persona × mes de un año completo (2025).
 function estTodoMatrizAnio(ctx, titulo, colNombre, mat) {
@@ -172,10 +172,16 @@ function estTodoMatrizAnio(ctx, titulo, colNombre, mat) {
   estTodoTabla(ctx, titulo, estTodoColsMeses(colNombre, 30, [{ t: "Total", w: 18 }]), out);
 }
 // Tabla año × mes (totales históricos del servicio).
-function estTodoHistorico(ctx, titulo, porAnio, fila2026) {
+function estTodoHistorico(ctx, titulo, porAnio, calculadas) {
+  // calculadas: { "2026": [12], "2027": [12] } — los años con detalle por
+  // profesional salen de la suma (semilla + importado), igual que la pantalla.
+  var base = {};
+  Object.keys(porAnio).forEach(function (a) { base[a] = porAnio[a]; });
+  Object.keys(calculadas || {}).forEach(function (a) { base[a] = calculadas[a]; });
+  porAnio = base;
   var anios = Object.keys(porAnio).sort().reverse();
   var out = anios.map(function (a) {
-    var row = (a === "2026" && fila2026) ? fila2026 : porAnio[a];
+    var row = porAnio[a];
     var meses = row.filter(function (v) { return v != null; }).length;
     return { c: [a].concat(estTodoCeldasMeses(row), [estRepN(estSum(row)), meses ? estRepN(Math.round(estSum(row) / meses)) : "—"]) };
   });
@@ -193,49 +199,63 @@ function estTodoQueHay(ctx) {
   estTodoNota(ctx, "Incluye la semilla histórica (sacada de los PDF del sistema de la clínica) más cada mes importado desde el panel. "
     + "Son los mismos números que muestran las pantallas de Consultas, Cirugías, Asignación de turnos y Atención en ventanilla.");
 
-  var tipos = [["consultas", "Consultas"], ["cirugias", "Cirugías"], ["turnos", "Asignación de turnos"], ["ventanilla", "Atención en ventanilla"]];
-  var filas = tipos.map(function (t) {
-    var c = [t[1]], nI = 0, nS = 0;
-    for (var m = 0; m < 12; m++) {
-      var o = estOrigenMes(t[0], m);
-      if (o === "importado") nI++; else if (o === "semilla") nS++;
-      c.push(o === "importado" ? "Import." : (o === "semilla" ? "Semilla" : "—"));
-    }
-    c.push(String(nS + nI));
-    return { c: c };
+  var tipos = [["consultas", "Consultas"], ["cirugias", "Cirugías"], ["turnos", "Turnos"], ["ventanilla", "Ventanilla"]];
+  var filas = [];
+  tipos.forEach(function (t) {
+    estAniosConDato(t[0]).forEach(function (anio) {
+      var c = [t[1] + " " + anio], nI = 0, nS = 0;
+      for (var m = 0; m < 12; m++) {
+        var o = estOrigenMes(t[0], m, anio);
+        if (o === "importado") nI++; else if (o === "semilla") nS++;
+        c.push(o === "importado" ? "Import." : (o === "semilla" ? "Semilla" : "—"));
+      }
+      c.push(String(nS + nI));
+      filas.push({ c: c });
+    });
   });
-  estTodoTabla(ctx, "Meses de 2026 cargados", estTodoColsMeses("Tipo", 40, [{ t: "Meses", w: 14 }]).map(function (c, i) {
+  estTodoTabla(ctx, "Meses cargados (desde " + EST_ANIO_BASE + ")", estTodoColsMeses("Tipo", 40, [{ t: "Meses", w: 14 }]).map(function (c, i) {
     return i > 0 && i < 13 ? { t: c.t, w: c.w, a: "c" } : c;
   }), filas, "Semilla = dato histórico incorporado al panel. Import. = mes subido con el importador (Excel del sistema).");
 
+  var ultC = estAniosConDato("consultas").slice(-1)[0], ultX = estAniosConDato("cirugias").slice(-1)[0];
+  var ultS = Math.max(EST_ANIO_BASE, estAniosConDato("turnos").slice(-1)[0] || 0, estAniosConDato("ventanilla").slice(-1)[0] || 0);
   var hist = [
-    ["Consultas — total del servicio por mes", Object.keys(EST_SEED.consultas.totalPorMesAnual).sort()],
-    ["Consultas — por profesional", ["2025", "2026"]],
-    ["Cirugías — total del servicio por mes", Object.keys(EST_SEED.cirugias.anualPorMes).sort()],
-    ["Cirugías — por cirujano y por cobertura", ["2025", "2026"]],
-    ["Turnos y ventanilla — por secretaria y profesional", ["2026 (desde agosto)"]]
-  ].map(function (h) { return { c: [h[0], h[1].length > 2 ? h[1][0] + " a " + h[1][h[1].length - 1] : h[1].join(" y ")] }; });
+    ["Consultas — total del servicio por mes", ["2017", String(ultC)]],
+    ["Consultas — por profesional", ["2025", String(ultC)]],
+    ["Cirugías — total del servicio por mes", ["2020", String(ultX)]],
+    ["Cirugías — por cirujano y por cobertura", ["2025", String(ultX)]],
+    ["Turnos y ventanilla — por secretaria y profesional", ultS > EST_ANIO_BASE ? ["agosto 2026", String(ultS)] : ["2026 (desde agosto)"]]
+  ].map(function (h) { return { c: [h[0], h[1].length < 2 ? h[1][0] : (h[1][0] === h[1][1] ? h[1][0] : h[1][0] + " a " + h[1][1])] }; });
   estTodoTabla(ctx, "Histórico disponible", [{ t: "Dato", w: 110, a: "l" }, { t: "Años", w: 50, a: "l" }], hist);
 }
 
+// Años desde 2026 con datos del tipo, del más reciente al más viejo.
+function estTodoAnios(tipo) { return estAniosConDato(tipo).slice().reverse(); }
+
 function estTodoConsultas(ctx) {
   estTodoSeccion(ctx, "Consultas");
-  estTodoMatriz2026(ctx, "Consultas por profesional y mes · 2026", "Profesional", estConsMatriz2026(), EST_SEED.consultas.porProf2025);
+  var calc = {};
+  estTodoAnios("consultas").forEach(function (anio) {
+    estTodoMatrizConPrev(ctx, "Consultas por profesional y mes · " + anio, "Profesional", estConsMatriz(anio), estPrevProf("consultas", anio), null, anio);
+    calc[anio] = estTotAnio("consultas", anio);
+  });
   estTodoMatrizAnio(ctx, "Consultas por profesional y mes · 2025", "Profesional", EST_SEED.consultas.porProf2025);
-  estTodoHistorico(ctx, "Consultas — total del servicio por mes y año", EST_SEED.consultas.totalPorMesAnual,
-    estTotalPorMes(estConsMatriz2026()));
-  estTodoNota(ctx, "El año 2026 sale de la suma por profesional (semilla + meses importados), igual que la pantalla.");
+  estTodoHistorico(ctx, "Consultas — total del servicio por mes y año", EST_SEED.consultas.totalPorMesAnual, calc);
+  estTodoNota(ctx, "Desde " + EST_ANIO_BASE + ", cada año sale de la suma por profesional (semilla + meses importados), igual que la pantalla.");
 }
 
 function estTodoCirugias(ctx) {
   estTodoSeccion(ctx, "Cirugías");
-  var mat = estCxMatriz2026();
-  estTodoMatriz2026(ctx, "Cirugías por cirujano y mes · 2026", "Cirujano", mat, EST_SEED.cirugias.porCirujano2025,
-    "\"Sin asignar\" = cirugías que el reporte del sistema trae sin profesional.");
+  var anios = estTodoAnios("cirugias"), calc = {};
+  anios.forEach(function (anio) {
+    estTodoMatrizConPrev(ctx, "Cirugías por cirujano y mes · " + anio, "Cirujano", estCxMatriz(anio), estPrevProf("cirugias", anio),
+      "\"Sin asignar\" = cirugías que el reporte del sistema trae sin profesional.", anio);
+    calc[anio] = estTotAnio("cirugias", anio);
+  });
   estTodoMatrizAnio(ctx, "Cirugías por cirujano y mes · 2025", "Cirujano", EST_SEED.cirugias.porCirujano2025);
-  estTodoHistorico(ctx, "Cirugías — total del servicio por mes y año", EST_SEED.cirugias.anualPorMes, estTotalPorMes(mat));
+  estTodoHistorico(ctx, "Cirugías — total del servicio por mes y año", EST_SEED.cirugias.anualPorMes, calc);
 
-  // Cobertura 2026 y 2025
+  // Cobertura por año (desde el más reciente) y 2025
   function cobFilas(c) {
     var os = [], pArt = [];
     for (var m = 0; m < 12; m++) {
@@ -251,8 +271,10 @@ function estTodoCirugias(ctx) {
     ];
   }
   var colsCob = estTodoColsMeses("Cobertura", 30, [{ t: "Total", w: 18 }, { t: "% del total", w: 18 }]);
-  estTodoTabla(ctx, "Cirugías por cobertura y mes · 2026", colsCob, cobFilas(estCxCoberturaPorMes()),
-    "Obras sociales = total del mes, menos ART y particulares.");
+  anios.forEach(function (anio) {
+    estTodoTabla(ctx, "Cirugías por cobertura y mes · " + anio, colsCob, cobFilas(estCxCoberturaPorMes(anio)),
+      "Obras sociales = total del mes, menos ART y particulares.");
+  });
   var c25 = EST_SEED.cirugias.coberturaPorMes2025;
   estTodoTabla(ctx, "Cirugías por cobertura y mes · 2025", colsCob, cobFilas({ art: c25.art, particular: c25.particular, total: c25.total }));
 
@@ -289,8 +311,13 @@ function estTodoCirugias(ctx) {
       "Si una cirugía tiene varias prácticas, cuenta la de mayor complejidad. Las que no traen NUN cargada en el sistema no entran en ninguna banda.");
   }
 
-  // Consultas que terminan en cirugía
-  var cons = estConsMatriz2026(), totC = estTotalPorMes(cons), totX = estTotalPorMes(mat);
+  // Consultas que terminan en cirugía, por año
+  anios.forEach(function (anio) { estTodoConversion(ctx, anio); });
+}
+
+function estTodoConversion(ctx, anio) {
+  var mat = estCxMatriz(anio);
+  var cons = estConsMatriz(anio), totC = estTotalPorMes(cons), totX = estTotalPorMes(mat);
   var meses = [];
   for (var m = 0; m < 12; m++) if (totC[m] && totX[m] != null) meses.push(m);
   if (meses.length) {
@@ -309,7 +336,7 @@ function estTodoCirugias(ctx) {
     meses.forEach(function (mm) { gc += totC[mm]; gx += totX[mm]; });
     filasC.push({ tot: true, c: ["TOTAL SERVICIO"].concat(meses.map(function (mm) { return estPct(totX[mm] / totC[mm]); }),
       [estRepN(gc), estRepN(gx), estTodoPct(gx, gc), gx ? Math.round(gc / gx) + " cons." : "—"]) });
-    estTodoTabla(ctx, "Consultas que terminan en cirugía · 2026", colsC, filasC,
+    estTodoTabla(ctx, "Consultas que terminan en cirugía · " + anio, colsC, filasC,
       "% a cx = cirugías ÷ consultas del mismo mes. En un mes suelto puede distorsionar (se consulta a fin de un mes y se opera al siguiente); el total compensa ese corrimiento.");
   }
 }
@@ -323,10 +350,14 @@ function estTodoYmCorto(ym) {
 }
 
 function estTodoSecretarias(ctx, tipo) {
+  estTodoSeccion(ctx, EST_SEC_TIPOS[tipo].titulo);
+  var anios = estTodoAnios(tipo).filter(function (a) { return estSecDatos(tipo, a).meses.length; });
+  if (!anios.length) { estTodoNota(ctx, "Todavía no hay meses cargados."); return; }
+  anios.forEach(function (anio) { estTodoSecretariasAnio(ctx, tipo, anio); });
+}
+function estTodoSecretariasAnio(ctx, tipo, anio) {
   var T = EST_SEC_TIPOS[tipo];
-  estTodoSeccion(ctx, T.titulo);
-  var d = estSecDatos(tipo);
-  if (!d.meses.length) { estTodoNota(ctx, "Todavía no hay meses cargados."); return; }
+  var d = estSecDatos(tipo, anio);
   var huecos = estSecHuecos(d.meses);
   if (huecos.length) estTodoNota(ctx, "Falta cargar " + huecos.map(function (m) { return EST_MESES[m]; }).join(", ") + ": los totales no incluyen " + (huecos.length === 1 ? "ese mes." : "esos meses."));
 
@@ -335,22 +366,22 @@ function estTodoSecretarias(ctx, tipo) {
       return { c: [estTodoSinHtml(f.label)].concat(estTodoCeldasMeses(f.row), [estRepN(f.tot), estTodoPct(f.tot, d.ytd)]) };
     });
     filas.push({ tot: true, c: ["TOTAL"].concat(estTodoCeldasMeses(d.totMes), [estRepN(d.ytd), "100%"]) });
-    estTodoTabla(ctx, titulo, estTodoColsMeses(colNombre, 34, [{ t: "Total 2026", w: 18 }, { t: "% del total", w: 18 }]), filas);
+    estTodoTabla(ctx, titulo, estTodoColsMeses(colNombre, 34, [{ t: "Total " + anio, w: 18 }, { t: "% del total", w: 18 }]), filas);
   }
-  tablaPersonas("Por secretaria y mes · 2026", "Secretaria", d.mat, estSecLabel);
+  tablaPersonas("Por secretaria y mes · " + anio, "Secretaria", d.mat, estSecLabel);
   var porDia = [];
   for (var m = 0; m < 12; m++) porDia.push(d.totMes[m] != null && d.dias[m] ? Math.round(d.totMes[m] / d.dias[m]) : null);
-  estTodoTabla(ctx, "Días con actividad y promedio por día · 2026", estTodoColsMeses("", 34, [{ t: "Total", w: 18 }]), [
+  estTodoTabla(ctx, "Días con actividad y promedio por día · " + anio, estTodoColsMeses("", 34, [{ t: "Total", w: 18 }]), [
     { c: ["Días con actividad"].concat(estTodoCeldasMeses(d.dias), [estRepN(d.diasYtd)]) },
     { c: ["Promedio por día"].concat(estTodoCeldasMeses(porDia), [d.diasYtd ? estRepN(Math.round(d.ytd / d.diasYtd)) : "—"]) }
   ]);
-  tablaPersonas(T.Unidad + " por profesional y mes · 2026", "Profesional", d.prof, estSecLabelMedico);
+  tablaPersonas(T.Unidad + " por profesional y mes · " + anio, "Profesional", d.prof, estSecLabelMedico);
 
   var dowFilas = [1, 2, 3, 4, 5, 6, 0].filter(function (w) { return d.dowDias[w] || d.dow[w]; }).map(function (w) {
     return { c: [EST_DOW[w], estRepN(d.dow[w]), estRepN(d.dowDias[w]), d.dowDias[w] ? estRepN(Math.round(d.dow[w] / d.dowDias[w])) : "—"] };
   });
   if (dowFilas.length) {
-    estTodoTabla(ctx, "Por día de la semana · acumulado 2026", [{ t: "Día", w: 30, a: "l" }, { t: T.Unidad, w: 22 }, { t: "Días", w: 18 }, { t: "Promedio por día", w: 28 }], dowFilas);
+    estTodoTabla(ctx, "Por día de la semana · acumulado " + anio, [{ t: "Día", w: 30, a: "l" }, { t: T.Unidad, w: 22 }, { t: "Días", w: 18 }, { t: "Promedio por día", w: 28 }], dowFilas);
   }
   if (tipo === "turnos" && d.hayHoras) {
     var totH = estSum(d.horas);
@@ -358,7 +389,7 @@ function estTodoSecretarias(ctx, tipo) {
     for (var h = 0; h < 24; h++) if (d.horas[h]) horas.push(h);
     var hFilas = horas.map(function (h2) { return { c: [String(h2).padStart(2, "0") + " a " + String(h2 + 1).padStart(2, "0") + " h", estRepN(d.horas[h2]), estTodoPct(d.horas[h2], totH)] }; });
     hFilas.push({ tot: true, c: ["TOTAL con hora", estRepN(totH), "100%"] });
-    estTodoTabla(ctx, "Hora de carga del turno · acumulado 2026", [{ t: "Franja", w: 30, a: "l" }, { t: "Turnos", w: 22 }, { t: "%", w: 18 }], hFilas,
+    estTodoTabla(ctx, "Hora de carga del turno · acumulado " + anio, [{ t: "Franja", w: 30, a: "l" }, { t: "Turnos", w: 22 }, { t: "%", w: 18 }], hFilas,
       d.sinHora ? "No incluye " + estRepN(d.sinHora) + " turnos que el sistema exporta sin hora de carga." : "");
   }
 }
