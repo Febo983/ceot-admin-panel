@@ -1,1 +1,1 @@
-2026-12-11-retencion-filas-prolijas
+2026-12-11-retencion-tabla-compacta
