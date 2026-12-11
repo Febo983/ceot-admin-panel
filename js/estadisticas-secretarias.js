@@ -16,12 +16,12 @@
 var EST_SEC_TIPOS = {
   turnos: {
     titulo: "Asignación de turnos", unidad: "turnos", Unidad: "Turnos",
-    kpi: "Turnos asignados 2026 (a la fecha)", color: "#1c78b0",
+    kpi: "Turnos asignados {A} (a la fecha)", color: "#1c78b0",
     reporte: "Auditoría de Turnos", reTitulo: /turnos/i, reOtro: /caja/i
   },
   ventanilla: {
     titulo: "Atención en ventanilla", unidad: "atenciones", Unidad: "Atenciones",
-    kpi: "Atenciones en ventanilla 2026 (a la fecha)", color: "#1f3a2e",
+    kpi: "Atenciones en ventanilla {A} (a la fecha)", color: "#1f3a2e",
     reporte: "Auditoría de Caja", reTitulo: /caja/i, reOtro: /turnos/i
   }
 };
@@ -34,7 +34,7 @@ var EST_SEC_COLORES = {
 var EST_DOW = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 function estEsVistaSec(v) { return v === "turnos" || v === "ventanilla"; }
-function estSecYm(m) { return "2026-" + String(m + 1).padStart(2, "0"); }
+function estSecYm(m, anio) { return estYm(anio || EST_ANIO_BASE, m); }
 function estSecEsc(s) {
   return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -69,15 +69,16 @@ function estSecMes(tipo, ym) {
   return seed || null;
 }
 
-// Todo 2026 consolidado para un tipo.
-function estSecDatos(tipo) {
-  var d = {
+// Todo un año consolidado para un tipo (por defecto, el año elegido).
+function estSecDatos(tipo, anio) {
+  anio = anio || estAnioSel(tipo);
+  var d = { anio: anio,
     mat: {}, prof: {}, totMes: new Array(12).fill(null), dias: new Array(12).fill(null),
     horas: new Array(24).fill(0), sinHora: 0, hayHoras: false,
     dow: new Array(7).fill(0), dowDias: new Array(7).fill(0)
   };
   for (var m = 0; m < 12; m++) {
-    var o = estSecMes(tipo, estSecYm(m));
+    var o = estSecMes(tipo, estSecYm(m, anio));
     if (!o) continue;
     d.totMes[m] = o.total;
     d.dias[m] = o.dias;
@@ -124,7 +125,7 @@ function estAdminSecretarias(tipo) {
   var meses = d.meses;
 
   if (!meses.length) {
-    return estCardWrap(T.titulo, '<div style="font-size:0.8rem;color:var(--co-ink-dim,#6b6a5a)">Todavía no hay meses cargados. Importá el Excel "' + T.reporte + '" del sistema.</div>');
+    return estCardWrap(T.titulo, '<div style="font-size:0.8rem;color:var(--co-ink-dim,#6b6a5a)">Todavía no hay meses de ' + d.anio + ' cargados. Importá el Excel "' + T.reporte + '" del sistema.</div>');
   }
 
   var prom = Math.round(d.ytd / meses.length);
@@ -149,7 +150,7 @@ function estAdminSecretarias(tipo) {
   }
 
   html += '<div class="adm-kpis" style="flex-wrap:wrap">'
-    + estKpi(T.kpi, estN(d.ytd), desde, "#1f3a2e")
+    + estKpi(T.kpi.replace("{A}", d.anio), estN(d.ytd), desde, "#1f3a2e")
     + estKpi("Promedio mensual", estN(prom), porDia != null ? estN(porDia) + " por día hábil" : "", "#1c78b0")
     + estKpi("Último mes cargado", estCap(EST_MESES[ult]) + " · " + estN(d.totMes[ult]), deltaTxt, "#c9933a")
     + '</div>';
@@ -157,12 +158,12 @@ function estAdminSecretarias(tipo) {
   var nSec = estSecFilas(d.mat, estSecLabel).length;
   var nProf = estSecFilas(d.prof, estSecLabelMedico).length;
   html += '<div data-est-grid="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:6px">'
-    + estChartCard("Evolución mensual — " + T.unidad + " · 2026", "estChartSecEvo", 260)
-    + estChartCard("Ranking por secretaria · acumulado 2026", "estChartSecRank", Math.max(240, nSec * 30))
-    + estChartCard("Por secretaria y mes · 2026", "estChartSecStack", 260)
-    + estChartCard("Por profesional · acumulado 2026", "estChartSecProf", Math.max(260, nProf * 24))
-    + (tipo === "turnos" && d.hayHoras ? estChartCard("Hora de carga del turno · acumulado 2026", "estChartSecHoras", 260) : "")
-    + estChartCard("Promedio por día de la semana · 2026", "estChartSecDow", 260)
+    + estChartCard("Evolución mensual — " + T.unidad + " · " + d.anio, "estChartSecEvo", 260)
+    + estChartCard("Ranking por secretaria · acumulado " + d.anio, "estChartSecRank", Math.max(240, nSec * 30))
+    + estChartCard("Por secretaria y mes · " + d.anio, "estChartSecStack", 260)
+    + estChartCard("Por profesional · acumulado " + d.anio, "estChartSecProf", Math.max(260, nProf * 24))
+    + (tipo === "turnos" && d.hayHoras ? estChartCard("Hora de carga del turno · acumulado " + d.anio, "estChartSecHoras", 260) : "")
+    + estChartCard("Promedio por día de la semana · " + d.anio, "estChartSecDow", 260)
     + '</div>';
 
   if (tipo === "turnos" && d.sinHora) {
@@ -170,19 +171,19 @@ function estAdminSecretarias(tipo) {
       + estN(d.sinHora) + ' turnos que el sistema exporta sin hora de carga.</div>';
   }
 
-  html += '<div style="margin-top:14px">' + estCardWrap("Detalle por secretaria y mes · 2026",
-    estSecTabla(estSecFilas(d.mat, estSecLabel), d.totMes, meses, "Secretaria")) + '</div>';
-  html += '<div style="margin-top:14px">' + estCardWrap(T.Unidad + " por profesional y mes · 2026",
-    estSecTabla(estSecFilas(d.prof, estSecLabelMedico), d.totMes, meses, "Profesional")) + '</div>';
+  html += '<div style="margin-top:14px">' + estCardWrap("Detalle por secretaria y mes · " + d.anio,
+    estSecTabla(estSecFilas(d.mat, estSecLabel), d.totMes, meses, "Secretaria", d.anio)) + '</div>';
+  html += '<div style="margin-top:14px">' + estCardWrap(T.Unidad + " por profesional y mes · " + d.anio,
+    estSecTabla(estSecFilas(d.prof, estSecLabelMedico), d.totMes, meses, "Profesional", d.anio)) + '</div>';
   return html;
 }
 
 // Tabla nombre × mes, con total y participación.
-function estSecTabla(filas, totMes, meses, col0) {
+function estSecTabla(filas, totMes, meses, col0, anio) {
   var fijo = "position:sticky;left:0;background:var(--co-card,#fbf8f0)";
   var th = '<th style="padding:5px 8px;text-align:left;' + fijo + '">' + col0 + '</th>';
   meses.forEach(function (m) { th += '<th style="padding:5px 8px;text-align:right">' + EST_MESES_CORTO[m] + '</th>'; });
-  th += '<th style="padding:5px 8px;text-align:right">Total 2026</th><th style="padding:5px 8px;text-align:right">% del total</th>';
+  th += '<th style="padding:5px 8px;text-align:right">Total ' + (anio || "") + '</th><th style="padding:5px 8px;text-align:right">% del total</th>';
   var gran = meses.reduce(function (s, m) { return s + (totMes[m] || 0); }, 0);
 
   var body = filas.map(function (f) {
@@ -220,7 +221,7 @@ function estInitChartsSecretarias(tipo) {
       type: "line",
       data: {
         labels: EST_MESES_CORTO,
-        datasets: [{ label: "2026", data: d.totMes, borderColor: "#1f3a2e", backgroundColor: "rgba(31,58,46,.15)", tension: .3, fill: true, spanGaps: false, pointRadius: 4 }]
+        datasets: [{ label: String(d.anio), data: d.totMes, borderColor: "#1f3a2e", backgroundColor: "rgba(31,58,46,.15)", tension: .3, fill: true, spanGaps: false, pointRadius: 4 }]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
@@ -237,7 +238,7 @@ function estInitChartsSecretarias(tipo) {
       type: "bar",
       data: {
         labels: filasSec.map(function (f) { return f.label; }),
-        datasets: [{ label: T.Unidad + " 2026", data: filasSec.map(function (f) { return f.tot; }), backgroundColor: T.color, borderRadius: 4 }]
+        datasets: [{ label: T.Unidad + " " + d.anio, data: filasSec.map(function (f) { return f.tot; }), backgroundColor: T.color, borderRadius: 4 }]
       },
       options: {
         indexAxis: "y", responsive: true, maintainAspectRatio: false,
@@ -275,7 +276,7 @@ function estInitChartsSecretarias(tipo) {
       type: "bar",
       data: {
         labels: filasProf.map(function (f) { return f.label; }),
-        datasets: [{ label: T.Unidad + " 2026", data: filasProf.map(function (f) { return f.tot; }), backgroundColor: "#c9933a", borderRadius: 4 }]
+        datasets: [{ label: T.Unidad + " " + d.anio, data: filasProf.map(function (f) { return f.tot; }), backgroundColor: "#c9933a", borderRadius: 4 }]
       },
       options: {
         indexAxis: "y", responsive: true, maintainAspectRatio: false,
@@ -438,7 +439,9 @@ function estImportarSecretarias(file) {
           + EST_MESES[parseInt(detYm.split("-")[1], 10) - 1] + " " + detYm.split("-")[0] + '</b>. Se carga según las fechas: verificá que sea el archivo correcto.');
       }
       if (fuera) avisos.push(estN(fuera) + ' ' + T.unidad + ' con fecha de otro mes quedaron afuera.');
-      if (detYm.split("-")[0] !== "2026") avisos.push('El archivo es de ' + detYm.split("-")[0] + ': el módulo hoy solo muestra 2026.');
+      var anioArch = estYmAnio(detYm);
+      if (anioArch < EST_ANIO_BASE) avisos.push('El archivo es de ' + anioArch + ': el módulo arranca en ' + EST_ANIO_BASE + ' y ese mes no se va a ver.');
+      else if (anioArch !== estAnioSel(tipo)) avisos.push('El archivo es de <b>' + anioArch + '</b>: al guardarlo, el panel pasa a mostrar el año ' + anioArch + '.');
       var ya = estSecMes(tipo, detYm);
       if (ya) avisos.push('Ese mes ya está cargado (' + estN(ya.total) + ' ' + T.unidad + '): al confirmar se reemplaza.');
 
