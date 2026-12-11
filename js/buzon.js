@@ -220,22 +220,84 @@ function bzTemasMios(c) {
   return BZ_MIOS.filter(function (t) { return t.rx.test(ult) || t.rx.test(c.asunto || ""); }).map(function (t) { return t.k; });
 }
 
+// DNI de un mensaje: el que sacó el script o, si no, un número de 7-8 cifras en el asunto
+// ("PEREZ JUAN 12345678- AUTORIZAR RNM" no lo trae en el campo dni).
+function bzDniDe(m) {
+  var d = String(m.dni || "").replace(/\D/g, "");
+  if (d.length >= 7 && d.length <= 8) return d;
+  var x = String(m.asunto || "").match(/(?:^|\D)(\d{7,8})(?!\d)/);
+  return x ? x[1] : "";
+}
+// "URGENTE - Perez Juan, Perez Juan" → "Perez Juan"
+function bzNombreLimpio(n) {
+  var s = String(n || "").split(/\s[-–]\s/).pop().trim();   // saca "URGENTE - ", "05/11 - ", "AUDITORIA - "…
+  var p = s.split(/\s*,\s*/);
+  return (p.length === 2 && p[0].toLowerCase() === p[1].toLowerCase()) ? p[0] : s;
+}
+// Nombre para la tarjeta: a veces el script toma como "paciente" el asunto entero
+// ("AVISAR TURNO RMN : PEREZ JUAN 12345678- …"). Se prefiere el nombre más corto sin
+// números, primero de los mensajes con el DNI en el campo propio (asunto con formato REDSOM).
+// "avisar turno al pte PEREZ JUAN 12345678- autorizar rnm" → "PEREZ JUAN"
+function bzNombreDeAsunto(a) {
+  var m = String(a || "").match(/^(.*?)(\d{7,8})(?!\d)/);
+  if (!m) return "";
+  var t = m[1].split(/[:\-–]\s*/).pop().trim();
+  var may = t.match(/(?:[A-ZÁÉÍÓÚÑÜ]{2,}\s*)+$/);   // el tramo final en mayúsculas, si lo hay
+  return (may && may[0].trim().split(/\s+/).length >= 2 ? may[0] : t).trim();
+}
+function bzNombreCaso(msgs) {
+  var nombres = function (soloConDni) {
+    return msgs.filter(function (m) { return m.paciente && (!soloConDni || m.dni); })
+      .map(function (m) { return bzNombreLimpio(m.paciente).trim(); })
+      .filter(function (n) { return !/\d/.test(n) && n.split(/\s+/).length >= 2; })
+      .sort(function (a, b) { return a.length - b.length; });
+  };
+  var n = nombres(true)[0] || nombres(false)[0];
+  if (n) return n;
+  var deAsunto = msgs.map(function (m) { return bzNombreDeAsunto(m.asunto); })
+    .filter(function (x) { return x.split(/\s+/).length >= 2; })
+    .sort(function (a, b) { return a.length - b.length; })[0];
+  if (deAsunto) return deAsunto;
+  var ref = msgs.filter(function (m) { return m.paciente; })[0];
+  return ref ? bzNombreLimpio(ref.paciente) : "";
+}
+function bzOrdenMsgs(msgs) { return msgs.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; }); }   // el más nuevo primero
+
+// Un caso = un paciente: se juntan todas las conversaciones de Gmail con el mismo DNI.
+// Las que no tienen DNI quedan solas, como antes (una por conversación).
 function bzCasos() {
   var q = buzonBusca.trim().toLowerCase();
   var v = bzVisto();
-  var por = {};
+  var porHilo = {};
   buzonDatos.sini.forEach(function (s) {
-    var o = por[s.hilo] || (por[s.hilo] = { hilo: s.hilo, msgs: [], link: s.link });
+    var o = porHilo[s.hilo] || (porHilo[s.hilo] = { hilo: s.hilo, msgs: [], link: s.link });
     o.msgs.push(s);
   });
-  var casos = Object.keys(por).map(function (k) {
-    var c = por[k];
-    c.msgs.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });   // el más nuevo primero
-    var ref = c.msgs.filter(function (m) { return m.paciente || m.dni; })[0] || c.msgs[0];
-    c.paciente = ref.paciente; c.dni = ref.dni; c.asunto = ref.asunto;
+  var porPac = {};
+  Object.keys(porHilo).forEach(function (k) {
+    var h = porHilo[k];
+    bzOrdenMsgs(h.msgs);
+    h.asunto = h.msgs[0].asunto;
+    h.ultima = h.msgs[0].fecha;
+    h.mios = bzTemasMios(h);   // "para mí" se decide por el último mensaje de cada conversación
+    h.dni = "";
+    h.msgs.some(function (m) { return (h.dni = bzDniDe(m)); });
+    var key = h.dni ? "dni:" + h.dni : "hilo:" + h.hilo;
+    var c = porPac[key] || (porPac[key] = { key: key, dni: h.dni, hilos: [], msgs: [] });
+    c.hilos.push(h);
+    c.msgs = c.msgs.concat(h.msgs);
+  });
+  var casos = Object.keys(porPac).map(function (k) {
+    var c = porPac[k];
+    bzOrdenMsgs(c.msgs);
+    c.hilos.sort(function (a, b) { return a.ultima < b.ultima ? 1 : -1; });
+    c.paciente = bzNombreCaso(c.msgs);
+    c.asunto = c.hilos[0].asunto;
     c.ultima = c.msgs[0].fecha;
     c.nuevos = c.msgs.filter(function (m) { return bzEsNuevo(m, v, "sini"); }).length;
-    c.mios = bzTemasMios(c);
+    c.mios = BZ_MIOS.map(function (t) { return t.k; }).filter(function (kk) {
+      return c.hilos.some(function (h) { return h.mios.indexOf(kk) !== -1; });
+    });
     return c;
   });
   casos = casos.filter(function (c) {
@@ -253,6 +315,7 @@ function bzHtmlSini(v) {
   var casos = bzCasos();
   if (!casos.length) return '<div style="font-size:.8rem;color:var(--co-ink-dim,#6b6a5a)">' + (buzonSoloNuevos || buzonSoloMios || buzonBusca ? 'No hay casos con ese filtro.' : 'Todavía no hay mensajes del Equipo de Análisis de Siniestros cargados.') + '</div>';
   return casos.slice(0, 120).map(function (c) {
+    var varios = c.hilos.length > 1;
     var msgs = c.msgs.map(function (m) {
       var nuevo = bzEsNuevo(m, v, "sini");
       var adj = (m.adj || []).map(function (a) {
@@ -260,6 +323,7 @@ function bzHtmlSini(v) {
       }).join("");
       return '<div style="padding:8px 0;border-top:1px solid var(--co-line,#d9d0b8)">'
         + '<div style="font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzFecha(m.fecha) + ' · ' + bzEsc(String(m.de).replace(/<.*$/, "").trim() || m.de) + (nuevo ? bzPill("NUEVO", "#b13a2c", "#fff") : "") + (m.urg ? bzPill("URGENTE", "#8a1f11", "#fff") : "") + '</div>'
+        + (varios ? '<div style="font-size:.68rem;font-weight:700;margin-top:2px">' + bzEsc(m.asunto) + '</div>' : '')
         + '<div style="font-size:.78rem;white-space:pre-wrap;word-break:break-word;margin-top:3px">' + bzEsc(m.cuerpo) + '</div>'
         + (adj ? '<div>' + adj + '</div>' : '')
         + '</div>';
@@ -267,16 +331,18 @@ function bzHtmlSini(v) {
     var mio = c.mios.length > 0;
     return '<details ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-      +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto) + '</span>'
+      +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto || '(sin asunto)') + '</span>'
       +   (c.dni ? '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">DNI ' + bzEsc(c.dni) + '</span>' : '')
       +   (mio ? bzPill('PARA MÍ · ' + c.mios.join(' · '), BZ_MIO_COL, "#fff") : "")
       +   (c.nuevos ? bzPill(c.nuevos + ' nuevo' + (c.nuevos > 1 ? 's' : ''), "#b13a2c", "#fff") : "")
       +   (c.msgs.some(function (m) { return m.urg; }) ? bzPill("URGENTE", "#8a1f11", "#fff") : "")
       +   '<span style="margin-left:auto;font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzFecha(c.ultima) + ' · ' + c.msgs.length + (c.msgs.length === 1 ? ' mensaje' : ' mensajes') + '</span>'
       + '</summary>'
-      + '<div style="font-size:.68rem;color:var(--co-ink-dim,#6b6a5a);margin-top:4px">' + bzEsc(c.asunto) + '</div>'
+      + '<div style="font-size:.68rem;color:var(--co-ink-dim,#6b6a5a);margin-top:4px">' + (varios ? c.hilos.length + ' conversaciones de este paciente' : bzEsc(c.asunto)) + '</div>'
       + msgs
-      + '<div style="margin-top:6px"><a href="' + bzEsc(bzGmailLink(c.link)) + '" target="_blank" rel="noopener" style="font-size:.7rem;color:#1d4ed8">Abrir la conversación en Gmail ↗</a></div>'
+      + '<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px">' + c.hilos.map(function (h) {
+          return '<a href="' + bzEsc(bzGmailLink(h.link)) + '" target="_blank" rel="noopener" style="font-size:.7rem;color:#1d4ed8">' + (varios ? 'Gmail ↗ ' + bzEsc(h.asunto) : 'Abrir la conversación en Gmail ↗') + '</a>';
+        }).join('') + '</div>'
       + '</details>';
   }).join("") + (casos.length > 120 ? '<div style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">Se muestran los 120 casos más recientes: usá el buscador para ver los demás.</div>' : '');
 }
