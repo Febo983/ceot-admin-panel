@@ -1885,13 +1885,26 @@ function incidenciaFondoWrapHtml(plan) {
 // fondo). Lo usa el TOTAL REAL de Retención Ganancias para mostrar lo que de
 // verdad queda en el fondo de cada uno. Pedido de Marcelo, 08/12/2026.
 function incidenciaPagadoPorApellido() {
+  var r = incidenciaPagadoYRestaPorApellido(), out = {};
+  Object.keys(r).forEach(function(ap) { out[ap] = r[ap].pagado; });
+  return out;
+}
+
+// Por apellido: lo ya pagado (vencimientos tildados) y lo que resta pagar
+// (vencimientos sin tildar) del calendario de Ganancias, con el mismo reparto
+// que la tabla de Reparto del fondo. "Resta" lo usa la fila REMANENTE de
+// Retención Ganancias: TOTAL REAL − lo que falta pagar = lo que le quedaría a
+// cada uno pagado todo el plan. Pedido de Marcelo, 11/12/2026.
+function incidenciaPagadoYRestaPorApellido() {
   var plan = incidenciaPlanCargar(), pagos = incidenciaPagosCargar(), out = {};
   var nc = plan.nc || 0, na = plan.na || 0;
   incidenciaApellidos().forEach(function(ap) {
     var pct = INCIDENCIA_FONDO_PCT[ap] || 0, pctAnt = incidenciaAnticipoPct(ap);
     var cal = incidenciaCalendario(Math.round((plan.inm || 0) * pct), Math.round((plan.d30 || 0) * pct),
       Math.round((plan.cuota || 0) * pct), nc, Math.round((plan.ant || 0) * pctAnt), na);
-    out[ap] = cal.reduce(function(t, v, i) { return t + (pagos[i] ? v : 0); }, 0);
+    var o = { pagado: 0, resta: 0 };
+    cal.forEach(function(v, i) { if (pagos[i]) o.pagado += v; else o.resta += v; });
+    out[ap] = o;
   });
   return out;
 }
