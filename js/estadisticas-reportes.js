@@ -142,11 +142,16 @@ function estRepPintarProfesional(doc, md) {
   doc.setTextColor(0, 0, 0);
 }
 
+// Profesionales con datos en el año elegido (la opción "Todos").
+function estRepProfesionalesConDatos() {
+  return EST_MEDICOS.filter(function (m) { return estRepDatosProfesional(m.key).meses.length > 0; });
+}
+
 function estRepProfesionalPdf(sel) {
   if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
   var lista = (sel && sel !== "todos")
     ? EST_MEDICOS.filter(function (m) { return m.key === sel; })
-    : EST_MEDICOS.filter(function (m) { return estRepDatosProfesional(m.key).meses.length > 0; });
+    : estRepProfesionalesConDatos();
   if (!lista.length) { alert("No hay profesionales con datos cargados."); return; }
   var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   lista.forEach(function (md, i) {
@@ -232,16 +237,29 @@ function estRepPintarBloqueRanking(doc, y, titulo, g, previo, dias) {
   return y + 5;
 }
 
-function estRepRankingSecretariasPdf() {
-  if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
+// Datos del ranking del año elegido, o null si no hay meses cargados.
+function estRepRankingDatos() {
   var anio = estAnioSel("turnos");
   var dT = estSecDatos("turnos", anio), dV = estSecDatos("ventanilla", anio);
   var meses = {};
   dT.meses.concat(dV.meses).forEach(function (m) { meses[m] = true; });
   meses = Object.keys(meses).map(Number).sort(function (a, b) { return a - b; });
-  if (!meses.length) { alert("Todavía no hay meses de turnos ni de ventanilla cargados en " + anio + "."); return; }
+  return meses.length ? { anio: anio, dT: dT, dV: dV, meses: meses } : null;
+}
 
+function estRepRankingSecretariasPdf() {
+  if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
+  var R = estRepRankingDatos();
+  if (!R) { alert("Todavía no hay meses de turnos ni de ventanilla cargados en " + estAnioSel("turnos") + "."); return; }
   var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  estRepPintarRankingSecretarias(doc, R);
+  doc.save("Ranking_secretarias_" + estRepSello() + ".pdf");
+}
+
+// Dibuja el ranking desde la hoja actual de doc (A4 vertical); agrega hojas
+// si no entra. También lo usa el PDF general.
+function estRepPintarRankingSecretarias(doc, R) {
+  var anio = R.anio, dT = R.dT, dV = R.dV, meses = R.meses;
   estRepEncabezado(doc, "RANKING DE SECRETARIAS — TURNOS Y VENTANILLA");
   var y = 34;
   doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(100, 100, 100);
@@ -278,11 +296,10 @@ function estRepRankingSecretariasPdf() {
     var g = estRepFilasSec(dT, dV, m);
     var prev = i > 0 && meses[i - 1] === m - 1 ? estRepFilasSec(dT, dV, meses[i - 1]) : null;
     var alto = 10.5 + 5.8 + g.rank.length * 5.6 + (g.fuera.length ? 4.5 : 0) + 5;
-    if (y + alto > 285) { doc.addPage(); y = 15; }
+    if (y + alto > 285) { doc.addPage("a4", "portrait"); y = 15; }
     var titulo = estCap(EST_MESES[m]) + " " + anio + (m === mesActual ? " (en curso)" : "");
     y = estRepPintarBloqueRanking(doc, y, titulo, g, prev, dT.dias[m] || dV.dias[m]);
   }
-  doc.save("Ranking_secretarias_" + estRepSello() + ".pdf");
 }
 
 // ── controles en la pantalla de Estadísticas ──────────────────────
@@ -301,11 +318,11 @@ function estRepControlesHtml() {
     +   '<span style="font-size:0.74rem;font-weight:700">Secretarias</span>'
     +   '<button onclick="estRepRankingSecretariasPdf()" title="Ranking de cada mes y acumulado del año elegido" style="' + e + '">⬇ Ranking mensual (PDF)</button>'
     + '</div>'
-    // Todos los datos cargados, en tablas (estadisticas-todo-pdf.js).
-    + (typeof estTodoPdf === "function"
+    // Todo lo anterior en un solo archivo (estadisticas-general-pdf.js).
+    + (typeof estGeneralPdf === "function"
         ? '<div style="display:flex;gap:6px;align-items:center">'
-          + '<span style="font-size:0.74rem;font-weight:700">Todo</span>'
-          + '<button onclick="estTodoPdf(this)" title="Consultas, cirugías, turnos y ventanilla: todas las tablas con todos los datos cargados" style="' + e + '">⬇ Todos los datos (PDF)</button>'
+          + '<span style="font-size:0.74rem;font-weight:700">Todo junto</span>'
+          + '<button onclick="estGeneralPdf()" title="En un solo PDF: las cuatro pantallas (como el botón PDF), el reporte de cada profesional y el ranking de secretarias" style="' + e + '">⬇ PDF general</button>'
           + '</div>'
         : '')
     + '</div>';

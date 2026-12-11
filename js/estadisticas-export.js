@@ -298,8 +298,7 @@ function estExportar(formato) {
 
   var vistaOriginal = estVista;
   var salirModoDoc = estExpModoDocumento();
-  var vistas = (formato === "pdf") ? ["consultas", "cirugias", "turnos", "ventanilla"] : [vistaOriginal];
-  var hojas = [];
+  var vistas = (formato === "pdf") ? EST_EXP_VISTAS : [vistaOriginal];
 
   var terminar = function () {
     salirModoDoc();
@@ -309,22 +308,35 @@ function estExportar(formato) {
     estExpEnCurso = false;
   };
 
-  var siguiente = function (i) {
-    if (i >= vistas.length) {
+  estExpTapar("Generando…");
+  estExpEsperarPintado(function () {
+    estExpCapturarVistas(vistas, function (hojas) {
       if (!hojas.length) {
         terminar();
         alert("No se pudo generar la exportación. Probá recargar la página.");
         return;
       }
       if (formato === "pdf") {
-        estExpArmarPDF(hojas, "CEOT-estadisticas-" + estExpSelloArchivo() + ".pdf");
+        estExpArmarPDF(hojas.map(function (h) { return h.canvas; }), "CEOT-estadisticas-" + estExpSelloArchivo() + ".pdf");
       } else {
-        estExpBajar(hojas[0].toDataURL("image/jpeg", 0.92),
+        estExpBajar(hojas[0].canvas.toDataURL("image/jpeg", 0.92),
           "CEOT-estadisticas-" + vistas[0] + "-" + estExpSelloArchivo() + ".jpg");
       }
       terminar();
-      return;
-    }
+    });
+  });
+}
+
+// Las cuatro vistas del admin, en el orden del PDF.
+var EST_EXP_VISTAS = ["consultas", "cirugias", "turnos", "ventanilla"];
+
+// Captura las vistas del admin una por una (cambiando de solapa).
+// done([{ vista, canvas }]) — las que fallan no vienen. También la usa el
+// PDF general (estadisticas-general-pdf.js).
+function estExpCapturarVistas(vistas, done) {
+  var hojas = [];
+  var siguiente = function (i) {
+    if (i >= vistas.length) { done(hojas); return; }
     estExpTapar("Generando " + estExpTitulo(vistas[i]) + "…");
     (function (vista) {
       estExpCapturar({
@@ -332,14 +344,12 @@ function estExportar(formato) {
         cabecera: estExpCabecera(vista),
         repintar: function () { estVista = vista; estPintarAdmin(); }
       }, function (canvas) {
-        if (canvas) hojas.push(canvas);
+        if (canvas) hojas.push({ vista: vista, canvas: canvas });
         siguiente(i + 1);
       });
     })(vistas[i]);
   };
-
-  estExpTapar("Generando…");
-  estExpEsperarPintado(function () { siguiente(0); });
+  siguiente(0);
 }
 
 // ══════ PORTAL DEL PROFESIONAL ════════════════════════════════════
@@ -383,8 +393,12 @@ function estExportarProf(formato) {
 
 // ── PDF: una hoja A4 por captura, orientación según la proporción ─
 function estExpArmarPDF(hojas, nombre) {
+  estExpAgregarCapturas(null, hojas).save(nombre);
+}
+// Agrega una hoja A4 por captura a doc (o crea el documento si es null) y lo
+// devuelve.
+function estExpAgregarCapturas(doc, hojas) {
   var jsPDF = window.jspdf.jsPDF;
-  var doc = null;
 
   for (var i = 0; i < hojas.length; i++) {
     var c = hojas[i];
@@ -406,5 +420,5 @@ function estExpArmarPDF(hojas, nombre) {
       (pw - w) / 2, (ph - h) / 2, w, h, undefined, "FAST");
   }
 
-  doc.save(nombre);
+  return doc;
 }
