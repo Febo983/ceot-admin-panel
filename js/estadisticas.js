@@ -21,6 +21,32 @@ function estCap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 function estSum(a) { return (a || []).reduce(function (s, v) { return s + (v || 0); }, 0); }
 // Suma de un array hasta el mes n (mismo período que 2026 lleva cargado).
 function estSumHasta(a, n) { return estSum((a || []).slice(0, n)); }
+// Suma de un array en los meses indicados (índices 0-11). Para comparar contra
+// 2025 los MISMOS meses que 2026 tiene cargados: si falta uno en el medio (ej.
+// octubre cargado y septiembre no), estSumHasta compararía contra otros meses.
+function estSumMeses(a, meses) {
+  return (meses || []).reduce(function (s, m) { return s + (((a || [])[m]) || 0); }, 0);
+}
+// El módulo muestra solo 2026: los meses importados de otro año (2027…) se
+// guardan pero no entran en las matrices. Antes se tomaba solo el número de
+// mes y "2027-01" pisaba enero 2026.
+function estEs2026(ym) { return String(ym || "").indexOf("2026-") === 0; }
+// Aviso de meses faltantes entre el primero y el último cargado.
+function estAvisoHuecos(meses) {
+  var huecos = (typeof estSecHuecos === "function") ? estSecHuecos(meses) : [];
+  if (!huecos.length) return "";
+  return '<div style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(201,147,58,.14);color:#8a5a12;font-size:0.74rem">⚠ Falta cargar '
+    + huecos.map(function (m) { return "<b>" + EST_MESES[m] + "</b>"; }).join(", ")
+    + ': los totales no incluyen ' + (huecos.length === 1 ? "ese mes" : "esos meses") + ' y la comparación con 2025 se hace con los mismos meses cargados.</div>';
+}
+// Avisos del preview de consultas/cirugías para el mes detectado.
+function estAvisosImport(tipo, ym) {
+  var av = [];
+  if (!estEs2026(ym)) av.push('El archivo es de <b>' + String(ym).split("-")[0] + '</b>: se puede guardar, pero el módulo hoy solo muestra 2026.');
+  else if (EST_IMPORT[tipo] && EST_IMPORT[tipo][ym]) av.push('Ese mes ya está importado (' + estN(EST_IMPORT[tipo][ym]._total) + '): al confirmar se reemplaza.');
+  else if (estOrigenMes(tipo, parseInt(ym.split("-")[1], 10) - 1) === "semilla") av.push('Ese mes ya tiene datos de la semilla: al confirmar, lo importado los reemplaza.');
+  return av;
+}
 // Color del año de comparación (2025) — ámbar, el mismo que ya usan las
 // líneas punteadas de "años anteriores" en los charts de evolución.
 var EST_COL_2025      = "#c9933a";
@@ -70,6 +96,7 @@ function estConsMatriz2026() {
     for (var i = 0; i < seed[k].length; i++) out[k][i] = seed[k][i];
   });
   Object.keys(EST_IMPORT.consultas || {}).forEach(function (ym) {
+    if (!estEs2026(ym)) return;
     var mm = parseInt(ym.split("-")[1], 10) - 1;
     if (isNaN(mm) || mm < 0 || mm > 11) return;
     var obj = EST_IMPORT.consultas[ym] || {};
@@ -89,6 +116,7 @@ function estCxMatriz2026() {
     for (var i = 0; i < seed[k].length; i++) out[k][i] = seed[k][i];
   });
   Object.keys(EST_IMPORT.cirugias || {}).forEach(function (ym) {
+    if (!estEs2026(ym)) return;
     var mm = parseInt(ym.split("-")[1], 10) - 1;
     if (isNaN(mm) || mm < 0 || mm > 11) return;
     var obj = EST_IMPORT.cirugias[ym] || {};
@@ -353,7 +381,8 @@ function estImportarExcel(file) {
         total += Number(num);
       });
       if (!filas.length) { alert("No encontré filas de médicos en el archivo. ¿Es el Excel de consultas del sistema?"); return; }
-      estImpPreview = { tipo: "consultas", ym: detYm || ("2026-" + String(new Date().getMonth() + 1).padStart(2, "0")), filas: filas, total: total };
+      var ymC = detYm || ("2026-" + String(new Date().getMonth() + 1).padStart(2, "0"));
+      estImpPreview = { tipo: "consultas", ym: ymC, filas: filas, total: total, avisos: estAvisosImport("consultas", ymC) };
       estPintarAdmin();
     } catch (err) {
       alert("No pude leer el archivo: " + err.message);
@@ -470,9 +499,11 @@ function estImportarCirugias(file) {
       if (sinAsignar) filas.push({ raw: "(sin profesional en el reporte)", key: "SIN ASIGNAR", n: sinAsignar, ok: true });
 
       var mm = (new Date()).getMonth();
+      var ymX = detYm || ("2026-" + String(mm + 1).padStart(2, "0"));
       estImpPreview = {
         tipo: "cirugias",
-        ym: detYm || ("2026-" + String(mm + 1).padStart(2, "0")),
+        ym: ymX,
+        avisos: estAvisosImport("cirugias", ymX),
         filas: filas,
         total: (totFooter != null) ? totFooter : (grupos.length - excluidos),
         grupos: grupos.length,
@@ -495,6 +526,12 @@ function estConfirmarImport() {
   var sel = document.getElementById("estImpYm");
   var ym = sel ? sel.value : estImpPreview.ym;
   var p = estImpPreview;
+  // Los avisos del preview son del mes detectado; si se eligió otro en el
+  // selector, se pregunta acá.
+  if (ym !== p.ym) {
+    if (!estEs2026(ym) && !confirm("Elegiste un mes de " + ym.split("-")[0] + ": se guarda, pero el módulo hoy solo muestra 2026. ¿Guardar igual?")) return;
+    if (EST_IMPORT[p.tipo] && EST_IMPORT[p.tipo][ym] && !confirm("El mes " + ym + " ya está importado. ¿Reemplazarlo?")) return;
+  }
   if (p.tipo === "turnos" || p.tipo === "ventanilla") {
     EST_IMPORT[p.tipo][ym] = estSecObjImport(p);
     estGuardar();
@@ -555,11 +592,11 @@ function estAdminConsultas() {
 
   // Mismo período 2025 (servicio) para comparar.
   var srv2025 = EST_SEED.consultas.totalPorMesAnual["2025"];
-  var ytd2025 = estSumHasta(srv2025, meses.length);
+  var ytd2025 = estSumMeses(srv2025, meses);
 
-  var html = '<div class="adm-kpis" style="flex-wrap:wrap">'
+  var html = estAvisoHuecos(meses) + '<div class="adm-kpis" style="flex-wrap:wrap">'
     + estKpi("Consultas 2026 (a la fecha)", estN(ytd), estDelta(ytd, ytd2025), "#1f3a2e")
-    + estKpi("Promedio mensual", estN(prom), "2025: " + estN(Math.round(ytd2025 / meses.length)) + "/mes", "#1c78b0")
+    + estKpi("Promedio mensual", estN(prom), meses.length ? "2025: " + estN(Math.round(ytd2025 / meses.length)) + "/mes" : "", "#1c78b0")
     + estKpi("Último mes cargado", ultMes != null ? estCap(EST_MESES[ultMes]) + " · " + estN(totMes[ultMes]) : "—", deltaTxt, "#c9933a")
     + '</div>';
 
@@ -570,7 +607,7 @@ function estAdminConsultas() {
 
   // Tabla prof × mes + comparación 2025
   html += '<div style="margin-top:14px">' + estCardWrap("Detalle por profesional y mes · 2026",
-    estTablaMatriz(mat, totMes, meses, EST_SEED.consultas.porProf2025, meses.length)) + '</div>';
+    estTablaMatriz(mat, totMes, meses, EST_SEED.consultas.porProf2025)) + '</div>';
   return html;
 }
 
@@ -589,15 +626,19 @@ function estAdminCirugias() {
     return { label: m.label, total: s };
   }).filter(function (x) { return x.total > 0; }).sort(function (a, b) { return b.total - a.total; });
 
-  var totCob2025 = EST_SEED.cirugias.coberturaPorMes2025.total;
-  var totYtd2025 = estSumHasta(totCob2025, meses.length);
-  var artYtd2025 = estSumHasta(EST_SEED.cirugias.coberturaPorMes2025.art, meses.length);
-  var parYtd2025 = estSumHasta(EST_SEED.cirugias.coberturaPorMes2025.particular, meses.length);
+  // ART / particular se comparan contra los meses que tienen cobertura cargada
+  // y el % sale sobre el total de esos mismos meses (antes se dividía por la
+  // suma por cirujano, que no es la misma base).
+  var c25 = EST_SEED.cirugias.coberturaPorMes2025;
+  var mesesCob = estMesesConDato(cob.total);
+  var totYtd2025 = estSumMeses(c25.total, meses);
+  var artYtd2025 = estSumMeses(c25.art, mesesCob);
+  var parYtd2025 = estSumMeses(c25.particular, mesesCob);
 
-  var html = '<div class="adm-kpis" style="flex-wrap:wrap">'
+  var html = estAvisoHuecos(meses) + '<div class="adm-kpis" style="flex-wrap:wrap">'
     + estKpi("Cirugías 2026 (a la fecha)", estN(totYtd), estDelta(totYtd, totYtd2025), "#1f3a2e")
-    + estKpi("Con ART", estN(ytd.art), estPct(ytd.art / (totYtd || 1)) + " · 2025: " + estN(artYtd2025), "#d85a30")
-    + estKpi("Particulares", estN(ytd.particular), estPct(ytd.particular / (totYtd || 1)) + " · 2025: " + estN(parYtd2025), "#7f77dd")
+    + estKpi("Con ART", estN(ytd.art), estPct(ytd.art / (ytd.total || 1)) + " · 2025: " + estN(artYtd2025), "#d85a30")
+    + estKpi("Particulares", estN(ytd.particular), estPct(ytd.particular / (ytd.total || 1)) + " · 2025: " + estN(parYtd2025), "#7f77dd")
     + '</div>';
 
   html += '<div data-est-grid="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:6px">'
@@ -608,16 +649,52 @@ function estAdminCirugias() {
     + '</div>';
 
   html += '<div style="margin-top:14px">' + estCardWrap("Detalle por cirujano y mes · 2026",
-    estTablaMatriz(mat, totMes, meses, EST_SEED.cirugias.porCirujano2025, meses.length)) + '</div>';
+    estTablaMatriz(mat, totMes, meses, EST_SEED.cirugias.porCirujano2025)) + '</div>';
 
   html += '<div style="margin-top:14px">' + estCardWrap("Consultas que terminan en cirugía · 2026", estTablaConversion()) + '</div>';
 
-  html += '<div style="margin-top:14px">' + estCardWrap("Por obra social individual",
-    '<div style="font-size:0.78rem;color:var(--co-ink-dim,#6b6a5a);line-height:1.5">'
-    + 'Todavía no hay datos por obra social (OSDE, IOMA, PAMI, Swiss Medical…). '
-    + 'El PDF actual solo trae ART / particular / resto agrupado. En cuanto el Excel mensual de cirugías incluya la columna de obra social, el desglose aparece acá automáticamente.'
-    + '</div>') + '</div>';
+  html += '<div style="margin-top:14px">' + estCardWrap("Por obra social individual · 2026", estTablaObraSocial()) + '</div>';
   return html;
+}
+
+// ── Desglose por obra social / ART ──────────────────────────────
+// Sale de los meses importados con el Excel de cirugías (obj._porOS: sigla
+// entre paréntesis de INSTITUCION PRIMARIA → cantidad). La semilla (ene-jul,
+// del PDF) no trae este dato, así que solo cubre los meses importados.
+function estTablaObraSocial() {
+  var esc = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  var meses = Object.keys(EST_IMPORT.cirugias || {}).filter(function (ym) {
+    return estEs2026(ym) && EST_IMPORT.cirugias[ym] && EST_IMPORT.cirugias[ym]._porOS;
+  }).sort();
+  if (!meses.length) {
+    return '<div style="font-size:0.78rem;color:var(--co-ink-dim,#6b6a5a);line-height:1.5">'
+      + 'Todavía no hay meses importados con el desglose por obra social. Enero a julio vienen del PDF del sistema, que solo trae ART / particular / resto agrupado; '
+      + 'cada mes que se importe con el Excel de cirugías suma su desglose acá.</div>';
+  }
+  var porOS = {};
+  meses.forEach(function (ym) {
+    var o = EST_IMPORT.cirugias[ym]._porOS;
+    Object.keys(o).forEach(function (sig) { porOS[sig] = (porOS[sig] || 0) + (o[sig] || 0); });
+  });
+  var tot = estSum(Object.keys(porOS).map(function (k) { return porOS[k]; }));
+  // Misma regla que presentacion.js: las ART terminan en "ART" (ANDINA ART,
+  // PROV.ART, ASOCIART); /ART/ sin ancla matchearía PARTICULAR.
+  var esArt = function (sg) { return /ART$/i.test(sg); };
+  var filas = Object.keys(porOS).sort(function (a, b) { return porOS[b] - porOS[a]; }).map(function (sg) {
+    return '<tr style="border-top:1px solid var(--co-line,#d9d0b8)">'
+      + '<td style="padding:4px 8px;font-weight:600">' + esc(sg) + '</td>'
+      + '<td style="padding:4px 8px;color:var(--co-ink-dim,#6b6a5a)">' + (esArt(sg) ? "ART" : (/PARTICULAR/i.test(sg) ? "Particular" : "Obra social")) + '</td>'
+      + '<td style="padding:4px 8px;text-align:right">' + estN(porOS[sg]) + '</td>'
+      + '<td style="padding:4px 8px;text-align:right">' + (tot ? estPct(porOS[sg] / tot) : "—") + '</td></tr>';
+  }).join("");
+  var mesesTxt = meses.map(function (ym) { return EST_MESES_CORTO[parseInt(ym.split("-")[1], 10) - 1]; }).join(", ");
+  return '<div style="max-height:320px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:0.76rem">'
+    + '<thead><tr style="background:rgba(32,36,31,.05)"><th style="padding:5px 8px;text-align:left">Cobertura</th><th style="padding:5px 8px;text-align:left">Tipo</th>'
+    + '<th style="padding:5px 8px;text-align:right">Cirugías</th><th style="padding:5px 8px;text-align:right">%</th></tr></thead>'
+    + '<tbody>' + filas + '<tr style="background:rgba(32,36,31,.05);font-weight:800"><td style="padding:5px 8px" colspan="2">TOTAL</td>'
+    + '<td style="padding:5px 8px;text-align:right">' + estN(tot) + '</td><td style="padding:5px 8px;text-align:right">100%</td></tr></tbody></table></div>'
+    + '<div style="margin-top:8px;font-size:0.72rem;color:var(--co-ink-dim,#6b6a5a);line-height:1.5">Meses incluidos: ' + mesesTxt
+    + ' (los importados con el Excel de cirugías; enero a julio no traen este dato). Se cuenta una cirugía por paciente, según la institución del reporte.</div>';
 }
 
 // ── Indicador: cirugías cada 100 consultas ──────────────────────
@@ -686,16 +763,15 @@ function estTablaConversion(soloKey) {
 
 // ── Tabla genérica médico × mes ─────────────────────────────────
 // cmp2025 (opcional): { KEY: [12 valores] } → agrega columnas "2025 (mismo
-// período)" y "Δ" comparando contra los primeros `nComp` meses de 2025.
-function estTablaMatriz(mat, totMes, meses, cmp2025, nComp) {
+// período)" y "Δ" comparando contra los mismos meses de 2025 que 2026 tiene cargados.
+function estTablaMatriz(mat, totMes, meses, cmp2025) {
   var cmp = cmp2025 || null;
-  var n = nComp || meses.length;
   var filas = EST_MEDICOS.map(function (m) {
     var row = mat[m.key];
     if (!row) return null;
     var tot = row.reduce(function (a, v) { return a + (v || 0); }, 0);
     if (!tot) return null;
-    var prev = cmp && cmp[m.key] ? estSumHasta(cmp[m.key], n) : null;
+    var prev = cmp && cmp[m.key] ? estSumMeses(cmp[m.key], meses) : null;
     return { label: m.label, row: row, tot: tot, prev: prev };
   }).filter(Boolean).sort(function (a, b) { return b.tot - a.tot; });
   // Cirugías sin profesional asignado en el reporte — va al final (no es del roster).
@@ -783,14 +859,14 @@ function estInitChartsConsultas() {
 
   var rk = document.getElementById("estChartConsRank");
   if (rk) {
-    var nMeses = estMesesConDato(totMes).length;
+    var mesesCmp = estMesesConDato(totMes);
     var p2025 = EST_SEED.consultas.porProf2025;
     var rank = EST_MEDICOS.map(function (m) {
       var row = mat[m.key] || [];
       return {
         label: m.label,
         total: row.reduce(function (a, v) { return a + (v || 0); }, 0),
-        prev: p2025[m.key] ? estSumHasta(p2025[m.key], nMeses) : null
+        prev: p2025[m.key] ? estSumMeses(p2025[m.key], mesesCmp) : null
       };
     }).filter(function (x) { return x.total > 0; }).sort(function (a, b2) { return b2.total - a.total; });
     estChartInstances.estChartConsRank = new Chart(rk, {
@@ -843,14 +919,14 @@ function estInitChartsCirugias() {
 
   var rk = document.getElementById("estChartCxRank");
   if (rk) {
-    var nMeses = estMesesConDato(totMes).length;
+    var mesesCmp = estMesesConDato(totMes);
     var c2025 = EST_SEED.cirugias.porCirujano2025;
     var rank = EST_MEDICOS.map(function (m) {
       var row = mat[m.key] || [];
       return {
         label: m.label,
         total: row.reduce(function (a, v) { return a + (v || 0); }, 0),
-        prev: c2025[m.key] ? estSumHasta(c2025[m.key], nMeses) : null
+        prev: c2025[m.key] ? estSumMeses(c2025[m.key], mesesCmp) : null
       };
     }).filter(function (x) { return x.total > 0; }).sort(function (a, b2) { return b2.total - a.total; });
     estChartInstances.estChartCxRank = new Chart(rk, {
@@ -897,19 +973,20 @@ function estInitChartsCirugias() {
 
   var dona = document.getElementById("estChartCxDona");
   if (dona) {
-    var nMeses = estMesesConDato(totMes).length;
-    var totYtd = ytd.total;
+    var mesesCob = estMesesConDato(cob.total);
     var restoYtd = ytd.otras;
     var c25 = EST_SEED.cirugias.coberturaPorMes2025;
-    var art25 = estSumHasta(c25.art, nMeses), par25 = estSumHasta(c25.particular, nMeses);
-    var resto25 = estSumHasta(c25.total, nMeses) - art25 - par25;
+    var art25 = estSumMeses(c25.art, mesesCob), par25 = estSumMeses(c25.particular, mesesCob);
+    var resto25 = estSumMeses(c25.total, mesesCob) - art25 - par25;
+    // Canvas no entiende var(--co-card): se lee el valor del tema actual.
+    var bordeDona = (getComputedStyle(document.documentElement).getPropertyValue("--co-card") || "").trim() || "#fbf8f0";
     estChartInstances.estChartCxDona = new Chart(dona, {
       type: "doughnut",
       data: {
         labels: ["Obras sociales", "ART", "Particular"],
         datasets: [
-          { label: "2026", data: [restoYtd, ytd.art, ytd.particular], backgroundColor: ["#1c78b0", "#d85a30", "#7f77dd"], borderWidth: 1, borderColor: "var(--co-card,#fbf8f0)" },
-          { label: "2025", data: [resto25, art25, par25], backgroundColor: ["rgba(28,120,176,.4)", "rgba(216,90,48,.4)", "rgba(127,119,221,.4)"], borderWidth: 1, borderColor: "var(--co-card,#fbf8f0)" }
+          { label: "2026", data: [restoYtd, ytd.art, ytd.particular], backgroundColor: ["#1c78b0", "#d85a30", "#7f77dd"], borderWidth: 1, borderColor: bordeDona },
+          { label: "2025", data: [resto25, art25, par25], backgroundColor: ["rgba(28,120,176,.4)", "rgba(216,90,48,.4)", "rgba(127,119,221,.4)"], borderWidth: 1, borderColor: bordeDona }
         ]
       },
       options: {
@@ -950,12 +1027,11 @@ function estPintarProf(doctor) {
 
   var misC2025 = (EST_SEED.consultas.porProf2025[apellido] || null);
   var misX2025 = (EST_SEED.cirugias.porCirujano2025[apellido] || null);
-  var nC = mesesC.length, nX = mesesX.length;
 
   var miCYtd = misC.reduce(function (a, v) { return a + (v || 0); }, 0);
   var miXYtd = misX.reduce(function (a, v) { return a + (v || 0); }, 0);
-  var miCYtd25 = misC2025 ? estSumHasta(misC2025, nC) : null;
-  var miXYtd25 = misX2025 ? estSumHasta(misX2025, nX) : null;
+  var miCYtd25 = misC2025 ? estSumMeses(misC2025, mesesC) : null;
+  var miXYtd25 = misX2025 ? estSumMeses(misX2025, mesesX) : null;
   var srvCYtd = mesesC.reduce(function (a, m) { return a + (totC[m] || 0); }, 0);
   var srvXYtd = mesesX.reduce(function (a, m) { return a + (totX[m] || 0); }, 0);
 
@@ -1062,7 +1138,7 @@ function estProfActivarCharts() {
 // cobertura de presPerfilHtml() en presentacion.js — ver esa función para el
 // fallback cuando todavía no hay ningún mes con NUN cargado.
 function estCxPerfilQuirurgicoLive() {
-  var meses = Object.keys(EST_IMPORT.cirugias || {}).sort();
+  var meses = Object.keys(EST_IMPORT.cirugias || {}).filter(estEs2026).sort();
   var out = {
     totalCx: 0,
     nunCodificadas: 0,

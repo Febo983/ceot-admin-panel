@@ -145,10 +145,9 @@ function estTodoCeldasMeses(row) {
 function estTodoMatriz2026(ctx, titulo, colNombre, mat, prev2025, nota) {
   var totMes = estTotalPorMes(mat);
   var meses = estMesesConDato(totMes);
-  var n = meses.length ? meses[meses.length - 1] + 1 : 0;
   var filas = Object.keys(mat).map(function (k) {
     var row = mat[k], tot = estSum(row);
-    var p = prev2025 && prev2025[k] ? estSumHasta(prev2025[k], n) : null;
+    var p = prev2025 && prev2025[k] ? estSumMeses(prev2025[k], meses) : null;
     return { k: k, row: row, tot: tot, p: p };
   }).filter(function (f) { return f.tot > 0; }).sort(function (a, b) { return b.tot - a.tot; });
   var t25 = 0, hay25 = false;
@@ -160,7 +159,7 @@ function estTodoMatriz2026(ctx, titulo, colNombre, mat, prev2025, nota) {
   out.push({ tot: true, c: ["TOTAL SERVICIO"].concat(estTodoCeldasMeses(totMes), [estRepN(totAll), hay25 ? estRepN(t25) : "—", hay25 ? estTodoDelta(totAll, t25) : "—"]) });
   var cols = estTodoColsMeses(colNombre, 30, [{ t: "Total 2026", w: 18 }, { t: "2025 mismo per.", w: 21 }, { t: "Var.", w: 12 }]);
   estTodoTabla(ctx, titulo, cols, out,
-    (nota ? nota + " " : "") + "\"2025 mismo per.\" = el mismo profesional de enero a " + (n ? EST_MESES[n - 1] : "—") + " de 2025. \"—\" = mes sin dato.");
+    (nota ? nota + " " : "") + "\"2025 mismo per.\" = el mismo profesional en los mismos meses de 2025 que 2026 tiene cargados. \"—\" = mes sin dato.");
 }
 // Tabla persona × mes de un año completo (2025).
 function estTodoMatrizAnio(ctx, titulo, colNombre, mat) {
