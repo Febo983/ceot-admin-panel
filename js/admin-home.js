@@ -954,7 +954,7 @@ function renderAdmHome() {
       + '</div>'
 
       + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px">'
-      +   '<div style="flex:1 1 260px;min-width:0;display:flex;align-items:center;gap:10px;background:#fffaf1;border:2px solid #0f1c28;border-radius:12px;padding:9px 14px;box-shadow:0 3px 0 #0f1c28">'
+      +   '<div class="adm-home-search" style="flex:1 1 260px;min-width:0;display:flex;align-items:center;gap:10px;background:#fffaf1;border:2px solid #0f1c28;border-radius:12px;padding:9px 14px;box-shadow:0 3px 0 #0f1c28">'
       +     '<span style="opacity:.5">🔍</span>'
       +     '<input id="admHomeSearchInput" oninput="admHomeBuscar(this.value)" placeholder="Buscar módulos, liquidaciones, accesos…" style="background:none;border:none;outline:none;color:#1c2b3a;font-size:16px;font-family:inherit;flex:1;min-width:0">'
       +   '</div>'
@@ -965,7 +965,7 @@ function renderAdmHome() {
 
       + '<div id="admHomeDynamic"></div>'
 
-      + '<div class="adm-home-sky-txt" style="display:flex;justify-content:space-between;font-size:10.5px;color:#4d5b68;padding-top:10px;margin-top:8px">'
+      + '<div class="adm-home-sky-txt adm-home-pie" style="display:flex;justify-content:space-between;font-size:10.5px;color:#4d5b68;padding-top:10px;margin-top:8px">'
       +   '<span><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#2f9e63;border:1.5px solid #0f1c28;margin-right:5px;vertical-align:1px"></span>Conectado</span>'
       +   '<span>Admin CEOT · ' + new Date().getFullYear() + '</span>'
       + '</div>'
@@ -992,9 +992,68 @@ function renderAdmHome() {
 // (cambio de mes, editar nombres), así que el canvas se recrea cada vez — hay
 // que cortar el rAF previo antes de arrancar uno nuevo o se acumulan loops.
 var _admHomeBgRaf = null;
+var _admHomeBgRO = null;   // un solo ResizeObserver vivo: al cambiar de fondo sobre el mismo canvas no se apilan
 function stopAdmHomeBg() {
   if (_admHomeBgRaf) { cancelAnimationFrame(_admHomeBgRaf); _admHomeBgRaf = null; }
+  if (_admHomeBgRO) { _admHomeBgRO.disconnect(); _admHomeBgRO = null; }
 }
+
+// ══════ BOTÓN "CAMBIAR FONDO" — pixel art + tres fondos estilo Mac ═════
+// El botón del encabezado rota entre los cuatro. En el Inicio cambia el
+// dibujo animado del canvas; en el resto de las pantallas cambia el papel de
+// fondo y, en los estilo Mac, los bloques pasan a vidrio esmerilado (CSS:
+// body.fondo-mac + body[data-fondo]). La elección queda guardada en el navegador.
+var ADM_FONDOS = [
+  { id: "retro",   nombre: "Pixel art" },
+  { id: "ondas",   nombre: "Ondas" },
+  { id: "aurora",  nombre: "Aurora" },
+  { id: "medanos", nombre: "Médanos" }
+];
+var admFondo = "retro";
+function admFondoInfo(id) {
+  for (var i = 0; i < ADM_FONDOS.length; i++) if (ADM_FONDOS[i].id === id) return ADM_FONDOS[i];
+  return null;
+}
+function admFondoAplicar() {
+  var mac = admFondo !== "retro";
+  document.body.setAttribute("data-fondo", admFondo);
+  document.body.classList.toggle("fondo-mac", mac);
+  var btn = document.getElementById("admFondoBtn");
+  if (btn) btn.title = "Cambiar fondo (ahora: " + admFondoInfo(admFondo).nombre + ")";
+}
+function admFondoCargar() {
+  try {
+    var f = localStorage.getItem("ceot_admin_fondo");
+    if (admFondoInfo(f)) admFondo = f;
+  } catch (e) {}
+  admFondoAplicar();
+}
+function admFondoCambiar() {
+  var i = 0;
+  for (; i < ADM_FONDOS.length; i++) if (ADM_FONDOS[i].id === admFondo) break;
+  admFondo = ADM_FONDOS[(i + 1) % ADM_FONDOS.length].id;
+  try { localStorage.setItem("ceot_admin_fondo", admFondo); } catch (e) {}
+  admFondoAplicar();
+  if (document.getElementById("admHomeBg")) initAdmHomeBg();
+  admFondoAviso("Fondo: " + admFondoInfo(admFondo).nombre);
+}
+// Cartelito que dice qué fondo quedó puesto y se va solo.
+var _admFondoAvisoT = null;
+function admFondoAviso(txt) {
+  var el = document.getElementById("admFondoAviso");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "admFondoAviso";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = txt;
+  el.classList.add("on");
+  clearTimeout(_admFondoAvisoT);
+  _admFondoAvisoT = setTimeout(function () { el.classList.remove("on"); }, 1600);
+}
+if (document.body) admFondoCargar();
+else document.addEventListener("DOMContentLoaded", admFondoCargar);
 
 // Paletas por momento del día. "cielo" pinta el fondo del contenedor (CSS);
 // el resto lo usa el canvas. "noche" además aclara los textos sueltos sobre el cielo.
@@ -1029,6 +1088,9 @@ function initAdmHomeBg() {
   var ctx = canvas.getContext("2d");
   if (!ctx) return;
   var wrap = canvas.parentElement;
+  var mac = admFondo !== "retro";
+  wrap.classList.toggle("fondo-mac", mac);
+  if (mac) { initAdmHomeBgMac(canvas, ctx, wrap, admFondo); return; }
 
   var reduceMotion = !window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1180,12 +1242,14 @@ function initAdmHomeBg() {
   if (window.ResizeObserver) {
     // clientWidth/clientHeight (con padding), no contentRect: el canvas cubre
     // todo el contenedor y si no se estira y los personajes se hunden en el piso.
-    new ResizeObserver(function () { resize(wrap.clientWidth, wrap.clientHeight); }).observe(wrap);
+    _admHomeBgRO = new ResizeObserver(function () { resize(wrap.clientWidth, wrap.clientHeight); });
+    _admHomeBgRO.observe(wrap);
   }
 
   if (reduceMotion) return;
 
   function tick() {
+    if (!canvas.isConnected) { stopAdmHomeBg(); return; }
     t++;
     if (t % 1800 === 0) aplicarMomento();   // ~cada 30 s revisa si cambió el momento del día
     for (var i = 0; i < clouds.length; i++) {
@@ -1200,6 +1264,178 @@ function initAdmHomeBg() {
       if (Math.random() < 0.0009) w.dir *= -1;
     }
     draw();
+    _admHomeBgRaf = requestAnimationFrame(tick);
+  }
+  _admHomeBgRaf = requestAnimationFrame(tick);
+}
+
+// ══════ FONDOS ESTILO MAC (Ondas · Aurora · Médanos) ═════════════
+// Se dibujan en un canvas chico (1/3 a 1/8 del tamaño real) y el navegador lo
+// agranda con suavizado: los degradados salen difuminados casi gratis y cada
+// cuadro cuesta poco. La escena ocupa la primera pantalla del Inicio; más
+// abajo se funde con el papel de fondo (el mismo de las demás pantallas), así
+// los bloques de abajo no quedan sobre una mancha de color plano.
+var ADM_MAC_ONDAS = [
+  ["#5b3fd1", "#8b5cf6"], ["#8b4fd8", "#d65db1"], ["#c9509f", "#f2708a"],
+  ["#ee6f7a", "#ff9a6b"], ["#ff8f5e", "#ffc46b"]
+];
+var ADM_MAC_BLOBS = [
+  { c: "rgba(45,212,191,.85)", r: .55, ax: .32, ay: .3,  fx: .07, fy: .05, p: 0 },
+  { c: "rgba(59,130,246,.80)", r: .6,  ax: .7,  ay: .55, fx: .05, fy: .08, p: 2 },
+  { c: "rgba(168,85,247,.75)", r: .5,  ax: .5,  ay: .85, fx: .06, fy: .04, p: 4 },
+  { c: "rgba(16,185,129,.65)", r: .45, ax: .15, ay: .75, fx: .08, fy: .06, p: 1 },
+  { c: "rgba(236,72,153,.45)", r: .4,  ax: .88, ay: .2,  fx: .05, fy: .07, p: 3 }
+];
+var ADM_MAC_MEDANOS = {
+  manana: { cielo: ["#f7c8b0", "#fbe3c8", "#cfe3f2"], sol: "#fff3d6", lejos: "#e5b8a6", medio: "#d99a86", cerca: "#c27c6b", luz: .5 },
+  dia:    { cielo: ["#7fb6ea", "#a9d0f2", "#e6f1fb"], sol: "#ffffff", lejos: "#e9cfa5", medio: "#ddb37f", cerca: "#c9955e", luz: .35 },
+  tarde:  { cielo: ["#3d2c6b", "#c45a6a", "#f6a65e"], sol: "#ffd28a", lejos: "#b0607a", medio: "#8a4a6e", cerca: "#5e3460", luz: .55 },
+  noche:  { cielo: ["#060b1f", "#14204a", "#2b3a6b"], sol: "#dfe6ff", lejos: "#26305a", medio: "#1c2548", cerca: "#121a36", luz: .2 }
+};
+function admMacMomento() {
+  var h = new Date().getHours();
+  return h >= 6 && h < 10 ? "manana" : h >= 10 && h < 18 ? "dia" : h >= 18 && h < 21 ? "tarde" : "noche";
+}
+function admMacMix(a, b, k) {
+  var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  var r = Math.round(((pa >> 16) & 255) * (1 - k) + ((pb >> 16) & 255) * k);
+  var g = Math.round(((pa >> 8) & 255) * (1 - k) + ((pb >> 8) & 255) * k);
+  var bl = Math.round((pa & 255) * (1 - k) + (pb & 255) * k);
+  return "rgb(" + r + "," + g + "," + bl + ")";
+}
+
+function initAdmHomeBgMac(canvas, ctx, wrap, id) {
+  wrap.style.background = "";
+  wrap.classList.remove("cielo-noche");
+  var reduceMotion = !window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+  var escala = id === "aurora" ? 8 : id === "ondas" ? 4 : 3;
+  var W = 0, H = 0, Hv = 0, t0 = performance.now();
+
+  // Médanos: el color sigue la hora real, con un fundido de 1,2 s al cambiar.
+  var mActual = null, mPrev = null, mCambio = 0;
+
+  function ondas(W, H, t) {
+    var bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#2a1b6e"); bg.addColorStop(.55, "#4b2a9a"); bg.addColorStop(1, "#7a3aa8");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < ADM_MAC_ONDAS.length; i++) {
+      var base = H * (.28 + i * .15), amp = H * (.09 + i * .012), sp = .45 + i * .1, f = (1.6 + i * .35) / W * Math.PI;
+      var g = ctx.createLinearGradient(0, base - amp, W, base + H * .3);
+      g.addColorStop(0, ADM_MAC_ONDAS[i][0]); g.addColorStop(1, ADM_MAC_ONDAS[i][1]);
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (var x = 0; x <= W; x += 2) {
+        ctx.lineTo(x, base + Math.sin(x * f + t * sp + i * 1.7) * amp + Math.sin(x * f * .47 - t * sp * .6 + i) * amp * .6);
+      }
+      ctx.lineTo(W, H); ctx.closePath();
+      ctx.shadowColor = "rgba(20,0,40,.35)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = -2;
+      ctx.fillStyle = g; ctx.fill();
+    }
+    ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    var hl = ctx.createRadialGradient(W * .2, H * .1, 0, W * .2, H * .1, W * .5);
+    hl.addColorStop(0, "rgba(255,255,255,.18)"); hl.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = hl; ctx.fillRect(0, 0, W, H);
+  }
+
+  function aurora(W, H, t) {
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#071226"); bg.addColorStop(1, "#0d1f45");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    var D = Math.max(W, H);
+    ADM_MAC_BLOBS.forEach(function (b) {
+      var x = W * (b.ax + .25 * Math.sin(t * b.fx * 5 + b.p)), y = H * (b.ay + .25 * Math.cos(t * b.fy * 5 + b.p * 1.3));
+      var r = D * b.r * (1 + .18 * Math.sin(t * .7 + b.p));
+      var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, b.c); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    });
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(5,10,30,.18)"; ctx.fillRect(0, 0, W, H);
+  }
+
+  function medanos(W, H, t) {
+    var m = admMacMomento();
+    if (m !== mActual) { mPrev = mActual || m; mActual = m; mCambio = t; }
+    var k = Math.min(1, (t - mCambio) / 1.2), A = ADM_MAC_MEDANOS[mPrev], B = ADM_MAC_MEDANOS[mActual];
+    function col(key, i) { return i == null ? admMacMix(A[key], B[key], k) : admMacMix(A[key][i], B[key][i], k); }
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, col("cielo", 0)); sky.addColorStop(.55, col("cielo", 1)); sky.addColorStop(1, col("cielo", 2));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    // sol / luna con halo
+    var sx = W * .74, sy = H * (.28 + .03 * Math.sin(t * .1));
+    var halo = ctx.createRadialGradient(sx, sy, 0, sx, sy, H * .9);
+    halo.addColorStop(0, "rgba(255,255,255," + (A.luz * (1 - k) + B.luz * k) + ")"); halo.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = col("sol"); ctx.beginPath(); ctx.arc(sx, sy, H * .07, 0, 7); ctx.fill();
+    if (mActual === "noche") {
+      ctx.fillStyle = "rgba(255,255,255,.7)";
+      for (var s = 0; s < 40; s++) {
+        ctx.globalAlpha = .4 + .4 * Math.sin(t * .8 + s);
+        ctx.fillRect((s * 97.3 % 100) / 100 * W, (s * 53.7 % 100) / 100 * H * .5, 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // nubes suaves que cruzan el cielo
+    var nubeCol = mActual === "noche" ? "rgba(140,160,210,.18)" : "rgba(255,255,255,.55)";
+    for (var n = 0; n < 4; n++) {
+      var nx = ((n * .31 + t * (.025 + n * .008)) % 1.4 - .2) * W, ny = H * (.12 + n * .09), nr = H * (.08 + n * .02);
+      var ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr * 2.4);
+      ng.addColorStop(0, nubeCol); ng.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.save(); ctx.translate(nx, ny); ctx.scale(2.2, 1); ctx.translate(-nx, -ny);
+      ctx.fillStyle = ng; ctx.fillRect(nx - nr * 2.4, ny - nr * 2.4, nr * 4.8, nr * 4.8); ctx.restore();
+    }
+    // tres filas de médanos que se desplazan (las cercanas más rápido: profundidad)
+    [["lejos", .58, .07, .012, 1.4], ["medio", .7, .09, .02, 1.1], ["cerca", .84, .1, .032, .8]].forEach(function (L, i) {
+      var base = H * L[1], amp = H * L[2], off = t * L[3] * W * 2.4, f = L[4] / W * Math.PI * 2;
+      var g = ctx.createLinearGradient(0, base - amp, 0, H);
+      g.addColorStop(0, col(L[0])); g.addColorStop(1, col(L[0]).replace("rgb", "rgba").replace(")", ",.85)"));
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (var x = 0; x <= W; x += 2) {
+        var xx = x + off;
+        ctx.lineTo(x, base - amp * (.6 * Math.sin(xx * f + i) + .4 * Math.sin(xx * f * 2.3 + i * 2)));
+      }
+      ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+    });
+  }
+
+  var escena = id === "aurora" ? aurora : id === "medanos" ? medanos : ondas;
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    escena(W, Hv, t);
+    // Borde inferior de la escena: se desvanece hacia el papel de fondo.
+    if (H > Hv) {
+      var fade = Math.round(Hv * .22);
+      ctx.globalCompositeOperation = "destination-out";
+      var g = ctx.createLinearGradient(0, Hv - fade, 0, Hv);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,1)");
+      ctx.fillStyle = g; ctx.fillRect(0, Hv - fade, W, fade);
+      ctx.globalCompositeOperation = "source-over";
+    }
+  }
+
+  function resize() {
+    var w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!(w > 20) || !(h > 20)) return;
+    W = Math.max(40, Math.round(w / escala));
+    H = Math.max(40, Math.round(h / escala));
+    // La escena llena la primera pantalla (sin el encabezado), no todo el Inicio.
+    Hv = Math.min(H, Math.round(Math.max(460, window.innerHeight - 70) / escala));
+    canvas.width = W; canvas.height = H;
+    draw((performance.now() - t0) / 1000);
+  }
+
+  resize();
+  if (window.ResizeObserver) {
+    _admHomeBgRO = new ResizeObserver(resize);
+    _admHomeBgRO.observe(wrap);
+  }
+  if (reduceMotion) return;
+
+  function tick(now) {
+    // Si se fue del Inicio, el canvas ya no está en la página: cortar el loop.
+    if (!canvas.isConnected) { stopAdmHomeBg(); return; }
+    draw((now - t0) / 1000);
     _admHomeBgRaf = requestAnimationFrame(tick);
   }
   _admHomeBgRaf = requestAnimationFrame(tick);
