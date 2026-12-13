@@ -854,6 +854,47 @@ function admHomeTotalCeotHtml(info, color) {
   return html;
 }
 
+// ── Curvita del NETO: últimos 12 meses ──────────────────────────────
+// Al lado del número del mes: la tendencia de un vistazo. Toma hasta 12
+// períodos terminando en el mes que muestra el recuadro y saltea los que no
+// tienen liquidación cargada. Pasando el mouse por cada punto se ve el mes y
+// el monto. Con menos de 3 meses cargados no se dibuja.
+function admHomeNetoSpark(info) {
+  if (!info) return "";
+  var hasta = PERIODOS_TODOS.indexOf(info.id);
+  if (hasta === -1) return "";
+  var pts = [];
+  for (var i = Math.max(0, hasta - 11); i <= hasta; i++) {
+    var v = PERIODOS_TODOS[i] === info.id ? info.total : admHomeTotalCeotMes(PERIODOS_TODOS[i]);
+    if (v) pts.push({ id: PERIODOS_TODOS[i], v: v });
+  }
+  if (pts.length < 3) return "";
+  var W = 132, H = 38, pad = 4;
+  var min = Infinity, max = -Infinity;
+  pts.forEach(function(p) { if (p.v < min) min = p.v; if (p.v > max) max = p.v; });
+  var rango = (max - min) || 1;
+  var xy = pts.map(function(p, k) {
+    return [pad + k * (W - pad * 2) / (pts.length - 1), pad + (1 - (p.v - min) / rango) * (H - pad * 2)];
+  });
+  var linea = xy.map(function(q, k) { return (k ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join(" ");
+  var area = linea + " L" + xy[xy.length - 1][0].toFixed(1) + " " + H + " L" + xy[0][0].toFixed(1) + " " + H + " Z";
+  var puntos = pts.map(function(p, k) {
+    var ult = k === pts.length - 1;
+    return '<circle cx="' + xy[k][0].toFixed(1) + '" cy="' + xy[k][1].toFixed(1) + '" r="' + (ult ? 3.6 : 6) + '"'
+      + (ult ? ' fill="#ef6fa2" stroke="#1c2b3a" stroke-width="1.6"' : ' fill="transparent"')
+      + '><title>' + periodoInfo(p.id).label + ': ' + fmt(p.v) + '</title></circle>';
+  }).join("");
+  var resumen = "NETO de los últimos " + pts.length + " meses cargados: mínimo " + fmt(min) + ", máximo " + fmt(max);
+  var etiquetas = '<text x="' + pad + '" y="' + (H + 10) + '" font-size="9" fill="#4d5b68">' + periodoInfo(pts[0].id).label + '</text>'
+    + '<text x="' + (W - pad) + '" y="' + (H + 10) + '" font-size="9" fill="#4d5b68" text-anchor="end">' + periodoInfo(pts[pts.length - 1].id).label + '</text>';
+  return '<svg class="adm-home-spark" width="' + W + '" height="' + (H + 12) + '" viewBox="0 0 ' + W + ' ' + (H + 12) + '" role="img" aria-label="' + resumen + '" style="flex-shrink:0;display:block;overflow:visible">'
+    + '<title>' + resumen + '</title>'
+    + '<path d="' + area + '" fill="rgba(239,111,162,.16)"/>'
+    + '<path d="' + linea + '" fill="none" stroke="#1c2b3a" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>'
+    + puntos + etiquetas
+    + '</svg>';
+}
+
 // ── Mes actual marcado en las pestañas ──────────────────────────────
 // Las pestañas resaltan el mes que se está MIRANDO (adm-tab-act); esto marca
 // además el mes de HOY con un punto, también en el Inicio, donde no hay
@@ -944,7 +985,7 @@ function renderAdmHome() {
       +   '<div id="admHomeHud" style="display:contents"></div>'
       +   '<div class="adm-home-hud-cell">'
       +     '<div class="adm-home-hud-lab">Neto del mes · ' + statNetoLab + '</div>'
-      +     statNeto
+      +     '<div style="display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap"><div>' + statNeto + '</div>' + admHomeNetoSpark(tcInfo) + '</div>'
       +   '</div>'
       +   '<div class="adm-home-hud-cell" onclick="renderPendientes()" style="cursor:pointer">'
       +     '<div class="adm-home-hud-lab">Socios activos</div>'
