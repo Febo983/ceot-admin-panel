@@ -65,7 +65,9 @@ function geaTorreDeudaHtml() {
   if (!R) return "";
   var pct = function (a, b) { return b ? (a / b * 100).toFixed(1).replace(".", ",") + "%" : "—"; };
   var h = '<div style="margin-top:14px;border-top:2px solid #1f3a2e;padding-top:10px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
     + '<div style="font-weight:800;font-size:.86rem">Lo que deben los dueños a los demás</div>'
+    + '<button onclick="geaPdfTorreDeudaSolo()" style="' + GEA_BTN + '">⬇ PDF de esta cuenta</button></div>'
     + '<div style="font-size:.68rem;' + GEA_DIM + ';margin:3px 0 8px">La torre se descontó a la <b>sociedad</b>: cada socio puso la misma parte (la cuota dividida por ' + geaEsc(geaTdSociosTxt(R)) + '). '
     + 'Como el equipo es de <b>' + R.socios.map(geaNombre).join(", ") + '</b>, la tendrían que haber pagado solo ellos, un tercio cada uno. Esto es lo que le deben a cada uno de los demás.</div>';
   h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
@@ -128,4 +130,82 @@ function geaPdfTorreDeuda(o) {
     R.filas.map(function (f) { return { c: [geaYmCorto(f.ym), M(f.X), String(f.nSocios), M(f.cada), M(f.X / R.n), M(f.X / R.n - f.cada), M(f.ajenos)] }; })
       .concat([{ c: ["Total", M(R.tot), "", M(R.pago[R.socios[0]] || 0), M(R.tot / R.n), M(R.deuda[R.socios[0]]), M(R.totAjenos)], b: true, linea: true }]), 70);
   o.parrafo("No resta lo que los no dueños les pagan a los dueños en gastos de equipo (GAS. EQUIPO): eso es el uso del equipo, no su compra.", 7);
+}
+
+// PDF suelto, solo con esta cuenta (botón "⬇ PDF de esta cuenta"). A4
+// vertical; reusa geaPdfTorreDeuda con sus propios encabezado y helpers.
+function geaPdfTorreDeudaSolo() {
+  if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
+  var R = geaTorreDeuda();
+  if (!R || !R.filas.length) { alert("Todavía no hay cuotas de la torre cargadas: subí los PDF Detalle de liquidación (DLQ9042P…)."); return; }
+  var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  var PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight();
+  var LM = 12, RM = PW - 12, AW = RM - LM, y;
+  var OCRE = [146, 97, 15], ROJO = [177, 58, 44], GRIS = [110, 110, 100];
+  var hoy = new Date();
+  var fechaTxt = ("0" + hoy.getDate()).slice(-2) + "/" + ("0" + (hoy.getMonth() + 1)).slice(-2) + "/" + hoy.getFullYear();
+  var nuevaHoja = function () { doc.addPage(); y = 16; };
+  var o = {
+    OCRE: OCRE, ROJO: ROJO,
+    titulo: function (t, need) {
+      if (y + (need || 18) > PH - 14) nuevaHoja();
+      doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(31, 58, 46);
+      doc.text(geaPdfTxt(t), LM, y); y += 2;
+      doc.setDrawColor(31, 58, 46); doc.setLineWidth(0.3); doc.line(LM, y, RM, y); y += 5;
+      doc.setTextColor(0, 0, 0);
+    },
+    parrafo: function (t, fs, col) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(fs || 8);
+      var c0 = col || GRIS; doc.setTextColor(c0[0], c0[1], c0[2]);
+      var ls = doc.splitTextToSize(geaPdfTxt(t), AW);
+      if (y + ls.length * 3.6 > PH - 14) nuevaHoja();
+      doc.text(ls, LM, y); y += ls.length * ((fs || 8) * 0.42) + 2;
+      doc.setTextColor(0, 0, 0);
+    },
+    kpis: function (lista) {
+      var n = lista.length, gap = 3, w = (AW - gap * (n - 1)) / n;
+      lista.forEach(function (k, i) {
+        var x = LM + i * (w + gap);
+        doc.setFillColor(244, 242, 236); doc.setDrawColor(210, 205, 190); doc.setLineWidth(0.2);
+        doc.roundedRect(x, y, w, 18, 1.5, 1.5, "FD");
+        doc.setFont("helvetica", "normal"); doc.setFontSize(6.2); doc.setTextColor(90, 90, 90);
+        doc.text(doc.splitTextToSize(geaPdfTxt(k[0]).toUpperCase(), w - 5)[0], x + 2.5, y + 4.6);
+        var col = k[3] || [31, 58, 46];
+        doc.setFont("helvetica", "bold"); doc.setFontSize(11.5); doc.setTextColor(col[0], col[1], col[2]);
+        doc.text(geaPdfTxt(k[1]), x + 2.5, y + 10.8);
+        doc.setFont("helvetica", "normal"); doc.setFontSize(6); doc.setTextColor(90, 90, 90);
+        doc.text(doc.splitTextToSize(geaPdfTxt(k[2] || ""), w - 5)[0], x + 2.5, y + 15);
+      });
+      doc.setTextColor(0, 0, 0);
+      y += 23;
+    },
+    tabla: function (cols, filas, need) {
+      var W = cols.reduce(function (s, c) { return s + c.w; }, 0);
+      if (W > AW) cols = cols.map(function (c) { var r = {}; for (var k in c) r[k] = c[k]; r.w = c.w * AW / W; return r; });
+      if (y + (need || 30) > PH - 14) nuevaHoja();
+      y = geaPdfTabla(doc, LM, y, cols, filas, { rh: 5.6, fs: 7.6 }) + 5;
+    }
+  };
+  // Encabezado
+  doc.setFillColor(31, 58, 46); doc.rect(0, 0, PW, 14, "F");
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+  doc.text(geaPdfTxt("CEOT  ·  Torre de laparoscopía: lo que deben los dueños"), LM, 9.2);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+  doc.text(fechaTxt, RM, 9.2, { align: "right" });
+  doc.setTextColor(0, 0, 0);
+  y = 22;
+  o.parrafo("La Clínica Colón cobró la torre (compra del equipo de laparoscopía Storz más el gasto fijo de la torre) descontándola de la liquidación de la cuenta CEOT (9042). Liquidaciones: "
+    + geaYmNombre(R.filas[0].ym) + " a " + geaYmNombre(R.filas[R.filas.length - 1].ym) + ".", 8.2);
+  geaPdfTorreDeuda(o);
+  var huecos = (typeof geaTorreDatos === "function" && typeof geaCalcAnio === "function") ? (geaTorreDatos(geaCalcAnio(geaAnio || hoy.getFullYear())) || { huecos: [] }).huecos : [];
+  if (huecos && huecos.length) o.parrafo("! Sin cuota descontada en " + huecos.map(geaYmCorto).join(", ") + ": conviene preguntarle a la clínica si esa cuota se cobra más adelante.", 7.6, OCRE);
+  // Pie de página
+  var np = doc.internal.getNumberOfPages();
+  for (var i = 1; i <= np; i++) {
+    doc.setPage(i);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(130, 130, 120);
+    doc.text(geaPdfTxt("CEOT · Torre de laparoscopía · informe interno"), LM, PH - 7);
+    doc.text("Página " + i + " de " + np, RM, PH - 7, { align: "right" });
+  }
+  doc.save("Torre - lo que deben los duenos.pdf");
 }
