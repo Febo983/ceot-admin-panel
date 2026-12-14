@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-fondo-laparoscopico",
+  "version": "2026-12-14-fondo-ceot-separado",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10331
+      "lineas": 10337
     },
     {
       "ruta": "js/datos.js",
@@ -378,7 +378,7 @@
     {
       "ruta": "js/importar-liquidacion.js",
       "rol": "Modal de importación de liquidación: parseo Excel/CSV, MAPE_MAP, validación, preview y guardado.",
-      "lineas": 2385
+      "lineas": 2449
     },
     {
       "ruta": "js/admin-home.js",
@@ -868,7 +868,7 @@
     },
     {
       "termino": "Fondo CEOT / Ayudantía cruzada",
-      "significado": "Fondo común que compensa ayudantías entre profesionales."
+      "significado": "Fondo común que compensa ayudantías entre profesionales. Desde la liquidación cargada en Diciembre 26 su parte se separa de los cheques (OSDE y Colón) antes del reparto, como el Fondo laparoscópico."
     },
     {
       "termino": "REDSOM",
