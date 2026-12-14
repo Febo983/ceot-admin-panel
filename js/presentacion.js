@@ -270,7 +270,7 @@ function presRenderCxCard(mes) {
    cobran premio × 100; el del criterio es el promedio de los meses cargados.
    No se recorta nada: la sección "Respaldo estadístico" muestra todas las
    cantidades (también las de quien no cobra premio) para justificar.
-   Julieta: solo Encuesta 100%. Marcelo: premio fijo (50% del sueldo neto
+   Julieta: solo Encuesta 100%. Marcelo: premio fijo (50% del sueldo base
    cargado), que sale del fondo antes de repartir entre las secretarias.
    Reusa facTextoAPaginas() (pdf.js ya cargado) para importar sueldos. */
 
@@ -534,6 +534,116 @@ function premFaltantes(pk) {
   return { falta: falta, pend: Object.keys(pend).sort() };
 }
 
+/* ---------- SUELDOS (planilla "Gastos y Pagos CEOT") ---------- */
+// La base del premio es Sueldo A + Sueldo B de la empleada en el bloque del
+// mes del premio (ej. bloque "abril 2027" = sueldos de marzo). Si ese bloque
+// todavía no está o trae 0 para ella, se usa el último bloque anterior con
+// sueldo y se avisa. Se lee con gpFetch() (js/gastos-obra.js, gviz JSONP) y
+// queda una copia local. Lo que se escribe a mano (o se importa del PDF) manda.
+var PREM_SUELDOS_CACHE_KEY = "ceot_premios_sueldos";
+var premSueldos = null;      // { ts, porMes: { "abril2027": [{ nombre, sa, sb }] } }
+var premSueldosError = "";
+var premSueldosPedido = false;
+
+function premSueldosLeerCache() {
+  if (premSueldos) return premSueldos;
+  try {
+    var o = JSON.parse(localStorage.getItem(PREM_SUELDOS_CACHE_KEY) || "null");
+    if (o && o.porMes) premSueldos = o;
+  } catch (e) {}
+  return premSueldos;
+}
+
+function premSueldosAsegurar() {
+  premSueldosLeerCache();
+  if (premSueldosPedido || typeof gpFetch !== "function") return;
+  premSueldosPedido = true;
+  gpFetch(function (data, err) {
+    if (!data) premSueldosError = "no se pudo leer la planilla Gastos y Pagos" + (err ? " (" + err + ")" : "");
+    else {
+      var porMes = {};
+      data.meses.forEach(function (id) {
+        porMes[id] = ((data.porMes[id] || {}).emp || []).map(function (e) {
+          return { nombre: (typeof gpLimpio === "function" ? gpLimpio(e.nombre) : String(e.nombre)), sa: e.sa || 0, sb: e.sb || 0 };
+        });
+      });
+      premSueldos = { ts: Date.now(), porMes: porMes };
+      premSueldosError = "";
+      try { localStorage.setItem(PREM_SUELDOS_CACHE_KEY, JSON.stringify(premSueldos)); } catch (e) {}
+    }
+    if (document.getElementById("premRoot")) renderPremios(premPeriodoActual);
+  });
+}
+
+// "2027-04" → id de bloque de Gastos y Pagos ("abril2027"; los de 2026 van sin año).
+function premYmId(ym) {
+  var p = ym.split("-"), y = parseInt(p[0], 10), m = parseInt(p[1], 10);
+  var base = (typeof PERIODOS_ANIO_BASE !== "undefined") ? PERIODOS_ANIO_BASE : 2026;
+  return PREM_MESES_LARGO[m - 1] + (y === base ? "" : String(y));
+}
+function premYmPrev(ym) {
+  var p = ym.split("-"), y = parseInt(p[0], 10), m = parseInt(p[1], 10) - 1;
+  if (m === 0) { m = 12; y--; }
+  return y + "-" + String(m).padStart(2, "0");
+}
+function premYmNombre(ym) {
+  var p = ym.split("-");
+  return PREM_MESES_LARGO[parseInt(p[1], 10) - 1] + " " + p[0];
+}
+var PREM_MESES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+// Un bloque cuenta como cargado si alguien tiene sueldo (la planilla ya trae
+// armados los bloques de meses futuros, vacíos).
+function premBloqueCargado(ym) {
+  var S = premSueldosLeerCache(), lista = S && S.porMes[premYmId(ym)];
+  return !!(lista && lista.some(function (x) { return (x.sa + x.sb) > 0; }));
+}
+
+// Sueldo de la planilla para pk. delBloque=false → se usó un bloque anterior
+// (motivo: "sin-bloque" si el del premio no está, "cero" si ahí figura en 0).
+function premSueldoPlanilla(pk, emp) {
+  var S = premSueldosLeerCache();
+  if (!S) return null;
+  var key = premNorm(emp.nombre), ym = pk, motivo = null;
+  for (var i = 0; i < 12; i++) {
+    var lista = S.porMes[premYmId(ym)];
+    var e = lista ? lista.filter(function (x) { return premNorm(x.nombre).split(" ")[0] === key; })[0] : null;
+    if (e && (e.sa + e.sb) > 0) return { monto: e.sa + e.sb, sa: e.sa, sb: e.sb, ym: ym, nombre: e.nombre, delBloque: i === 0, motivo: motivo };
+    if (i === 0) motivo = premBloqueCargado(ym) ? "cero" : "sin-bloque";
+    ym = premYmPrev(ym);
+  }
+  return null;
+}
+
+// Sueldo efectivo: a mano si se escribió (o vino del PDF), si no de la planilla.
+// Datos viejos sin sueldoModo: si tenían un sueldo cargado, se respeta como manual.
+function premSueldoInfo(pk, emp, st) {
+  var plan = premSueldoPlanilla(pk, emp);
+  var manual = st.sueldoModo === "manual" || (st.sueldoModo == null && (st.sueldo || 0) > 0);
+  if (manual) return { monto: st.sueldo || 0, manual: true, plan: plan };
+  return { monto: plan ? plan.monto : 0, manual: false, plan: plan };
+}
+
+function premSueldoHintHtml(pk, info) {
+  var p = info.plan, h = "";
+  var bloque = function (ym) { return premYmNombre(ym); };
+  if (info.manual) {
+    h = '✎ cargado a mano' + (p ? ' · planilla: ' + fmt(p.monto) : '')
+      + ' <a href="javascript:void(0)" onclick="premSueldoAuto(this.dataset.emp)" data-emp="__EMP__" style="color:#1c78b0">↺ usar planilla</a>';
+  } else if (p) {
+    h = '📄 Gastos y Pagos · ' + bloque(p.ym) + ': A ' + fmt(p.sa) + ' + B ' + fmt(p.sb);
+    if (!p.delBloque) h += '<br><span style="color:#8a5a12">⚠ ' + (p.motivo === "cero" ? 'en el bloque ' + bloque(pk) + ' figura en 0' : 'el bloque ' + bloque(pk) + ' todavía no está cargado') + ': se usa ' + bloque(p.ym) + '</span>';
+  } else if (premSueldosLeerCache()) h = '<span style="color:#b13a2c">⚠ no figura en Gastos y Pagos: cargalo a mano</span>';
+  else h = premSueldosError ? '<span style="color:#b13a2c">⚠ ' + premEsc(premSueldosError) + '</span>' : 'Leyendo Gastos y Pagos…';
+  return h;
+}
+
+function premSueldoAuto(empId) {
+  var st = premEmpState(premPeriodoActual, empId);
+  st.sueldoModo = "auto";
+  premSave(); renderPremios(premPeriodoActual);
+}
+
 /* ---------- ENCUESTA DE PACIENTES (planilla de Google Forms) ---------- */
 function premEncLeerCache() {
   if (premEnc) return premEnc;
@@ -720,18 +830,19 @@ function premCalc(pk) {
   var cfg = d.config;
   var res = d.roster.map(function (emp) {
     var st = premEmpState(pk, emp.id);
-    var sueldo = st.sueldo || 0;
+    var sInfo = premSueldoInfo(pk, emp, st);
+    var sueldo = sInfo.monto;
     if (premEsFijo(emp)) {
       var pctF = emp.fijoPct != null ? emp.fijoPct : 50;
       var montoF = premRound(sueldo * pctF / 100, cfg.redondeo);
-      return { emp: emp, st: st, fijo: true, fijoPct: pctF, score: null, level: "F", topePct: 0, teorico: montoF, final: montoF, sueldo: sueldo, asistOk: true, crits: [] };
+      return { emp: emp, st: st, fijo: true, fijoPct: pctF, score: null, level: "F", topePct: 0, teorico: montoF, final: montoF, sueldo: sueldo, sInfo: sInfo, asistOk: true, crits: [] };
     }
     var crits = premCritsEmp(emp, st, pk);
     var score = crits.reduce(function (sum, c) { return sum + (c.cuenta ? c.val * (c.pctEf / 100) : 0); }, 0);
     var level = score >= cfg.umbralA ? "A" : score >= cfg.umbralB ? "B" : "C";
     var topePct = (level === "A" ? cfg.topeA : level === "B" ? cfg.topeB : cfg.topeC) / 100;
     var teorico = st.asistOk ? (score / 100) * topePct * sueldo : 0;
-    return { emp: emp, st: st, fijo: false, score: score, level: level, topePct: topePct, teorico: teorico, sueldo: sueldo, asistOk: st.asistOk, crits: crits };
+    return { emp: emp, st: st, fijo: false, score: score, level: level, topePct: topePct, teorico: teorico, sueldo: sueldo, sInfo: sInfo, asistOk: st.asistOk, crits: crits };
   });
   var totalSueldos = res.reduce(function (a, r) { return a + r.sueldo; }, 0);
   var fondo = cfg.fondoModo === "monto" ? (cfg.fondoMonto || 0) : totalSueldos * (cfg.fondoPct || 0) / 100;
@@ -752,6 +863,7 @@ function renderPremios(pk) {
   premSyncIniciar();
   premEstAsegurar();
   premEncAsegurar();
+  premSueldosAsegurar();
   var d = premLoad();
   var disp = premPeriodosDisponibles();
   if (!pk) pk = premPeriodoActual || premPeriodoDefault();
@@ -780,6 +892,7 @@ function renderPremios(pk) {
   html += '<div style="font-size:0.72rem;' + PREM_DIM + ';margin-bottom:12px">'
     + 'Liquidación de <b>' + premPeriodoLabel(pk) + '</b> — evalúa <b>' + premVentanaLabel(pk) + '</b>. '
     + 'Turnos y ventanilla salen solos de Estadísticas y la encuesta de la planilla de pacientes (ver respaldo abajo). '
+    + 'El sueldo base es Sueldo A + B del bloque ' + premYmNombre(pk) + ' de Gastos y Pagos. '
     + 'El premio fijo de Marcelo sale del fondo antes de repartir.</div>';
 
   html += premFaltantesHtml(pk);
@@ -850,6 +963,8 @@ function premRefreshLive() {
     if (badge) badge.outerHTML = premBadgeHtml(emp.id, r);
     var foot = document.getElementById("premFoot_" + emp.id);
     if (foot) foot.innerHTML = premFootInner(r);
+    var sh = document.getElementById("premSueldoHint_" + emp.id);
+    if (sh) sh.innerHTML = premSueldoHintHtml(pk, r.sInfo).replace("__EMP__", emp.id);
     r.crits.forEach(function (cr) {
       var cv = document.getElementById("premCV_" + emp.id + "_" + cr.v.campo);
       if (cv) cv.innerHTML = premCritValTxt(cr) + premCritSufijo(cr, emp, pk);
@@ -871,7 +986,7 @@ function premKpisHtml(c) {
     + presKpi("Premio fijo", fmt(c.totalFijo), "sale del fondo", "#7f77dd")
     + presKpi("Teórico desempeño", fmt(c.totalTeorico), "", "#c9933a")
     + presKpi("Total a pagar", fmt(c.totalPagar), "redondeo $" + c.cfg.redondeo, "#16a34a")
-    + presKpi("Sueldos netos", fmt(c.totalSueldos), c.res.filter(function (r) { return r.sueldo > 0; }).length + " con sueldo", "#1c78b0")
+    + presKpi("Sueldos base", fmt(c.totalSueldos), c.res.filter(function (r) { return r.sueldo > 0; }).length + " con sueldo", "#1c78b0")
     + presKpi("Factor prorrateo", factorPct.toFixed(1) + "%", c.factor < 1 ? "el teórico supera el fondo" : "se paga sin ajuste", c.factor < 1 ? "#dc2626" : "#16a34a")
     + '</div>';
 }
@@ -950,14 +1065,15 @@ function premCardHtml(pk, emp, i, r) {
     +   '<button title="Imprimir recibo (PDF)" style="' + PREM_BTN + ';padding:2px 7px;font-size:0.7rem" onclick="premImprimirRecibos(\'' + emp.id + '\')">🖨</button>'
     + '</div>';
 
-  h += '<label style="font-size:0.64rem;font-weight:600;text-transform:uppercase;letter-spacing:.3px;' + PREM_DIM + ';display:block;margin-bottom:3px">Sueldo neto (AR$)' + (r.fijo ? ' · último mes' : '') + '</label>'
-    + '<input type="number" min="0" step="1000" value="' + (st.sueldo || "") + '" placeholder="0" style="' + PREM_INP + ';width:100%;margin-bottom:8px" '
-    + 'oninput="premSetSueldo(\'' + emp.id + '\', this.value)">';
+  h += '<label style="font-size:0.64rem;font-weight:600;text-transform:uppercase;letter-spacing:.3px;' + PREM_DIM + ';display:block;margin-bottom:3px">Sueldo base A + B (AR$)</label>'
+    + '<input type="number" min="0" step="1000" value="' + (r.sueldo || "") + '" placeholder="0" style="' + PREM_INP + ';width:100%;margin-bottom:3px" '
+    + 'oninput="premSetSueldo(\'' + emp.id + '\', this.value)">'
+    + '<div id="premSueldoHint_' + emp.id + '" style="font-size:0.6rem;line-height:1.35;' + PREM_DIM + ';margin-bottom:8px">' + premSueldoHintHtml(pk, r.sInfo).replace("__EMP__", emp.id) + '</div>';
 
   if (r.fijo) {
     h += '<div style="font-size:0.72rem;display:flex;align-items:center;gap:6px;margin-bottom:6px">Premio fijo: '
       + '<input type="number" min="0" max="200" step="5" value="' + r.fijoPct + '" style="' + PREM_INP + ';width:64px;padding:3px 5px" oninput="premSetFijoPct(\'' + emp.id + '\', this.value)">'
-      + '% del sueldo neto</div>'
+      + '% del sueldo base</div>'
       + '<div style="font-size:0.66rem;' + PREM_DIM + ';margin-bottom:6px">No depende de ningún criterio. Sale del fondo antes de repartir entre las secretarias.</div>';
   } else {
     r.crits.forEach(function (cr) { h += premCritHtml(pk, emp, st, cr); });
@@ -1056,7 +1172,9 @@ function premMesesHtml(pk, empId, campo, st) {
 
 /* ---------- MUTACIONES ---------- */
 function premSetSueldo(empId, val) {
-  premEmpState(premPeriodoActual, empId).sueldo = parseFloat(val) || 0;
+  var st = premEmpState(premPeriodoActual, empId);
+  st.sueldo = parseFloat(val) || 0;
+  st.sueldoModo = "manual";
   premSave(); premRefreshLive();
 }
 function premSetFijoPct(empId, val) {
@@ -1238,6 +1356,7 @@ function premRespaldoHtml(pk) {
     + '<b>Puntaje del mes</b> = cantidad ÷ la mejor del mes entre las que cobran premio × 100. '
     + '<b>Puntaje del criterio</b> = promedio de los meses cargados. Las filas grises no cobran premio y no cuentan para la referencia. '
     + 'Si una empleada está en "6 meses a mano" o "Valor directo", su premio usa lo cargado a mano y no esta tabla.</div>';
+  h += premSueldosRespaldoHtml(pk);
   Object.keys(PREM_AUTO_CAMPOS).forEach(function (campo) {
     var A = PREM_AUTO_CAMPOS[campo];
     h += '<div style="font-size:0.78rem;font-weight:700;margin:12px 0 6px">' + A.titulo + ' <span style="font-weight:400;font-size:0.7rem;' + PREM_DIM + '">(' + A.unidad + ')</span></div>'
@@ -1246,6 +1365,29 @@ function premRespaldoHtml(pk) {
   h += premEncRespaldoHtml(pk);
   h += '</div>';
   return h;
+}
+
+function premSueldosRespaldoHtml(pk) {
+  var c = premCalc(pk);
+  var thS = "padding:5px 7px;font-size:0.62rem;text-transform:uppercase;letter-spacing:.3px;" + PREM_DIM + ";border-bottom:1px solid var(--co-line,#d9d0b8);text-align:right;white-space:nowrap";
+  var tdS = "padding:4px 7px;font-size:0.74rem;border-bottom:1px solid var(--co-line,#d9d0b8);text-align:right;white-space:nowrap";
+  var S = premSueldosLeerCache();
+  var h = '<div style="font-size:0.78rem;font-weight:700;margin:4px 0 4px">Sueldo base</div>'
+    + '<div style="font-size:0.7rem;' + PREM_DIM + ';margin-bottom:6px">Fuente: <a href="https://docs.google.com/spreadsheets/d/' + (typeof GP_SHEET_ID !== "undefined" ? GP_SHEET_ID : "") + '/edit" target="_blank" rel="noopener">planilla "Gastos y Pagos CEOT"</a>'
+    + (S ? ', leída el ' + new Date(S.ts).toLocaleString("es-AR") : ' (todavía no se pudo leer)')
+    + '. Base = Sueldo A + Sueldo B del bloque ' + premYmNombre(pk) + '; si ahí no está o figura en 0, el último bloque anterior con sueldo.</div>'
+    + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:620px"><tr>'
+    + '<th style="' + thS + ';text-align:left">Empleada</th><th style="' + thS + ';text-align:left">Bloque usado</th><th style="' + thS + '">Sueldo A</th><th style="' + thS + '">Sueldo B</th><th style="' + thS + '">Base del premio</th><th style="' + thS + ';text-align:left">Origen</th></tr>';
+  c.res.forEach(function (r) {
+    var i = r.sInfo, p = i.plan;
+    h += '<tr><td style="' + tdS + ';text-align:left;font-weight:600">' + r.emp.nombre + '</td>'
+      + '<td style="' + tdS + ';text-align:left">' + (p ? premYmNombre(p.ym) + (p.delBloque ? '' : ' <span style="color:#8a5a12">(' + (p.motivo === "cero" ? premYmNombre(pk) + ' en 0' : premYmNombre(pk) + ' sin cargar') + ')</span>') : '—') + '</td>'
+      + '<td style="' + tdS + '">' + (p ? fmt(p.sa) : '—') + '</td>'
+      + '<td style="' + tdS + '">' + (p ? fmt(p.sb) : '—') + '</td>'
+      + '<td style="' + tdS + ';font-weight:700">' + (r.sueldo ? fmt(r.sueldo) : '—') + '</td>'
+      + '<td style="' + tdS + ';text-align:left;font-size:0.68rem">' + (i.manual ? '<span style="color:#c9933a">a mano</span>' : (p ? '<span style="color:#16a34a">planilla</span>' : '<span style="color:#b13a2c">sin dato</span>')) + '</td></tr>';
+  });
+  return h + '</table></div>';
 }
 
 // Filas de la encuesta: primero las que se evalúan por encuesta, después
@@ -1382,7 +1524,7 @@ function premExportarCSV() {
   var c = premCalc(pk);
   var rows = [["Empleada", "Sueldo neto", "Detalle criterios", "Puntaje", "Nivel", "Tope %", "Teorico", "Premio final", "% s/sueldo"]];
   c.res.forEach(function (r) {
-    var detalle = r.fijo ? "Premio fijo " + r.fijoPct + "% del sueldo neto" : r.crits.map(function (cr) {
+    var detalle = r.fijo ? "Premio fijo " + r.fijoPct + "% del sueldo base" : r.crits.map(function (cr) {
       var modo = cr.manual ? "a mano (pocas encuestas)" : cr.modo === "auto" ? "auto" + (cr.enc ? ", " + cr.enc.n + " resp." : "") : cr.modo === "meses" ? "6m a mano" : "directo";
       if (!cr.cuenta) return cr.v.label + ": no cuenta (" + cr.enc.n + " resp.)";
       return cr.v.label + " (" + Math.round(cr.pctEf * 10) / 10 + "%): " + cr.val.toFixed(1) + " [" + modo + "]";
@@ -1416,6 +1558,15 @@ function premExportarCSV() {
     });
     rows.push(["Referencia = 100"].concat(det.meses.map(function (m) { return m.cargado ? m.max + (m.maxEmp ? " (" + m.maxEmp.nombre + ")" : "") : ""; })));
     rows.push(["Total del mes (todos)"].concat(det.meses.map(function (m) { return m.cargado ? m.total : ""; })));
+  });
+
+  // Respaldo del sueldo base.
+  rows.push([]);
+  rows.push(["Respaldo: sueldo base = Sueldo A + Sueldo B (planilla Gastos y Pagos, bloque " + premYmNombre(pk) + ")"]);
+  rows.push(["Empleada", "Bloque usado", "Sueldo A", "Sueldo B", "Base", "Origen"]);
+  c.res.forEach(function (r) {
+    var p = r.sInfo.plan;
+    rows.push([r.emp.nombre, p ? premYmNombre(p.ym) : "", p ? p.sa : "", p ? p.sb : "", r.sueldo, r.sInfo.manual ? "a mano" : (p ? "planilla" : "sin dato")]);
   });
 
   // Respaldo de la encuesta.
@@ -1467,9 +1618,9 @@ function premImprimirRecibos(empId) {
       + '<div class="sub">Clínica de Traumatología Colón — ' + premPeriodoLabel(pk) + ' · evalúa ' + premVentanaLabel(pk) + '</div>'
       + '<table>'
       + '<tr><td>Empleada</td><td>' + r.emp.nombre + '</td></tr>'
-      + '<tr><td>Sueldo neto de referencia</td><td>' + fmt(r.sueldo) + '</td></tr>';
+      + '<tr><td>Sueldo de referencia' + (!r.sInfo.manual && r.sInfo.plan ? ' (Sueldo A ' + fmt(r.sInfo.plan.sa) + ' + Sueldo B ' + fmt(r.sInfo.plan.sb) + ', ' + premYmNombre(r.sInfo.plan.ym) + ')' : '') + '</td><td>' + fmt(r.sueldo) + '</td></tr>';
     if (r.fijo) {
-      h += '<tr><td>Premio fijo</td><td>' + r.fijoPct + '% del sueldo neto</td></tr>';
+      h += '<tr><td>Premio fijo</td><td>' + r.fijoPct + '% del sueldo base</td></tr>';
     } else {
       r.crits.forEach(function (cr) {
         var pesa = Math.round(cr.pctEf * 10) / 10;
@@ -1538,7 +1689,9 @@ function premAvisoTareas() {
   }
   if (partes.length) return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": " + partes.join(" · "), fn: fn, lbl: "Ver" };
   if (m === 4 || m === 10) {
-    var hay = premLoad().roster.some(function (e) { return (premEmpState(pk, e.id).sueldo || 0) > 0; });
+    var S = premSueldosLeerCache();
+    if (S && !premBloqueCargado(pk)) return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": todavía no está el bloque " + premYmNombre(pk) + " de sueldos en Gastos y Pagos (se usa el anterior)", fn: fn, lbl: "Ver" };
+    var hay = premLoad().roster.some(function (e) { return premSueldoInfo(pk, e, premEmpState(pk, e.id)).monto > 0; });
     if (!hay) return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": las estadísticas están completas, falta cargar los sueldos y liquidar", fn: fn, lbl: "Ver" };
   }
   return null;
@@ -1602,7 +1755,10 @@ function premPdfAplicar() {
   var inputs = document.querySelectorAll(".premPdfVal");
   inputs.forEach(function (inp) {
     var v = parseFloat(inp.value);
-    if (!isNaN(v) && v > 0) premEmpState(premPeriodoActual, inp.getAttribute("data-emp")).sueldo = v;
+    if (!isNaN(v) && v > 0) {
+      var st = premEmpState(premPeriodoActual, inp.getAttribute("data-emp"));
+      st.sueldo = v; st.sueldoModo = "manual";
+    }
   });
   premSave();
   var ov = document.getElementById("premPdfOverlay");

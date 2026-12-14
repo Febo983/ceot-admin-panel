@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-premios-encuesta-planilla",
+  "version": "2026-12-14-premios-sueldo-gastos-pagos",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -226,7 +226,7 @@
     },
     {
       "grupo": "Gente",
-      "nombre": "Premios por desempeño (abril/octubre; turnos y ventanilla desde Estadísticas y encuesta desde la planilla de pacientes, con respaldo completo; premio fijo de Marcelo; sincronizado)",
+      "nombre": "Premios por desempeño (abril/octubre; turnos y ventanilla desde Estadísticas, encuesta desde la planilla de pacientes y sueldo base A+B desde Gastos y Pagos, con respaldo completo; premio fijo de Marcelo; sincronizado)",
       "funcion": "renderPremios()",
       "archivo": "js/presentacion.js"
     },
@@ -395,7 +395,7 @@
     {
       "ruta": "js/presentacion.js",
       "rol": "Presentación mes a mes, Premios por desempeño (puntaje automático desde Estadísticas de secretarias, respaldo, recibos, aviso en Tareas de hoy), CSV de cirugías, gráficos.",
-      "lineas": 1975
+      "lineas": 2131
     },
     {
       "ruta": "js/sueldo-b.js",
@@ -751,7 +751,8 @@
         "ceot_premios",
         "ceot_licencias_hon",
         "ceot_coberturas",
-        "ceot_premios_encuestas"
+        "ceot_premios_encuestas",
+        "ceot_premios_sueldos"
       ]
     },
     {
