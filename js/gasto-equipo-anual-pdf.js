@@ -51,7 +51,9 @@ var GEA_INSTRUCTIVO = [
   ] },
   { t: "La torre", p: [
     "Sale del PDF \"Detalle de liquidación\" de la cuenta CEOT: la clínica descuenta cada mes la cuota (\"Compra Equipo Laparoscopía\") y un gasto fijo de $ 30.000 (\"Gastos Torre Laparoscopía\").",
-    "Cada dueño = el total dividido entre los dueños que la pagan (hoy 3, en partes iguales). Como todos ponen lo mismo, entre ellos no hay nada que devolverse.",
+    "Cada dueño = el total dividido entre los 3 dueños: es lo que le toca a cada uno, porque el equipo es de ellos.",
+    "Lo que deben los dueños a los demás: la torre se descontó a la sociedad, así que cada socio puso la misma parte (la cuota dividida por la cantidad de socios de ese mes: 10, y 11 desde que entró Garmendia). A cada dueño le tocaba un tercio. Debe cada dueño = su tercio menos lo que ya puso; a cada uno de los demás se le devuelve lo que puso.",
+    "Si en un mes la torre también se cargó en \"Otros gastos del mes\" del importador, ese mes ya se les descontó a los dueños: aparece con ⚠ para revisar.",
     "Cargado en el panel = lo que se cargó como gasto Storz en el reparto de ese mes. En verde con ✓: coincide con lo que descontó la clínica. En rojo: no coincide, hay que revisar ese mes. \"no cargado\": ese mes no se cargó en el historial.",
     "Expensas: también las descuenta la clínica en ese mismo bloque, pero no son de la torre; se muestran solo para referencia.",
     "\"Lo de los no dueños cubre\" = el promedio mensual de los no dueños dividido la última cuota. Si da 100% o más, esa plata alcanzaría para pagar la cuota todos los meses.",
@@ -282,7 +284,7 @@ function geaPdf() {
     parrafo(GEA_TORRE_COMO.replace("{SOCIOS}", T.socios.map(geaNombre).join(", ")));
     var kt = [
       ["Pagado de la torre", "$ " + geaMil(T.pagado), T.cuotas.length + " cuotas" + (T.primera ? " · " + geaYmCorto(T.primera) + " a " + geaYmCorto(T.ultima) : "")],
-      ["Puso cada dueño", "$ " + geaMil(T.pagado / T.n), "1/" + T.n + " cada uno"]
+      ["Le toca a cada dueño", "$ " + geaMil(T.pagado / T.n), "1/" + T.n + " cada uno"]
     ];
     if (T.cuotaUlt) kt.push(["Última cuota (" + geaYmCorto(T.ultima) + ")", "$ " + geaMil(T.cuotaUlt), "cuota + gasto torre"]);
     if (T.cuotaUlt && T.promAjenos) kt.push(["Lo de los no dueños cubre", Math.round(T.cubre * 100) + "% de la cuota", "aportan $ " + geaMil(T.promAjenos) + " por mes en " + anio, T.cubre >= 1 ? VERDE : OCRE]);
@@ -300,6 +302,11 @@ function geaPdf() {
     y = geaPdfTabla(doc, LM, y, colsT, filasT) + 3;
     parrafo("El precio total de la torre, la cantidad de cuotas y si hubo un anticipo no figuran en los PDF de la clínica: con esos datos se puede calcular cuánto falta.", 7);
     y += 3;
+    // Lo que deben los dueños (gasto-equipo-torre-deuda.js)
+    if (typeof geaPdfTorreDeuda === "function") {
+      geaPdfTorreDeuda({ titulo: titulo, parrafo: parrafo, kpis: kpis, AW: AW, OCRE: OCRE, ROJO: ROJO,
+        tabla: function (cols, filas, need) { if (y + (need || 30) > PH - 12) { doc.addPage(); y = 14; } y = geaPdfTabla(doc, LM, y, cols, filas) + 4; } });
+    }
   }
 
   // ── Control de artroscopías (solo si el Excel de quirófano está abierto) ──
