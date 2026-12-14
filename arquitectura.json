@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-aguinaldo-omite-profesionales",
+  "version": "2026-12-14-aguinaldo-meses-trabajados",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -232,7 +232,7 @@
     },
     {
       "grupo": "Gente",
-      "nombre": "Aguinaldo (junio/diciembre): recibos del estudio en PDF + aguinaldo B = 50% del promedio de Sueldo B de los últimos 6 bloques de Gastos y Pagos (÷6); sincronizado",
+      "nombre": "Aguinaldo (junio/diciembre): PDF de recibos del estudio (omite profesionales) + aguinaldo B = 50% del promedio de Sueldo B de los 6 meses trabajados del semestre (÷6), de Gastos y Pagos o estimado con la planilla de horarios si el bloque no está; sincronizado",
       "funcion": "renderAguinaldo()",
       "archivo": "js/aguinaldo.js"
     },
@@ -411,7 +411,7 @@
     {
       "ruta": "js/aguinaldo.js",
       "rol": "Aguinaldo: lectura del PDF de recibos del estudio con todo el personal (por CUIL/nombre, S.A.C. y neto, vista previa; omite profesionales y páginas resumen), aguinaldo B desde Gastos y Pagos, CSV, recibos imprimibles, aviso en Tareas de hoy.",
-      "lineas": 616
+      "lineas": 752
     },
     {
       "ruta": "js/retencion-reporte.js",
