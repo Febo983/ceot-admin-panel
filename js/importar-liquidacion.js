@@ -304,6 +304,7 @@ function gastoEquipoSectionHtml() {
   return '<div style="font-size:.65rem;color:rgba(32,36,31,.5);margin-bottom:8px">'
     + 'Gasto = Storz compra + torre laparoscópica (ver "Otros gastos del mes" del importador). Recuperado = honorarios facturados '
     + 'como GAS.EQUIPO ese mes, menos DEB. GASTOS, + gastos de equipo de ART (neto). Ambos son de ' + GASEQ_SOCIOS_CEOT.join(' / ') + '.</div>'
+    + '<div style="margin:-4px 0 8px"><a href="javascript:void(0)" onclick="renderGastoEquipoAnual()" style="font-size:.7rem;color:#1f3a2e;font-weight:700;text-decoration:underline">Ver informe anual por profesional (cuánto entra, a dónde va y control de artroscopías) →</a></div>'
     + acumHtml
     + tablaHtml
     + '<div id="gastoEquipoForm" style="display:none;margin-top:10px;padding:8px;border:1px dashed rgba(32,36,31,.3);border-radius:6px">'

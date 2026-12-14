@@ -110,6 +110,7 @@ var ADM_HOME_MODULOS = [
   { key:"prestamoscasa",    ico:"building-2",      lbl:"Préstamos Casa", cat:"casa", home:false, fn:"abrirSdVista('prestamos')" },
   { key:"fondoceot",        ico:"landmark",        lbl:"Fondo CEOT",    cat:"mes", home:false, fn:"abrirSdVista('fondoceot')" },
   { key:"gastoequipo",      ico:"settings",        lbl:"Gasto de Equipos", cat:"clinica", home:false, fn:"abrirSdVista('gastoequipo')" },
+  { key:"gastoequipoanual", ico:"wrench",          lbl:"Gastos de equipo (anual)", cat:"clinica", fn:"renderGastoEquipoAnual()" },
   { key:"aporteceot",       ico:"percent",         lbl:"Retención Ganancias",   cat:"mes", fn:"renderAporteCeot()" },
   { key:"cpsm",             ico:"landmark",        lbl:"CPSM",          cat:"mes", fn:"renderCpsm()" },
   { key:"redsom",           ico:"stethoscope",     lbl:"Seguimiento REDSOM", cat:"mes", fn:"renderSeguimientoRedsom()" },
@@ -1896,7 +1897,7 @@ var ADM_PANTALLA_FNS = [
   "renderAdminPanelPage", "renderAguinaldo", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
   "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
   "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
-  "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun", "renderRetiroEfectivo",
+  "renderPendientes", "renderPremios", "renderPresentacion", "renderGastoEquipoAnual", "renderProtocolosNun", "renderRetiroEfectivo",
   "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
 var _admPantallaInstalada = false;

@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-retencion-pdf-total-falta-cobertura",
+  "version": "2026-12-14-gastos-equipo-anual",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -219,6 +219,12 @@
       "archivo": "js/retiro-efectivo.js"
     },
     {
+      "grupo": "Clínica",
+      "nombre": "Gastos de equipo — informe anual (GAS. EQUIPO neto por profesional y mes desde los archivos de liquidación de Colón —txt, xlsx crudo, csv por médico y ART—; dueños vs. no dueños, a dónde va con botón reparto/fondo de los dueños, facturación de los dueños y control de artroscopías contra el Excel TRAUMATO de quirófano; sin guardar nombres de pacientes)",
+      "funcion": "renderGastoEquipoAnual()",
+      "archivo": "js/gasto-equipo-anual.js"
+    },
+    {
       "grupo": "Casa",
       "nombre": "Conciliación bancaria (BBVA ↔ ARCA)",
       "funcion": "renderConciliacion()",
@@ -357,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10328
+      "lineas": 10329
     },
     {
       "ruta": "js/datos.js",
@@ -372,12 +378,12 @@
     {
       "ruta": "js/importar-liquidacion.js",
       "rol": "Modal de importación de liquidación: parseo Excel/CSV, MAPE_MAP, validación, preview y guardado.",
-      "lineas": 2326
+      "lineas": 2327
     },
     {
       "ruta": "js/admin-home.js",
       "rol": "Home del admin: accesos, fondo retro, checklist mensual, pendientes, agenda Google.",
-      "lineas": 1935
+      "lineas": 1936
     },
     {
       "ruta": "js/accesos-debitos.js",
@@ -418,6 +424,11 @@
       "ruta": "js/aguinaldo.js",
       "rol": "Aguinaldo: lectura del PDF de recibos del estudio con todo el personal (por CUIL/nombre, S.A.C. y neto, vista previa; omite profesionales y páginas resumen), aguinaldo B desde Gastos y Pagos, CSV, recibos imprimibles, aviso en Tareas de hoy.",
       "lineas": 754
+    },
+    {
+      "ruta": "js/gasto-equipo-anual.js",
+      "rol": "Informe anual de gastos de equipo: lee las liquidaciones de Colón de cualquier mes (sin tocar el import mensual), totales por profesional/mes, reparto entre dueños o fondo, honorarios de los dueños y cruce de artroscopías con quirófano por huella de nombre.",
+      "lineas": 701
     },
     {
       "ruta": "js/retiro-efectivo.js",
@@ -761,6 +772,7 @@
         "ceot_inversion_retiros",
         "ceot_ayud_cruzada",
         "ceot_gasto_equipo_hist",
+        "ceot_gasto_equipo_anual",
         "ceot_incidencia_pagos",
         "ceot_incidencia_plan",
         "ceot_incidencia_total",
