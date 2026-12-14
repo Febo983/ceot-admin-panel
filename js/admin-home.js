@@ -122,6 +122,7 @@ var ADM_HOME_MODULOS = [
   { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", fn:"renderLicencias()" },
   { key:"gastoscasa",       ico:"home",            lbl:"Gastos Casa",   cat:"casa", fn:"renderGastosCasa()" },
   { key:"gastospagos",      ico:"wallet",          lbl:"Gastos y Pagos",cat:"casa", fn:"renderGastosPagos()" },
+  { key:"retiro",           ico:"coins",           lbl:"Retiro de efectivo", cat:"casa", fn:"renderRetiroEfectivo()" },
   { key:"convenios",        ico:"file-check",      lbl:"Convenios",     cat:"clinica", fn:"renderConvenios()" },
   { key:"protocolos",       ico:"clipboard-check", lbl:"Protocolos NUN", cat:"clinica", fn:"renderProtocolosNun()" },
   { key:"cxprog",           ico:"calendar-clock",  lbl:"Cirugías programadas", cat:"clinica", fn:"renderCxProgramadas()" },
@@ -1895,7 +1896,7 @@ var ADM_PANTALLA_FNS = [
   "renderAdminPanelPage", "renderAguinaldo", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
   "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
   "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
-  "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun",
+  "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun", "renderRetiroEfectivo",
   "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
 var _admPantallaInstalada = false;
