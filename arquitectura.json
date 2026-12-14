@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-aguinaldo-meses-trabajados",
+  "version": "2026-12-14-retiro-efectivo-debitos-bbva",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -214,6 +214,12 @@
     },
     {
       "grupo": "Casa",
+      "nombre": "Retiro de efectivo (fin de mes: Sueldo B + servicios en Efectivo y Pago fácil + caja chica + aguinaldo B − efectivo de Fisser/Guilera, del bloque del mes siguiente de Gastos y Pagos; lista lo incompleto de la planilla; importes de débitos automáticos desde el resumen BBVA de Conciliación; registro sincronizado)",
+      "funcion": "renderRetiroEfectivo()",
+      "archivo": "js/retiro-efectivo.js"
+    },
+    {
+      "grupo": "Casa",
       "nombre": "Conciliación bancaria (BBVA ↔ ARCA)",
       "funcion": "renderConciliacion()",
       "archivo": "js/conciliacion.js"
@@ -351,7 +357,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10211
+      "lineas": 10212
     },
     {
       "ruta": "js/datos.js",
@@ -371,7 +377,7 @@
     {
       "ruta": "js/admin-home.js",
       "rol": "Home del admin: accesos, fondo retro, checklist mensual, pendientes, agenda Google.",
-      "lineas": 1934
+      "lineas": 1935
     },
     {
       "ruta": "js/accesos-debitos.js",
@@ -386,12 +392,12 @@
     {
       "ruta": "js/gastos-obra.js",
       "rol": "Gastos y Pagos (espejo del Sheet), pagos de obra, facturas, licencias y asistencias.",
-      "lineas": 750
+      "lineas": 767
     },
     {
       "ruta": "js/conciliacion.js",
       "rol": "Conciliación bancaria BBVA ↔ ARCA desde PDFs y Excel.",
-      "lineas": 1116
+      "lineas": 1117
     },
     {
       "ruta": "js/redsom.js",
@@ -411,7 +417,12 @@
     {
       "ruta": "js/aguinaldo.js",
       "rol": "Aguinaldo: lectura del PDF de recibos del estudio con todo el personal (por CUIL/nombre, S.A.C. y neto, vista previa; omite profesionales y páginas resumen), aguinaldo B desde Gastos y Pagos, CSV, recibos imprimibles, aviso en Tareas de hoy.",
-      "lineas": 752
+      "lineas": 754
+    },
+    {
+      "ruta": "js/retiro-efectivo.js",
+      "rol": "Retiro de efectivo de fin de mes: cálculo desde Gastos y Pagos (+ horarios y Aguinaldo), pendientes de la planilla, importes de débitos automáticos desde el resumen BBVA (conc_mov_*), registro del retiro y aviso en Tareas de hoy.",
+      "lineas": 480
     },
     {
       "ruta": "js/retencion-reporte.js",
@@ -441,7 +452,7 @@
     {
       "ruta": "js/tareas-hoy.js",
       "rol": "Aviso diario con todo lo que hay que hacer hoy.",
-      "lineas": 241
+      "lineas": 245
     },
     {
       "ruta": "js/backup.js",
@@ -752,7 +763,8 @@
         "ceot_gasto_equipo_hist",
         "ceot_incidencia_pagos",
         "ceot_incidencia_plan",
-        "ceot_incidencia_total"
+        "ceot_incidencia_total",
+        "ceot_retiros"
       ]
     },
     {

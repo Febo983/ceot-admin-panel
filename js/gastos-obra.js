@@ -192,7 +192,7 @@ function gpCompletar(data) {
           filas: porMes[base].filas.map(function (f) {
             return { rubro: f.rubro, detalle: f.detalle, importe: null, metodo: f.metodo, estado: "sindato" };
           }),
-          total: null, emp: [], sec: {}, proyectado: true, base: base
+          total: null, emp: [], sec: {}, recibido: [], proyectado: true, base: base
         };
         meses.push(id);
       }
@@ -219,11 +219,28 @@ function gpParse(rows) {
     if (mm) {
       var anioB = mm[2].length === 2 ? 2000 + parseInt(mm[2], 10) : parseInt(mm[2], 10);
       cur = mm[1].toLowerCase() + (anioB === PERIODOS_ANIO_BASE ? "" : String(anioB));   // mismo formato de id que el registro de períodos
-      if (!porMes[cur]) { porMes[cur] = { filas: [], total: null, emp: [], sec: {} }; meses.push(cur); }
+      if (!porMes[cur]) { porMes[cur] = { filas: [], total: null, emp: [], sec: {}, recibido: [] }; meses.push(cur); }
       return;
     }
     if (!cur) return;
     var S = porMes[cur].sec;
+
+    // ── Efectivo que deja un médico (Gastos A en billetes; Fisser / Guilera) ──
+    // Convención (Marcelo, 14/12/2026): una fila en el bloque del mes en que lo
+    // dejan, del lado derecho "EFECTIVO FISSER" en N y el monto en Q, o del
+    // lado izquierdo "Efectivo Guilera" en el RUBRO y el monto en Importe (L).
+    // No entra en servicios ni en empleados: lo usa "Retiro de efectivo".
+    var esRecibido = function (t) { return /fisser|guilera/i.test(t) && /efectivo|dej[oó]|recib|entreg/i.test(t); };
+    if (a && esRecibido(a)) {
+      var mr = gpNum(v(11));
+      if (mr != null) porMes[cur].recibido.push({ quien: gpLimpio(a), monto: mr });
+      a = "";
+    }
+    if (v(13) && esRecibido(v(13))) {
+      var mr2 = [16, 15, 14, 17].map(function (i) { return gpNum(v(i)); }).filter(function (n) { return n != null; })[0];
+      if (mr2 != null) porMes[cur].recibido.push({ quien: gpLimpio(v(13)), monto: mr2 });
+      return;
+    }
 
     // ── Lado izquierdo: gastos (servicios / alquiler / honorarios) ──
     if (a && a !== "RUBRO") {

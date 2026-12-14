@@ -97,6 +97,7 @@ function aguGpAsegurar() {
       try { localStorage.setItem(PREM_SUELDOS_CACHE_KEY, JSON.stringify(premSueldos)); } catch (e) {}
     }
     if (document.getElementById("aguRoot")) renderAguinaldo(aguSemActual);
+    if (document.getElementById("retRoot") && typeof renderRetiroEfectivo === "function") renderRetiroEfectivo();
   });
 }
 function aguBloque(ym) {
@@ -149,6 +150,7 @@ function aguHorasAsegurar(ym) {
   }, function () { aguHoras[ym] = null; }).then(function () {
     delete aguHorasPend[ym];
     if (document.getElementById("aguRoot")) renderAguinaldo(aguSemActual);
+    if (document.getElementById("retRoot") && typeof renderRetiroEfectivo === "function") renderRetiroEfectivo();
   });
 }
 // Persona de SB_PERSONAL → clave de fila (la de Gastos y Pagos si coincide el nombre).
