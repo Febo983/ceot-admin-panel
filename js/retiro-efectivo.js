@@ -124,10 +124,103 @@ function retSueldosB(cubre, trab) {
   return { filas: filas, estimado: true, cargando: !aguHoras.hasOwnProperty(trab), fallo: aguHoras.hasOwnProperty(trab) && !aguHoras[trab] };
 }
 
+/* ---------- DÉBITOS AUTOMÁTICOS DESDE EL RESUMEN DEL BBVA ---------- */
+// Pedido de Marcelo 14/12/2026: los servicios adheridos a débito automático
+// figuran en la planilla con "-" de importe; el importe real sale del resumen
+// del BBVA que se importa en Conciliación (conc_mov_*, con el nombre de
+// "Débitos automáticos" en cada DEBITO DIRECTO). Cada fila de la planilla se
+// une con su débito: 1) lo asignado a mano (se recuerda por el texto del
+// débito: empresa + servicio), 2) el N° de cuenta del DETALLE dentro del
+// débito, 3) la empresa (EDEA, OSSE…) si hay una sola fila y un solo débito.
+var RET_DEB_EMPRESAS = ["edea", "osse", "camuzzi", "san cristobal", "sancor", "telefonica", "movistar", "fibertel", "personal", "claro", "telecom", "abl", "arba"];
+function retDebEmpresa(t) {
+  t = " " + premNorm(t) + " ";
+  for (var i = 0; i < RET_DEB_EMPRESAS.length; i++) if (t.indexOf(" " + RET_DEB_EMPRESAS[i] + " ") !== -1) return RET_DEB_EMPRESAS[i];
+  return "";
+}
+function retDebConc() { return typeof concMovsMes === "function" && typeof concIdx === "function"; }
+// Débitos directos del BBVA con fecha en ym (de los resúmenes ym-1, ym y ym+1).
+function retDebMovs(ym) {
+  if (!retDebConc()) return null;
+  var idx = concIdx();
+  if (idx.bbva.indexOf(ym) === -1 && idx.bbva.indexOf(aguYmNext(ym)) === -1) return null;
+  var out = [], vistos = {};
+  [premYmPrev(ym), ym, aguYmNext(ym)].forEach(function (m) {
+    if (idx.bbva.indexOf(m) === -1) return;
+    concMovsMes(m).forEach(function (mv) {
+      if (!(mv.imp < 0) || !/DEBITO DIRECTO/.test(mv.c) || String(mv.f).slice(0, 7) !== ym) return;
+      var fir = mv.f + "|" + mv.c + "|" + mv.imp;
+      if (vistos[fir]) return;
+      vistos[fir] = 1;
+      var txt = (mv.nom || "") + " " + mv.c;
+      out.push({ id: mv.id, f: mv.f, imp: -mv.imp, nom: mv.nom || "", c: mv.c, dig: txt.replace(/\D/g, ""), empresa: retDebEmpresa(txt), firma: premNorm(mv.nom || mv.c) });
+    });
+  });
+  return out;
+}
+function retDebMapa() { var d = retLoad(); if (!d.debMap) d.debMap = {}; return d.debMap; }
+function retDebKey(f) { return premNorm(gpLimpio(f.rubro)); }
+// { filas:[{ f, key, mov, como }], libres:[movs sin fila], sinResumen }
+function retDebitos(ym) {
+  var b = retBloque(ym);
+  var rows = (b && !b.proyectado ? b.filas : []).filter(function (f) { return gpEsDebitoAut(f.metodo); });
+  var movs = retDebMovs(ym);
+  var res = { filas: rows.map(function (f) { return { f: f, key: retDebKey(f), mov: null, como: "" }; }), libres: [], sinResumen: movs == null };
+  if (!movs) return res;
+  var usado = {}, mapa = retDebMapa();
+  var asignar = function (r, mv, como) { r.mov = mv; r.como = como; usado[mv.id] = 1; };
+  res.filas.forEach(function (r) {                       // 1) a mano
+    var fir = mapa[r.key];
+    if (!fir) return;
+    var mv = movs.filter(function (m) { return !usado[m.id] && m.firma === fir; })[0];
+    if (mv) asignar(r, mv, "manual");
+  });
+  res.filas.forEach(function (r) {                       // 2) N° de cuenta
+    if (r.mov) return;
+    var d = String(r.f.detalle || "").replace(/\D/g, "").replace(/^0+/, "");
+    if (d.length < 5) return;
+    var c = movs.filter(function (m) { return !usado[m.id] && m.dig.indexOf(d) !== -1; });
+    if (c.length === 1) asignar(r, c[0], "cuenta");
+  });
+  res.filas.forEach(function (r) {                       // 3) empresa única
+    if (r.mov) return;
+    var e = retDebEmpresa(r.f.rubro + " " + (r.f.detalle || ""));
+    if (!e) return;
+    var hermanas = res.filas.filter(function (x) { return !x.mov && retDebEmpresa(x.f.rubro + " " + (x.f.detalle || "")) === e; });
+    var c = movs.filter(function (m) { return !usado[m.id] && m.empresa === e; });
+    if (hermanas.length === 1 && c.length === 1) asignar(r, c[0], "empresa");
+  });
+  res.libres = movs.filter(function (m) { return !usado[m.id]; });
+  return res;
+}
+function retDebAsignar(ym, key, movId) {
+  var mapa = retDebMapa();
+  if (!movId) delete mapa[key];
+  else {
+    var mv = (retDebMovs(ym) || []).filter(function (m) { return m.id === movId; })[0];
+    if (mv) mapa[key] = mv.firma;
+  }
+  retSave();
+  renderRetiroEfectivo(retYmActual);
+}
+function retImpTxt(n) { return Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
 // Cosas incompletas de un bloque real de la planilla.
 function retIncompletos(ym, out) {
   var b = retBloque(ym), nom = premYmNombre(ym);
   if (!b || b.proyectado) { out.push({ tipo: "bloque", txt: "Falta crear el bloque <b>" + nom + "</b> en la planilla." }); return; }
+  // Débitos automáticos sin importe → del resumen del BBVA.
+  var deb = retDebitos(ym), sinImp = deb.filas.filter(function (r) { return r.f.importe == null && !/sin deuda/i.test(r.f.detalle || ""); });
+  if (sinImp.length && deb.sinResumen)
+    out.push({ tipo: "debito", txt: nom + ": " + sinImp.length + " débito(s) automático(s) sin importe — importá el resumen BBVA de " + nom + " en <a href=\"javascript:void(0)\" onclick=\"renderConciliacion()\">Conciliación</a> y se completan solos." });
+  else sinImp.forEach(function (r) {
+    if (r.mov) out.push({ tipo: "debito", txt: nom + ": <b>" + premEsc(gpLimpio(r.f.rubro)) + "</b> — cargá <b>" + retImpTxt(r.mov.imp) + "</b> (débito BBVA del " + r.mov.f.slice(8) + "/" + r.mov.f.slice(5, 7) + ")." });
+    else out.push({ tipo: "debito", txt: nom + ": <b>" + premEsc(gpLimpio(r.f.rubro)) + "</b> (débito automático) no aparece en el resumen BBVA — asignalo abajo en Débitos automáticos." });
+  });
+  deb.filas.forEach(function (r) {
+    if (r.mov && r.f.importe != null && Math.round(r.f.importe * 100) !== Math.round(r.mov.imp * 100))
+      out.push({ tipo: "debito", txt: nom + ": <b>" + premEsc(gpLimpio(r.f.rubro)) + "</b> dice " + fmt(r.f.importe) + " pero el BBVA debitó <b>" + retImpTxt(r.mov.imp) + "</b>." });
+  });
   b.filas.forEach(function (f) {
     var m = String(f.metodo || "").trim();
     if (gpEsDebitoAut(m) || /sin deuda|^[—-]$/i.test(m) || /sin deuda/i.test(f.detalle || "")) return;
@@ -188,6 +281,7 @@ function renderRetiroEfectivo(ym) {
   if (typeof cerrarAdmSidenav === "function") cerrarAdmSidenav();
   if (typeof admDesactivarSidebar === "function") admDesactivarSidebar();
   retSyncIniciar();
+  if (typeof concPull === "function") { concPull(CONC_IDX_KEY); concPullMeses(); }
   if (!ym) ym = retYmActual || retHoyYm();
   retYmActual = ym;
   var cont = document.getElementById("adm-content");
@@ -262,11 +356,49 @@ function renderRetiroEfectivo(ym) {
     + '<a href="https://docs.google.com/spreadsheets/d/' + GP_SHEET_ID + '/edit#gid=' + GP_GID + '" target="_blank" rel="noopener">Abrir Gastos y Pagos</a></div>';
   h += '</div>';
 
+  h += retDebitosHtml(premYmPrev(ym)) + retDebitosHtml(ym);
+
   // Detalle
   h += retDetalleHtml(c);
   h += '</div>';
   cont.innerHTML = h;
   if (window.lucide) lucide.createIcons();
+}
+
+// Tabla de débitos automáticos de un mes: planilla ↔ resumen del BBVA.
+function retDebitosHtml(ym) {
+  var b = retBloque(ym);
+  if (!b || b.proyectado) return "";
+  var deb = retDebitos(ym);
+  if (!deb.filas.length && !deb.libres.length) return "";
+  var tdS = "padding:4px 6px;border-bottom:1px solid var(--co-line,#d9d0b8);font-size:0.74rem;vertical-align:top";
+  var h = '<div style="' + RET_CARD + '"><div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;' + RET_DIM + ';margin-bottom:6px">Débitos automáticos de ' + premYmNombre(ym) + ' (resumen BBVA)</div>';
+  if (deb.sinResumen) return h + '<div style="font-size:0.74rem;' + RET_DIM + '">Todavía no se importó el resumen BBVA de ' + premYmNombre(ym) + '. Cuando llegue, importalo en <a href="javascript:void(0)" onclick="renderConciliacion()">Conciliación</a> (⬆ Importar mes) y acá aparecen los importes debitados.</div></div>';
+  var opts = function (r) {
+    var lista = deb.libres.slice();
+    if (r.mov) lista.unshift(r.mov);
+    return '<select onchange="retDebAsignar(\'' + ym + '\',\'' + r.key.replace(/'/g, "") + '\',this.value)" style="font-size:0.68rem;max-width:260px;font-family:inherit">'
+      + '<option value="">' + (r.mov ? '— quitar asignación —' : '— elegir el débito —') + '</option>'
+      + lista.map(function (m) { return '<option value="' + m.id + '"' + (r.mov && r.mov.id === m.id ? ' selected' : '') + '>' + m.f.slice(8) + '/' + m.f.slice(5, 7) + ' · ' + premEsc((m.nom || m.c).slice(0, 40)) + ' · ' + retImpTxt(m.imp) + '</option>'; }).join("")
+      + '</select>';
+  };
+  h += '<table style="width:100%;border-collapse:collapse"><tr>'
+    + ['Planilla', 'Débito BBVA', 'Importe', ''].map(function (t) { return '<th style="' + tdS + ';text-align:left;font-size:0.6rem;text-transform:uppercase;' + RET_DIM + '">' + t + '</th>'; }).join("") + '</tr>';
+  deb.filas.forEach(function (r) {
+    var est, col;
+    if (!r.mov) { est = /sin deuda/i.test(r.f.detalle || "") ? "sin deuda" : "no encontrado"; col = "#c9933a"; }
+    else if (r.f.importe == null) { est = "falta cargar en la planilla"; col = "#c9933a"; }
+    else if (Math.round(r.f.importe * 100) === Math.round(r.mov.imp * 100)) { est = "✓ coincide"; col = "#16a34a"; }
+    else { est = "planilla " + fmt(r.f.importe); col = "#b13a2c"; }
+    h += '<tr><td style="' + tdS + '"><b>' + premEsc(gpLimpio(r.f.rubro)) + '</b> <span style="' + RET_DIM + '">' + premEsc(gpLimpio(r.f.detalle)) + '</span></td>'
+      + '<td style="' + tdS + '">' + (r.mov ? r.mov.f.slice(8) + '/' + r.mov.f.slice(5, 7) + ' · ' + premEsc((r.mov.nom || r.mov.c).slice(0, 50)) + (r.como !== "manual" ? ' <span style="font-size:0.6rem;' + RET_DIM + '">(por ' + (r.como === "cuenta" ? "N° de cuenta" : "empresa") + ')</span>' : '') + '<br>' : '') + opts(r) + '</td>'
+      + '<td style="' + tdS + ';text-align:right;white-space:nowrap;font-weight:700">' + (r.mov ? retImpTxt(r.mov.imp) : '—') + '</td>'
+      + '<td style="' + tdS + ';color:' + col + ';white-space:nowrap">' + est + '</td></tr>';
+  });
+  h += '</table>';
+  if (deb.libres.length) h += '<div style="font-size:0.7rem;margin-top:8px;' + RET_DIM + '">Débitos del BBVA sin fila en la planilla: '
+    + deb.libres.map(function (m) { return premEsc((m.nom || m.c).slice(0, 40)) + ' ' + retImpTxt(m.imp); }).join(" · ") + '</div>';
+  return h + '</div>';
 }
 
 function retDetalleHtml(c) {

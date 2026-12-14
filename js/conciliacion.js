@@ -617,6 +617,7 @@ function concPull(k) {
   syncPull(k, function() {
     if (k === CONC_IDX_KEY) concPullMeses();
     if (document.getElementById('concRoot')) renderConciliacion();
+    if (document.getElementById('retRoot') && typeof renderRetiroEfectivo === 'function') renderRetiroEfectivo();
   });
 }
 function concPullMeses() {
