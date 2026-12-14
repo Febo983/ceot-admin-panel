@@ -37,6 +37,9 @@ var bill = null, gasEqAjenoOsde = 0, gasEqAjenoDif = 0;
 // entre los dueños; su parte de cada cheque se separa antes del reparto.
 // { billOsde, billDif, porProf, osde, colon, chequesColon } o null si no aplica.
 var impFondoLap = null;
+// Fondo CEOT separado de los cheques (ver FONDO_CEOT_SEPARA_DESDE): lo que se
+// separó de cada cheque este mes, { osde, colon } o null si no se separa.
+var impFondoCeotChq = null;
 // Deshacer de la última "Cargar en el Sheet": una entrada por cada cosa que se
 // escribió ({tipo, mes, data} con lo que había antes), se restauran todas juntas.
 var impUndoLista = [];
@@ -61,7 +64,7 @@ var FAC_SWISS_DOCTOR_KEY = 'ceot_fac_swiss_doctor';
 function abrirImportModal() {
   impOsdeBilling = {}; impDifBilling = {}; impOsdeNeto = {};
   impColonCheques = []; impArtTotal = 0; impArtGasEquipo = 0;
-  impCMTotales = {}; impPendienteArchivo = null; impGastoEquipoPendiente = null; impFondoLap = null;
+  impCMTotales = {}; impPendienteArchivo = null; impGastoEquipoPendiente = null; impFondoLap = null; impFondoCeotChq = null;
   impColonInvalidos = []; impMesManual = false; impMesDetectado = null; impCargaExcluidos = {};
   impUndoLista = [];
   window.facParsed = null;
@@ -845,6 +848,26 @@ function ayudantiaCruzadaFootnoteDivHtml(osde, dif, detalle, sinEspDetalle) {
 // cualquier dispositivo). Reimportar el mismo período reemplaza su entrada
 // entera (idempotente), no la suma dos veces.
 var CEOT_AYUD_CRUZADA = {};
+// Separar el Fondo CEOT de los cheques (pedido de Marcelo, 14/12/2026). Hasta
+// ahora la ayudantía cruzada se sacaba de la facturación del AY2 y se anotaba
+// en el fondo, pero el cheque se repartía ENTERO entre los profesionales según
+// su facturación: esa plata terminaba repartida entre todos y además figuraba
+// como saldo del fondo. Desde la liquidación que se carga en esta pestaña, su
+// parte de cada cheque (OSDE y Colón) se separa antes del reparto, igual que el
+// Fondo de gastos laparoscópicos, y el fondo suma esa plata (chequeOsde +
+// chequeColon). Los períodos anteriores no cambian: ya se pagaron así.
+var FONDO_CEOT_SEPARA_DESDE = 'diciembre';
+function fondoCeotSepara(periodoId) {
+  var i = PERIODOS_TODOS.indexOf(periodoId), j = PERIODOS_TODOS.indexOf(FONDO_CEOT_SEPARA_DESDE);
+  return i >= 0 && j >= 0 && i >= j;
+}
+// Lo que cuenta para el fondo de un período: lo separado de los cheques si ese
+// período ya se separa; si no, lo anotado de la facturación (como siempre).
+function ceotAyudCruzadaIngreso(e) {
+  e = e || {};
+  if (e.separa) return (e.chequeOsde || 0) + (e.chequeColon || 0);
+  return (e.osde || 0) + (e.dif || 0);
+}
 var _ceotAyudPulled = false;
 // Une dos mapas período→entry. Nunca borra un período: el módulo no tiene
 // forma de eliminar nada, así que cualquier período que exista de un lado
@@ -954,8 +977,7 @@ function ceotAyudCruzadaSaldo() {
 // número, sin desglose por profesional/práctica).
 function ceotAyudCruzadaTotal() {
   return Object.keys(CEOT_AYUD_CRUZADA).reduce(function(s, p) {
-    var e = CEOT_AYUD_CRUZADA[p] || {};
-    return s + (e.osde || 0) + (e.dif || 0);
+    return s + ceotAyudCruzadaIngreso(CEOT_AYUD_CRUZADA[p]);
   }, 0);
 }
 function ceotAyudCruzadaGuardarPeriodo(periodoKey, entry) {
@@ -1524,10 +1546,18 @@ function impGuardarPendienteArchivo() {
   try { if (p.debs.length) resDeb = guardarDebitosImportados(p.debs, p.periodoHint); } catch (e) { p.debError = e.message; }
   try { if (p.redsom.length) resRedsom = guardarRedsomImportados(p.redsom, p.periodoHint); } catch (e) { p.redsomError = e.message; }
   if (p.ayud && p.periodoKeyArchivo) {
-    ceotAyudCruzadaGuardarPeriodo(p.periodoKeyArchivo, {
-      osde: p.ayud.osde, dif: p.ayud.dif, detalle: p.ayud.detalle, sinEsp: p.ayud.sinEsp,
-      actualizado: new Date().toISOString()
-    });
+    var entrada = { osde: p.ayud.osde, dif: p.ayud.dif, detalle: p.ayud.detalle, sinEsp: p.ayud.sinEsp,
+      actualizado: new Date().toISOString() };
+    // Si el período ya se separa de los cheques, se conserva lo separado
+    // (lo escriben OSDE y Colón al grabarse, ver impFondoCeotGuardarCheques).
+    if (fondoCeotSepara(document.getElementById('impMes').value)) {
+      var previa = {};
+      try { previa = (JSON.parse(localStorage.getItem('ceot_ayud_cruzada') || '{}') || {})[p.periodoKeyArchivo] || {}; } catch (e) {}
+      entrada.separa = true;
+      if (previa.chequeOsde != null) entrada.chequeOsde = previa.chequeOsde;
+      if (previa.chequeColon != null) entrada.chequeColon = previa.chequeColon;
+    }
+    ceotAyudCruzadaGuardarPeriodo(p.periodoKeyArchivo, entrada);
   }
   impMsgsPendienteArchivo(true, resDeb, resRedsom);
 }
@@ -1822,9 +1852,16 @@ function calcularDistribucionFinal() {
   // cheque queda para el fondo (no se le paga a nadie).
   var fondoOsdeBill = impFondoLap ? (impFondoLap.billOsde || 0) : 0;
   var fondoDifBill  = impFondoLap ? (impFondoLap.billDif  || 0) : 0;
+  // Fondo CEOT (ayudantía cruzada): mismo criterio, desde FONDO_CEOT_SEPARA_DESDE.
+  var separaCeot = fondoCeotSepara(document.getElementById('impMes').value);
+  var ceotOsdeBill = separaCeot ? (impCeotAyudantiaOsde || 0) : 0;
+  var ceotDifBill  = separaCeot ? (impCeotAyudantiaDif  || 0) : 0;
   if (totOSDE + fondoOsdeBill <= 0) fondoOsdeBill = 0;
   if (totDIF + fondoDifBill <= 0) fondoDifBill = 0;
-  var totOSDEReparto = totOSDE + fondoOsdeBill, totDIFReparto = totDIF + fondoDifBill;
+  if (totOSDE + fondoOsdeBill + ceotOsdeBill <= 0) ceotOsdeBill = 0;
+  if (totDIF + fondoDifBill + ceotDifBill <= 0) ceotDifBill = 0;
+  var totOSDEReparto = totOSDE + fondoOsdeBill + ceotOsdeBill, totDIFReparto = totDIF + fondoDifBill + ceotDifBill;
+  impFondoCeotChq = separaCeot ? { osde: 0, colon: 0 } : null;
 
   // OSDE neto por profesional
   var chqOSDE  = parsearMontoImp(document.getElementById('impChqOSDE').value);
@@ -1834,6 +1871,7 @@ function calcularDistribucionFinal() {
     impOsdeNeto[k] = totOSDEReparto > 0 ? netoOSDE * (impOsdeBilling[k]||0) / totOSDEReparto : 0;
   });
   if (impFondoLap) { impFondoLap.osde = totOSDEReparto > 0 ? netoOSDE * fondoOsdeBill / totOSDEReparto : 0; impFondoLap.colon = 0; impFondoLap.chequesColon = []; }
+  if (impFondoCeotChq) impFondoCeotChq.osde = totOSDEReparto > 0 ? netoOSDE * ceotOsdeBill / totOSDEReparto : 0;
 
   // Colón cheques con fecha. Un cheque con importe y sin fecha válida antes se
   // descartaba en silencio (el total quedaba corto sin ningún aviso): ahora se
@@ -1865,6 +1903,7 @@ function calcularDistribucionFinal() {
         impFondoLap.colon += alFondo;
         impFondoLap.chequesColon.push({ fecha: fecha, imp: Math.round(alFondo * 100) / 100 });
       }
+      if (impFondoCeotChq && totDIFReparto > 0) impFondoCeotChq.colon += neto * ceotDifBill / totDIFReparto;
     }
   }
 
@@ -2002,6 +2041,11 @@ function calcularDistribucionFinal() {
   }
   var hayCheques = chqOSDE > 0 || impColonCheques.length > 0 || impColonInvalidos.length > 0;
   var fondoLapFootnote = '';
+  if (impFondoCeotChq && (impFondoCeotChq.osde || impFondoCeotChq.colon)) {
+    fondoLapFootnote += '<div style="font-size:.68rem;color:#1c4f7a;padding:6px 8px;margin-top:6px;background:#e0efff;border-radius:6px;font-weight:600">🏛 Fondo CEOT (ayudantía cruzada): '
+      + fmtImp(impFondoCeotChq.osde + impFondoCeotChq.colon) + ' (OSDE ' + fmtImp(impFondoCeotChq.osde) + ' + Colón ' + fmtImp(impFondoCeotChq.colon)
+      + ') se separa de los cheques antes del reparto y no se le paga a nadie. Se registra en el Fondo CEOT al cargar en el Sheet.</div>';
+  }
   if (impFondoLap && (impFondoLap.osde || impFondoLap.colon)) {
     fondoLapFootnote = '<div style="font-size:.68rem;color:#166534;padding:6px 8px;margin-top:6px;background:#dcfce7;border-radius:6px;font-weight:600">🩺 Fondo de gastos laparoscópicos: '
       + fmtImp(impFondoLap.osde + impFondoLap.colon) + ' (OSDE ' + fmtImp(impFondoLap.osde) + ' + Colón ' + fmtImp(impFondoLap.colon)
@@ -2217,6 +2261,26 @@ function impPostCarga(it) {
   if (it.tipo === 'osde' || it.tipo === 'dist') impChequesGuardarPeriodo(impPeriodoActual);
   if (it.tipo === 'dist') impGastoEquipoGuardarPendiente();
   if (it.tipo === 'osde' || it.tipo === 'dist') impFondoLapGuardar(it.tipo);
+  if (it.tipo === 'osde' || it.tipo === 'dist') impFondoCeotGuardarCheques(it.tipo);
+}
+
+// Fondo CEOT: lo separado de los cheques se agrega al período del Fondo CEOT
+// (el que escribió impGuardarPendienteArchivo al grabar Diferidos).
+function impFondoCeotGuardarCheques(tipo) {
+  var p = impPendienteArchivo;
+  if (!p || !p.periodoKeyArchivo || !fondoCeotSepara(document.getElementById('impMes').value)) return;
+  try {
+    var raw = localStorage.getItem('ceot_ayud_cruzada');
+    if (raw) CEOT_AYUD_CRUZADA = ceotAyudCruzadaMerge_(CEOT_AYUD_CRUZADA, JSON.parse(raw) || {});
+  } catch (e) {}
+  var e = Object.assign({}, CEOT_AYUD_CRUZADA[p.periodoKeyArchivo] || {});
+  if (!e.actualizado && p.ayud) { e.osde = p.ayud.osde; e.dif = p.ayud.dif; e.detalle = p.ayud.detalle; e.sinEsp = p.ayud.sinEsp; }
+  var f = impFondoCeotChq || { osde: 0, colon: 0 };
+  e.separa = true;
+  if (tipo === 'osde') e.chequeOsde = Math.round(f.osde * 100) / 100;
+  else e.chequeColon = Math.round(f.colon * 100) / 100;
+  e.actualizado = new Date().toISOString();
+  ceotAyudCruzadaGuardarPeriodo(p.periodoKeyArchivo, e);
 }
 
 // Fondo de gastos laparoscópicos: lo que se separó de los cheques se registra
