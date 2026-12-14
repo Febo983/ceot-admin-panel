@@ -23,6 +23,13 @@ var GEA_INSTRUCTIVO = [
     "De los dueños (propio): lo que generó cada dueño con sus propias cirugías.",
     "ART: lo de la cuenta ART. Ese archivo no dice qué médico operó, por eso va en una fila aparte y se reparte 45% Deganutti, 45% Trivellini y 10% Corelich."
   ] },
+  { t: "Resumen visual (gráficos)", p: [
+    "Mismos colores en todos los gráficos, según de dónde viene la plata: azul = gasto de equipo propio de los dueños, naranja = el de los que no son dueños, verde = ART.",
+    "¿Cuánto se facturó cada mes?: una barra por mes de liquidación, con el total arriba. Un * al lado del mes quiere decir que le falta un archivo y da menos de lo real.",
+    "¿Qué porcentaje es de dueños y de no dueños?: cada barra es el 100% del mes, partido en los tres colores; a la derecha, el % de los que no son dueños. La fila \"Año\" es el total del año.",
+    "¿A quién se le liquidó?: lo que le tocó a cada dueño en el año (lo propio + su parte de ART + su tercio de lo de los no dueños) y, si está activo, lo que fue al Fondo laparoscópico. Es lo facturado, no la plata de los cheques.",
+    "¿Quién lo facturó?: el gasto de equipo de cada profesional en el año y qué parte del total es. En pantalla, pasando el mouse por una barra se ven los importes exactos."
+  ] },
   { t: "Tabla por profesional y mes", p: [
     "Cada fila es un médico y cada columna un mes de liquidación; los importes son netos de débitos. \"—\" quiere decir que ese mes no tuvo gasto de equipo.",
     "Primero van los que no son dueños con su subtotal (\"No dueños\"), después los dueños (\"Dueños\"), la fila de ART y el TOTAL del mes.",
@@ -193,6 +200,11 @@ function geaPdf() {
       ["De los dueños (propio)", "$ " + geaMil(c.tot.propios), "Trivellini · Corelich · Deganutti"],
       ["ART", "$ " + geaMil(c.tot.art), "se reparte 45 / 45 / 10"]
     ]);
+
+    // ── Resumen visual (gasto-equipo-anual-viz.js) ──
+    if (typeof geaPdfGraficos === "function") {
+      geaPdfGraficos(doc, c, { LM: LM, AW: AW, PH: PH, titulo: titulo, getY: function () { return y; }, setY: function (v) { y = v; } });
+    }
 
     // ── Tabla por profesional × mes ──
     titulo("Gasto de equipo por profesional y mes (neto, en $)", 40);
