@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-gea-torre-faltantes",
+  "version": "2026-12-14-gea-pdf-instructivo",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -220,7 +220,7 @@
     },
     {
       "grupo": "Clínica",
-      "nombre": "Gastos de equipo — informe anual (GAS. EQUIPO neto por profesional y mes desde los archivos de liquidación de Colón —txt, xlsx crudo, csv por médico y ART—; dueños vs. no dueños, a dónde va con botón reparto/fondo de los dueños, facturación de los dueños, cuotas de la torre desde el PDF Detalle de liquidación DLQ9042P de la clínica (quién la pagó, si lo de los no dueños alcanza), tabla de qué archivo falta por mes con subida suelta que no borra lo demás, y control de artroscopías contra el Excel TRAUMATO de quirófano; sin guardar nombres de pacientes)",
+      "nombre": "Gastos de equipo — informe anual (GAS. EQUIPO neto por profesional y mes desde los archivos de liquidación de Colón —txt, xlsx crudo, csv por médico y ART—; dueños vs. no dueños, a dónde va con botón reparto/fondo de los dueños, facturación de los dueños, cuotas de la torre desde el PDF Detalle de liquidación DLQ9042P de la clínica (quién la pagó, si lo de los no dueños alcanza), tabla de qué archivo falta por mes con subida suelta que no borra lo demás, y control de artroscopías contra el Excel TRAUMATO de quirófano; export a PDF e instructivo «Cómo se lee»; sin guardar nombres de pacientes)",
       "funcion": "renderGastoEquipoAnual()",
       "archivo": "js/gasto-equipo-anual.js"
     },
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10329
+      "lineas": 10330
     },
     {
       "ruta": "js/datos.js",
@@ -427,8 +427,13 @@
     },
     {
       "ruta": "js/gasto-equipo-anual.js",
-      "rol": "Informe anual de gastos de equipo: lee las liquidaciones de Colón de cualquier mes (sin tocar el import mensual), totales por profesional/mes, reparto entre dueños o fondo, honorarios de los dueños, cuotas de la torre (PDF DLQ de la clínica, leído con pdf.js) y cruce de artroscopías con quirófano por huella de nombre.",
-      "lineas": 980
+      "rol": "Informe anual de gastos de equipo: lee las liquidaciones de Colón de cualquier mes (sin tocar el import mensual), totales por profesional/mes, reparto entre dueños o fondo, honorarios de los dueños, cuotas de la torre (PDF DLQ de la clínica, leído con pdf.js), export a PDF + instructivo (gasto-equipo-anual-pdf.js) y cruce de artroscopías con quirófano por huella de nombre.",
+      "lineas": 995
+    },
+    {
+      "ruta": "js/gasto-equipo-anual-pdf.js",
+      "rol": "PDF del informe anual de gastos de equipo (A4 apaisado: tabla por profesional y mes, a dónde va, facturación de los dueños, la torre y, si está abierto el Excel de quirófano, las artroscopías a revisar) + instructivo 'Cómo se lee' (en pantalla y como última hoja del PDF).",
+      "lineas": 309
     },
     {
       "ruta": "js/retiro-efectivo.js",

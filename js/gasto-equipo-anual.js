@@ -773,10 +773,13 @@ function renderGastoEquipoAnual(anio) {
     + '<select onchange="renderGastoEquipoAnual(this.value)" style="' + GEA_BTN + '">' + listaAnios.map(function (a) { return '<option value="' + a + '"' + (String(a) === String(anio) ? " selected" : "") + '>' + a + '</option>'; }).join("") + '</select>'
     + '<label style="' + GEA_BTN + ';background:#1f3a2e;color:#fff;border-color:#1f3a2e">⬆ Subir archivos<input type="file" multiple accept=".txt,.csv,.xlsx,.xls,.pdf" style="display:none" onchange="geaElegirArchivos(this)"></label>'
     + '<button onclick="abrirSdVista(\'gastoequipo\')" style="' + GEA_BTN + '">Gasto vs. recuperado (Storz)</button>'
+    + '<button onclick="geaPdf()" style="' + GEA_BTN + '">⬇ PDF</button>'
+    + '<button onclick="geaToggleInstructivo()" style="' + GEA_BTN + (typeof geaVerInstructivo !== "undefined" && geaVerInstructivo ? ';background:#1f3a2e;color:#fff;border-color:#1f3a2e' : '') + '">📖 Cómo se lee</button>'
     + '</div></div>'
     + '<div style="font-size:.72rem;' + GEA_DIM + ';margin-bottom:10px">Lo que entró por <b>gastos de equipo</b> (GAS. EQUIPO menos DEB. GASTOS) según las liquidaciones de Colón, por mes de liquidación. '
     + 'Dueños de equipo: Trivellini, Corelich y Deganutti. Con <b>⬆ Subir archivos</b> podés subir, de cualquier mes y varios a la vez: la liquidación de profesionales (txt, xlsx o csv), los de cada médico, el de ART y el Detalle de liquidación de la clínica (PDF DLQ9042P…, para la torre). Subir un archivo suelto completa el mes sin borrar lo que ya estaba.</div>';
 
+  if (typeof geaVerInstructivo !== "undefined" && geaVerInstructivo) h += geaInstructivoHtml();
   if (geaPreview) h += geaPreviewHtml();
 
   var c = geaCalcAnio(anio);
@@ -889,54 +892,66 @@ function geaFaltantesHtml(c) {
 }
 
 // Sección "La torre": cuotas que descontó la clínica y quién las puso.
-function geaTorreHtml(c) {
-  var d = geaLoad(), dlq = d.dlq || {};
-  var meses = Object.keys(dlq).sort();
-  var h = '<div style="' + GEA_CARD + '"><div style="font-weight:800;font-size:.82rem;margin-bottom:4px">La torre (compra equipo de laparoscopía, Storz)</div>';
-  if (!meses.length) return h + '<div style="font-size:.72rem;' + GEA_DIM + '">Subí los PDF "Detalle de liquidación" de la cuenta CEOT (DLQ9042P&lt;AAAAMM&gt;.pdf, del Buzón → Liquidación Clínica) con <b>⬆ Subir archivos</b>: de ahí salen las cuotas que descontó la clínica.</div></div>';
+// Números de la torre (los usan la pantalla y el PDF).
+function geaTorreDatos(c) {
+  var dlq = geaLoad().dlq || {}, meses = Object.keys(dlq).sort();
+  if (!meses.length) return null;
   var socios = geaTorreSocios(), n = socios.length || 1;
   var tot = { compra: 0, torre: 0, exp: 0 }, cuotas = [];
   meses.forEach(function (ym) { var x = dlq[ym]; tot.compra += x.compra || 0; tot.torre += x.torre || 0; tot.exp += x.expensas || 0; if (x.compra > 0) cuotas.push(ym); });
-  var pagado = tot.compra + tot.torre;
   var primera = cuotas[0], ultima = cuotas[cuotas.length - 1];
   // Meses sin cuota entre la primera y la última que hay cargadas.
   var huecos = [];
   if (primera) for (var ym = primera; ym < ultima; ym = geaYmMas(ym, 1)) if (!dlq[ym] || !(dlq[ym].compra > 0)) huecos.push(ym);
   var filas = meses.map(function (ym) {
-    var x = dlq[ym], t = (x.compra || 0) + (x.torre || 0), pan = geaPanelTorre(ym), panTxt;
-    if (!pan) panTxt = '<span style="' + GEA_DIM + '">—</span>';
-    else if (pan.gasto === null) panTxt = '<span style="' + GEA_DIM + '" title="' + geaEsc(periodoNombre(pan.id)) + '">no cargado</span>';
-    else panTxt = '<span title="período ' + geaEsc(periodoNombre(pan.id)) + '" style="' + (Math.abs(pan.gasto - t) < 1 ? 'color:#16a34a' : 'color:#b13a2c;font-weight:700') + '">' + geaFmt(pan.gasto) + (Math.abs(pan.gasto - t) < 1 ? ' ✓' : '') + '</span>';
+    var x = dlq[ym], t = (x.compra || 0) + (x.torre || 0), pan = geaPanelTorre(ym);
     var notas = [];
     if (!(x.compra > 0)) notas.push(!primera || ym < primera ? "antes de la primera cuota" : ym > ultima ? "sin cuota" : "la clínica no descontó cuota este mes");
     (x.otros || []).forEach(function (o) { notas.push(o.c + " " + geaFmt(o.imp)); });
     (x.avisos || []).forEach(function (a) { notas.push("⚠ " + a); });
-    return '<tr><td style="text-align:left;white-space:nowrap" title="' + geaEsc(x.archivo || "") + '">' + geaYmCorto(ym) + '</td>'
+    return { ym: ym, x: x, t: t, pan: pan, panOk: !!(pan && pan.gasto !== null && Math.abs(pan.gasto - t) < 1), notas: notas };
+  });
+  // ¿Alcanza lo de los que no son dueños para la cuota? (contra la última cuota)
+  var cuotaUlt = ultima ? dlq[ultima].compra + (dlq[ultima].torre || 0) : 0;
+  var promAjenos = c.meses.length ? c.tot.ajenos / c.meses.length : 0;
+  return { socios: socios, n: n, tot: tot, pagado: tot.compra + tot.torre, cuotas: cuotas, primera: primera, ultima: ultima, huecos: huecos,
+    filas: filas, cuotaUlt: cuotaUlt, promAjenos: promAjenos, cubre: cuotaUlt ? promAjenos / cuotaUlt : 0 };
+}
+var GEA_TORRE_COMO = 'La Clínica Colón la cobra descontándola de la liquidación de la cuenta CEOT (9042), en "Cobertura de egresos" del Detalle de liquidación: '
+  + '"Compra Equipo Laparoscopía" es la cuota y "Gastos Torre Laparoscopía" un gasto fijo. En el panel, esos dos importes se cargan cada mes en "Otros gastos del mes" del importador y se descuentan '
+  + 'en partes iguales a {SOCIOS} de sus cheques Colón. Como cada uno pone lo mismo, entre ellos no hay nada que devolverse; '
+  + 'si más adelante la torre se paga con el fondo de lo que aportan los que no son dueños, a cada uno le corresponde recuperar lo que puso.';
+
+// Sección "La torre": cuotas que descontó la clínica y quién las puso.
+function geaTorreHtml(c) {
+  var T = geaTorreDatos(c);
+  var h = '<div style="' + GEA_CARD + '"><div style="font-weight:800;font-size:.82rem;margin-bottom:4px">La torre (compra equipo de laparoscopía, Storz)</div>';
+  if (!T) return h + '<div style="font-size:.72rem;' + GEA_DIM + '">Subí los PDF "Detalle de liquidación" de la cuenta CEOT (DLQ9042P&lt;AAAAMM&gt;.pdf, del Buzón → Liquidación Clínica) con <b>⬆ Subir archivos</b>: de ahí salen las cuotas que descontó la clínica.</div></div>';
+  var n = T.n;
+  var filas = T.filas.map(function (f) {
+    var x = f.x, t = f.t, pan = f.pan, panTxt;
+    if (!pan) panTxt = '<span style="' + GEA_DIM + '">—</span>';
+    else if (pan.gasto === null) panTxt = '<span style="' + GEA_DIM + '" title="' + geaEsc(periodoNombre(pan.id)) + '">no cargado</span>';
+    else panTxt = '<span title="período ' + geaEsc(periodoNombre(pan.id)) + '" style="' + (f.panOk ? 'color:#16a34a' : 'color:#b13a2c;font-weight:700') + '">' + geaFmt(pan.gasto) + (f.panOk ? ' ✓' : '') + '</span>';
+    return '<tr><td style="text-align:left;white-space:nowrap" title="' + geaEsc(x.archivo || "") + '">' + geaYmCorto(f.ym) + '</td>'
       + '<td class="ipt-num">' + (x.compra ? geaFmt(x.compra) : '—') + '</td><td class="ipt-num">' + (x.torre ? geaFmt(x.torre) : '—') + '</td>'
       + '<td class="ipt-num" style="font-weight:800">' + (t ? geaFmt(t) : '—') + '</td><td class="ipt-num">' + (t ? geaFmt(t / n) : '—') + '</td>'
       + '<td class="ipt-num">' + panTxt + '</td><td class="ipt-num" style="' + GEA_DIM + '">' + (x.expensas ? geaFmt(x.expensas) : '—') + '</td>'
-      + '<td style="text-align:left;font-size:.64rem;' + GEA_DIM + '">' + geaEsc(notas.join(" · ")) + '</td>'
-      + '<td><a href="javascript:void(0)" onclick="geaBorrarDlq(\'' + ym + '\')" style="color:#b13a2c;font-size:.64rem">borrar</a></td></tr>';
+      + '<td style="text-align:left;font-size:.64rem;' + GEA_DIM + '">' + geaEsc(f.notas.join(" · ")) + '</td>'
+      + '<td><a href="javascript:void(0)" onclick="geaBorrarDlq(\'' + f.ym + '\')" style="color:#b13a2c;font-size:.64rem">borrar</a></td></tr>';
   }).join("");
-  // ¿Alcanza lo de los que no son dueños para la cuota? (contra la última cuota)
-  var promCuota = ultima ? dlq[ultima].compra + (dlq[ultima].torre || 0) : 0;
-  var promAjenos = c.meses.length ? c.tot.ajenos / c.meses.length : 0;
-  var cubre = promCuota ? promAjenos / promCuota : 0;
-  h += '<div style="font-size:.68rem;' + GEA_DIM + ';margin-bottom:8px">La Clínica Colón la cobra <b>descontándola de la liquidación de la cuenta CEOT (9042)</b>, en "Cobertura de egresos" del Detalle de liquidación: '
-    + '"Compra Equipo Laparoscopía" es la cuota y "Gastos Torre Laparoscopía" un gasto fijo. En el panel, esos dos importes se cargan cada mes en "Otros gastos del mes" del importador y se descuentan '
-    + '<b>en partes iguales a ' + socios.map(geaNombre).join(", ") + '</b> de sus cheques Colón. Como cada uno pone lo mismo, entre ellos no hay nada que devolverse; '
-    + 'si más adelante la torre se paga con el fondo de lo que aportan los que no son dueños, a cada uno le corresponde recuperar lo que puso.</div>'
+  h += '<div style="font-size:.68rem;' + GEA_DIM + ';margin-bottom:8px">' + geaEsc(GEA_TORRE_COMO).replace("{SOCIOS}", '<b>' + T.socios.map(geaNombre).join(", ") + '</b>') + '</div>'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
-    + geaKpi("Pagado de la torre", geaFmt(pagado), cuotas.length + " cuota" + (cuotas.length === 1 ? "" : "s") + (primera ? " · " + geaYmCorto(primera) + " a " + geaYmCorto(ultima) : ""), "#1f3a2e")
-    + geaKpi("Puso cada dueño", geaFmt(pagado / n), "1/" + n + " cada uno")
-    + (promCuota ? geaKpi("Última cuota (" + geaYmCorto(ultima) + ")", geaFmt(promCuota), "cuota + gasto torre") : "")
-    + (promCuota && promAjenos ? geaKpi("Lo de los no dueños cubre", Math.round(cubre * 100) + "% de la cuota", "aportan " + geaFmt(promAjenos) + " por mes en " + c.anio, cubre >= 1 ? "#16a34a" : "#92610f") : "")
+    + geaKpi("Pagado de la torre", geaFmt(T.pagado), T.cuotas.length + " cuota" + (T.cuotas.length === 1 ? "" : "s") + (T.primera ? " · " + geaYmCorto(T.primera) + " a " + geaYmCorto(T.ultima) : ""), "#1f3a2e")
+    + geaKpi("Puso cada dueño", geaFmt(T.pagado / n), "1/" + n + " cada uno")
+    + (T.cuotaUlt ? geaKpi("Última cuota (" + geaYmCorto(T.ultima) + ")", geaFmt(T.cuotaUlt), "cuota + gasto torre") : "")
+    + (T.cuotaUlt && T.promAjenos ? geaKpi("Lo de los no dueños cubre", Math.round(T.cubre * 100) + "% de la cuota", "aportan " + geaFmt(T.promAjenos) + " por mes en " + c.anio, T.cubre >= 1 ? "#16a34a" : "#92610f") : "")
     + '</div>'
-    + (huecos.length ? '<div style="font-size:.68rem;color:#92610f;margin-bottom:6px">⚠ Sin cuota descontada en ' + huecos.map(geaYmCorto).join(", ") + ' (o falta subir ese PDF). Conviene preguntarle a la clínica si esa cuota se cobra más adelante.</div>' : '')
+    + (T.huecos.length ? '<div style="font-size:.68rem;color:#92610f;margin-bottom:6px">⚠ Sin cuota descontada en ' + T.huecos.map(geaYmCorto).join(", ") + ' (o falta subir ese PDF). Conviene preguntarle a la clínica si esa cuota se cobra más adelante.</div>' : '')
     + '<div class="adm-table-wrap" style="overflow:auto"><table class="adm-table"><thead><tr><th style="text-align:left">Liquidación</th><th>Cuota (compra equipo)</th><th>Gasto torre</th><th>Total torre</th><th>Cada dueño (÷' + n + ')</th>'
     + '<th title="Gasto cargado en el historial Gasto vs. recuperado (Storz), en el período en que se reparte esa liquidación">Cargado en el panel</th><th title="También lo descuenta la clínica, pero no es de la torre">Expensas (no es torre)</th><th style="text-align:left">Notas</th><th></th></tr></thead><tbody>'
     + filas
-    + '<tr style="border-top:2px solid #1f3a2e;font-weight:800"><td style="text-align:left">TOTAL</td><td class="ipt-num">' + geaFmt(tot.compra) + '</td><td class="ipt-num">' + geaFmt(tot.torre) + '</td><td class="ipt-num">' + geaFmt(pagado) + '</td><td class="ipt-num">' + geaFmt(pagado / n) + '</td><td></td><td class="ipt-num" style="' + GEA_DIM + '">' + geaFmt(tot.exp) + '</td><td></td><td></td></tr>'
+    + '<tr style="border-top:2px solid #1f3a2e;font-weight:800"><td style="text-align:left">TOTAL</td><td class="ipt-num">' + geaFmt(T.tot.compra) + '</td><td class="ipt-num">' + geaFmt(T.tot.torre) + '</td><td class="ipt-num">' + geaFmt(T.pagado) + '</td><td class="ipt-num">' + geaFmt(T.pagado / n) + '</td><td></td><td class="ipt-num" style="' + GEA_DIM + '">' + geaFmt(T.tot.exp) + '</td><td></td><td></td></tr>'
     + '</tbody></table></div>'
     + '<div style="font-size:.64rem;' + GEA_DIM + ';margin-top:5px">El precio total de la torre, la cantidad de cuotas y si hubo un anticipo no figuran en estos PDF: con esos datos se puede calcular cuánto falta.</div></div>';
   return h;
