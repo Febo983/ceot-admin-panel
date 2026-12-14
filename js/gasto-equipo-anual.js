@@ -813,6 +813,9 @@ function renderGastoEquipoAnual(anio) {
     + geaKpi("ART", geaFmt(c.tot.art), "se reparte 45 / 45 / 10")
     + '</div>';
 
+  // Resumen visual (gasto-equipo-anual-viz.js)
+  if (typeof geaVizHtml === "function") h += geaVizHtml(c);
+
   // Tabla por profesional × mes
   var th = '<th style="text-align:left">Profesional</th>' + c.meses.map(function (ym) { return '<th>' + geaYmCorto(ym) + '</th>'; }).join("") + '<th>Total</th><th title="artroscopías con gasto de equipo cobrado">Artrosc.</th><th title="débitos de gasto de equipo">Débitos</th>';
   var fila = function (nombre, porMes, total, extra, estilo) {
