@@ -118,6 +118,7 @@ var ADM_HOME_MODULOS = [
   { key:"facturas",         ico:"receipt",         lbl:"Facturas",      cat:"mes", home:false, fn:"renderFacturas()" },
   { key:"sueldob",          ico:"briefcase",       lbl:"Sueldo B",      cat:"gente", fn:"renderSueldoB()" },
   { key:"premios",          ico:"award",           lbl:"Premios",       cat:"gente", fn:"renderPremios()" },
+  { key:"aguinaldo",        ico:"gift",            lbl:"Aguinaldo",     cat:"gente", fn:"renderAguinaldo()" },
   { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", fn:"renderLicencias()" },
   { key:"gastoscasa",       ico:"home",            lbl:"Gastos Casa",   cat:"casa", fn:"renderGastosCasa()" },
   { key:"gastospagos",      ico:"wallet",          lbl:"Gastos y Pagos",cat:"casa", fn:"renderGastosPagos()" },
@@ -1891,7 +1892,7 @@ function renderPendientes() {
 // Abrir el Inicio borra lo anotado.
 var ADM_PANTALLA_KEY = "ceot_adm_pantalla";
 var ADM_PANTALLA_FNS = [
-  "renderAdminPanelPage", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
+  "renderAdminPanelPage", "renderAguinaldo", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
   "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
   "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderProtocolosNun",

@@ -98,6 +98,10 @@ function tareasHoyAvisos() {
     if (pa) out.push(pa);
   } catch (e) {}
   try {
+    var ag = (typeof aguAvisoTareas === "function") ? aguAvisoTareas() : null;
+    if (ag) out.push(ag);
+  } catch (e) {}
+  try {
     if (typeof bzNuevos === "function" && typeof buzonDatos !== "undefined" && buzonDatos) {
       var n = bzNuevos(), tot = (n.docs || 0) + (n.sini || 0) + (n.liq || 0);
       if (tot) out.push({ ico: "📥", txt: "Buzón: " + tot + " novedad" + (tot === 1 ? "" : "es") + " sin ver", fn: "renderBuzon()", lbl: "Abrir" });
