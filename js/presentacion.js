@@ -256,29 +256,47 @@ function presRenderCxCard(mes) {
 
 /* ══════════════════ PREMIOS POR DESEMPEÑO ══════════════════
    Liquidación de premios al personal. Se cobra 2 veces al año (abril y
-   octubre); cada liquidación evalúa el promedio de los 6 meses previos.
-   Sin backend: estado en localStorage["ceot_premios"].
+   octubre); cada liquidación evalúa los 6 meses previos (abril: oct–mar;
+   octubre: abr–sep).
+   Estado en localStorage["ceot_premios"], sincronizado entre PCs con
+   syncPush/syncPull (la versión con "ts" más nuevo gana).
+   Criterios de las secretarias (pedido de Marcelo, 14/12/2026):
+     · Turnos dados 35%            → automático desde Estadísticas
+     · Atención en ventanilla 35%  → automático desde Estadísticas
+     · Encuesta pacientes 30%      → a mano
+   Puntaje automático de un mes = cantidad ÷ la mejor del mes entre las que
+   cobran premio × 100; el del criterio es el promedio de los meses cargados.
+   No se recorta nada: la sección "Respaldo estadístico" muestra todas las
+   cantidades (también las de quien no cobra premio) para justificar.
+   Julieta: solo Encuesta 100%. Marcelo: premio fijo (50% del sueldo neto
+   cargado), que sale del fondo antes de repartir entre las secretarias.
    Reusa facTextoAPaginas() (pdf.js ya cargado) para importar sueldos. */
 
 var PREM_LS_KEY = "ceot_premios";
 var PREM_AV_COLORS = ["#c9933a", "#4f8ef7", "#1d9e75", "#d85a30", "#7f77dd", "#b1483f", "#2563eb", "#0891b2"];
+var PREM_ROSTER_VER = 2;
 
 var PREM_VARS_DEFAULT = [
-  { campo: "ideas",     label: "Ideas y ejecución", pct: 30 },
-  { campo: "turnos",    label: "Turnos dados",      pct: 40 },
-  { campo: "encuestas", label: "Encuesta pacientes", pct: 30 }
+  { campo: "turnos",     label: "Turnos dados",           pct: 35 },
+  { campo: "ventanilla", label: "Atención en ventanilla", pct: 35 },
+  { campo: "encuestas",  label: "Encuesta pacientes",     pct: 30 }
 ];
+// Criterios que se calculan solos: campo → tipo de Estadísticas (EST_IMPORT / EST_SEED_SEC).
+var PREM_AUTO_CAMPOS = {
+  turnos:     { tipo: "turnos",     titulo: "Asignación de turnos",   unidad: "turnos" },
+  ventanilla: { tipo: "ventanilla", titulo: "Atención en ventanilla", unidad: "atenciones" }
+};
+
+var PREM_VARS_JULIETA = [{ campo: "encuestas", label: "Encuesta pacientes", pct: 100 }];
 
 var PREM_ROSTER_DEFAULT = [
-  { id: "julieta",   nombre: "Julieta",   ini: "JU", vars: [
-      { campo: "ideas",     label: "Ideas y ejecución", pct: 60 },
-      { campo: "encuestas", label: "Encuesta pacientes", pct: 40 } ] },
+  { id: "julieta",   nombre: "Julieta",   ini: "JU", vars: PREM_VARS_JULIETA },
   { id: "laura",     nombre: "Laura",     ini: "LA", vars: null },
   { id: "daniela",   nombre: "Daniela",   ini: "DA", vars: null },
   { id: "elizabeth", nombre: "Elizabeth", ini: "EL", vars: null },
   { id: "paula",     nombre: "Paula",     ini: "PA", vars: null },
   { id: "josefina",  nombre: "Josefina",  ini: "JO", vars: null },
-  { id: "marcelo",   nombre: "Marcelo",   ini: "MA", vars: null }
+  { id: "marcelo",   nombre: "Marcelo",   ini: "MA", vars: null, tipo: "fijo", fijoPct: 50 }
 ];
 
 var PREM_CONFIG_DEFAULT = {
@@ -288,12 +306,18 @@ var PREM_CONFIG_DEFAULT = {
   redondeo: 1000
 };
 
+var PREM_MES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
 var premData = null;
 var premPeriodoActual = null;
 var premChartInstances = {};
+var premSyncIniciado = false;
+var premEstIniciado = false;
+var premPushTimer = null;
 
 var PREM_BTN = "padding:6px 11px;border-radius:8px;border:1px solid var(--co-line,#d9d0b8);background:var(--co-card,#fbf8f0);color:var(--co-ink,#20241f);font-size:0.72rem;font-weight:600;cursor:pointer;font-family:inherit";
 var PREM_INP = "padding:5px 7px;border:1px solid var(--co-line,#d9d0b8);border-radius:6px;font-size:0.8rem;font-family:inherit;background:var(--co-card,#fbf8f0);color:var(--co-ink,#20241f);box-sizing:border-box";
+var PREM_DIM = "color:var(--co-ink-dim,#6b6a5a)";
 
 function premLoad() {
   if (premData) return premData;
@@ -307,22 +331,85 @@ function premLoad() {
   });
   if (!Array.isArray(premData.roster) || !premData.roster.length) {
     premData.roster = JSON.parse(JSON.stringify(PREM_ROSTER_DEFAULT));
+    premData.rosterVer = PREM_ROSTER_VER;
   }
   if (!premData.roster.some(function (e) { return e.id === "marcelo"; })) {
-    premData.roster.push({ id: "marcelo", nombre: "Marcelo", ini: "MA", vars: null });
+    premData.roster.push({ id: "marcelo", nombre: "Marcelo", ini: "MA", vars: null, tipo: "fijo", fijoPct: 50 });
+  }
+  // v2 (dic-2026): se saca "Ideas y ejecución", entra "Atención en ventanilla",
+  // Julieta pasa a Encuesta 100% y Marcelo a premio fijo.
+  if ((premData.rosterVer || 1) < 2) {
+    premData.roster.forEach(function (e) {
+      if (e.id === "julieta") e.vars = JSON.parse(JSON.stringify(PREM_VARS_JULIETA));
+      else if (e.id === "marcelo") { e.vars = null; e.tipo = "fijo"; if (e.fijoPct == null) e.fijoPct = 50; }
+      else e.vars = null;
+    });
+    premData.rosterVer = 2;
   }
   if (!premData.periodos) premData.periodos = {};
   return premData;
 }
 
 function premSave() {
+  premLoad().ts = Date.now();
   try { localStorage.setItem(PREM_LS_KEY, JSON.stringify(premData)); } catch (e) {}
+  // Un envío por ráfaga (los sliders disparan muchos oninput seguidos).
+  clearTimeout(premPushTimer);
+  premPushTimer = setTimeout(function () {
+    if (typeof syncPush === "function") syncPush(PREM_LS_KEY);
+  }, 800);
+}
+
+// Trae lo guardado en el servidor la primera vez que se abre Premios. Si lo
+// local es más nuevo (ts) se conserva y se sube; si el servidor está vacío,
+// se sube lo local.
+function premSyncIniciar() {
+  if (premSyncIniciado || typeof syncPull !== "function") return;
+  premSyncIniciado = true;
+  syncPull(PREM_LS_KEY, function () {
+    var srv = null;
+    try { srv = JSON.parse(localStorage.getItem(PREM_LS_KEY)); } catch (e) {}
+    if (premData && srv && (premData.ts || 0) > (srv.ts || 0)) {
+      try { localStorage.setItem(PREM_LS_KEY, JSON.stringify(premData)); } catch (e) {}
+      syncPush(PREM_LS_KEY);
+      return;
+    }
+    premData = null;
+    if (document.getElementById("premRoot")) renderPremios(premPeriodoActual);
+  }, function () {
+    var loc = null;
+    try { loc = localStorage.getItem(PREM_LS_KEY); } catch (e) {}
+    if (loc) syncPush(PREM_LS_KEY);
+  });
+}
+
+// Se asegura de que EST_IMPORT (turnos/ventanilla importados) esté leído.
+function premEstAsegurar() {
+  if (premEstIniciado || typeof estCargar !== "function") return;
+  premEstIniciado = true;
+  estCargar(function () {
+    if (document.getElementById("premRoot")) renderPremios(premPeriodoActual);
+  });
 }
 
 function premVars(emp) { return (emp.vars && emp.vars.length) ? emp.vars : PREM_VARS_DEFAULT; }
+function premEsFijo(emp) { return emp.tipo === "fijo"; }
+function premEstKey(emp) { return emp.estKey || String(emp.id || "").toUpperCase(); }
 
 function premNorm(s) {
   return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function premEsc(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function premN(n) { return (n == null || isNaN(n)) ? "—" : Math.round(n).toLocaleString("es-AR"); }
+function premHoyYm() {
+  var now = new Date();
+  return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+}
+function premYmLabel(ym) {
+  var p = ym.split("-");
+  return PREM_MES_CORTO[parseInt(p[1], 10) - 1] + " " + p[0].slice(2);
 }
 
 function premPeriodosDisponibles() {
@@ -334,12 +421,13 @@ function premPeriodosDisponibles() {
   return Object.keys(set).sort();
 }
 
+// Por defecto se abre la liquidación que se está juntando: la del mes en
+// curso si es abril/octubre, si no la próxima.
 function premPeriodoDefault() {
   var disp = premPeriodosDisponibles();
-  var now = new Date();
-  var cur = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-  var cand = disp.filter(function (k) { return k <= cur; });
-  return cand.length ? cand[cand.length - 1] : disp[disp.length - 1];
+  var cur = premHoyYm();
+  var cand = disp.filter(function (k) { return k >= cur; });
+  return cand.length ? cand[0] : disp[disp.length - 1];
 }
 
 function premPeriodoLabel(pk) {
@@ -347,6 +435,21 @@ function premPeriodoLabel(pk) {
   var meses = ["", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   var m = meses[parseInt(p[1], 10)] || p[1];
   return m.charAt(0).toUpperCase() + m.slice(1) + " " + p[0];
+}
+
+// Los 6 meses ("AAAA-MM") que evalúa la liquidación pk, del más viejo al más nuevo.
+function premVentana(pk) {
+  var p = pk.split("-"), y = parseInt(p[0], 10), m = parseInt(p[1], 10), out = [];
+  for (var k = 6; k >= 1; k--) {
+    var mm = m - k, yy = y;
+    while (mm <= 0) { mm += 12; yy--; }
+    out.push(yy + "-" + String(mm).padStart(2, "0"));
+  }
+  return out;
+}
+function premVentanaLabel(pk) {
+  var v = premVentana(pk);
+  return premYmLabel(v[0]) + " a " + premYmLabel(v[5]);
 }
 
 function premPeriodoObj(pk) {
@@ -365,20 +468,86 @@ function premEmpState(pk, empId) {
   return st;
 }
 
-// valor efectivo de un criterio: promedio de los 6 meses si se cargaron, si no el valor directo
-function premCritVal(st, campo) {
+/* ---------- DATOS AUTOMÁTICOS (Estadísticas) ---------- */
+// Para un criterio automático y una liquidación: mes a mes, lo que hizo cada
+// una (todas, cobren o no premio) y la mejor del mes entre las que cobran.
+function premAutoDetalle(pk, campo) {
+  var A = PREM_AUTO_CAMPOS[campo];
+  var d = premLoad();
+  var elig = d.roster.filter(function (e) {
+    return !premEsFijo(e) && premVars(e).some(function (v) { return v.campo === campo; });
+  });
+  var hoy = premHoyYm();
+  var meses = premVentana(pk).map(function (ym) {
+    var mes = (typeof estSecMes === "function") ? estSecMes(A.tipo, ym) : null;
+    if (!mes) return { ym: ym, cargado: false, futuro: ym >= hoy };
+    var por = mes.porSec || {};
+    var max = 0, maxEmp = null;
+    elig.forEach(function (e) {
+      var n = por[premEstKey(e)] || 0;
+      if (n > max) { max = n; maxEmp = e; }
+    });
+    return { ym: ym, cargado: true, futuro: false, por: por, total: mes.total, max: max, maxEmp: maxEmp };
+  });
+  return { campo: campo, A: A, elig: elig, meses: meses };
+}
+
+// Puntaje mes a mes de una empleada + promedio de los meses cargados.
+function premAutoEmp(det, emp) {
+  var key = premEstKey(emp);
+  var filas = det.meses.map(function (m) {
+    if (!m.cargado) return { ym: m.ym, cargado: false, futuro: m.futuro };
+    var cant = m.por[key] || 0;
+    return { ym: m.ym, cargado: true, cant: cant, max: m.max, maxEmp: m.maxEmp, pts: m.max > 0 ? cant / m.max * 100 : null };
+  });
+  var vals = filas.filter(function (f) { return f.cargado && f.pts != null; }).map(function (f) { return f.pts; });
+  return { filas: filas, prom: vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null, n: vals.length };
+}
+
+// Meses de la ventana sin importar en Estadísticas: "falta" (ya terminó) o
+// "pendiente" (todavía no terminó).
+function premFaltantes(pk) {
+  var falta = [], pend = {};
+  Object.keys(PREM_AUTO_CAMPOS).forEach(function (campo) {
+    premAutoDetalle(pk, campo).meses.forEach(function (m) {
+      if (m.cargado) return;
+      if (m.futuro) pend[m.ym] = 1;
+      else falta.push({ campo: campo, ym: m.ym });
+    });
+  });
+  return { falta: falta, pend: Object.keys(pend).sort() };
+}
+
+function premCritModo(st, campo) {
   var c = st.crit[campo];
-  if (!c) return 50;
-  if (c.modo === "meses" && Array.isArray(c.meses)) {
+  if (c && c.modo) return c.modo;
+  return PREM_AUTO_CAMPOS[campo] ? "auto" : "directo";
+}
+
+// Valor efectivo de un criterio (0-100).
+function premCritVal(st, campo, emp, pk) {
+  var modo = premCritModo(st, campo);
+  var c = st.crit[campo];
+  if (modo === "auto") {
+    if (!PREM_AUTO_CAMPOS[campo] || !emp) return 0;
+    var a = premAutoEmp(premAutoDetalle(pk || premPeriodoActual, campo), emp);
+    return a.prom != null ? a.prom : 0;
+  }
+  if (modo === "meses" && c && Array.isArray(c.meses)) {
     var vals = c.meses.filter(function (v) { return v !== "" && v != null && !isNaN(v); }).map(Number);
     if (vals.length) return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
   }
-  return (c.val != null ? c.val : 50);
+  return (c && c.val != null ? c.val : 50);
 }
 
-function premCritTieneMeses(st, campo) {
-  var c = st.crit[campo];
-  return !!(c && c.modo === "meses" && (c.meses || []).some(function (v) { return v !== "" && v != null && !isNaN(v); }));
+function premCritSufijo(st, campo, emp, pk) {
+  var modo = premCritModo(st, campo);
+  if (modo === "auto") {
+    var a = premAutoEmp(premAutoDetalle(pk, campo), emp);
+    return ' <span style="color:#1c78b0">(auto · ' + a.n + ' de 6 meses)</span>';
+  }
+  if (modo === "meses") return ' <span style="color:#c9933a">(prom. 6m)</span>';
+  return "";
 }
 
 function premRound(n, step) {
@@ -391,33 +560,44 @@ function premCalc(pk) {
   var cfg = d.config;
   var res = d.roster.map(function (emp) {
     var st = premEmpState(pk, emp.id);
-    var score = premVars(emp).reduce(function (sum, v) {
-      return sum + premCritVal(st, v.campo) * (v.pct / 100);
-    }, 0);
+    var sueldo = st.sueldo || 0;
+    if (premEsFijo(emp)) {
+      var pctF = emp.fijoPct != null ? emp.fijoPct : 50;
+      var montoF = premRound(sueldo * pctF / 100, cfg.redondeo);
+      return { emp: emp, st: st, fijo: true, fijoPct: pctF, score: null, level: "F", topePct: 0, teorico: montoF, final: montoF, sueldo: sueldo, asistOk: true, crits: [] };
+    }
+    var crits = premVars(emp).map(function (v) {
+      return { v: v, modo: premCritModo(st, v.campo), val: premCritVal(st, v.campo, emp, pk) };
+    });
+    var score = crits.reduce(function (sum, c) { return sum + c.val * (c.v.pct / 100); }, 0);
     var level = score >= cfg.umbralA ? "A" : score >= cfg.umbralB ? "B" : "C";
     var topePct = (level === "A" ? cfg.topeA : level === "B" ? cfg.topeB : cfg.topeC) / 100;
-    var teorico = st.asistOk ? (score / 100) * topePct * (st.sueldo || 0) : 0;
-    return { emp: emp, st: st, score: score, level: level, topePct: topePct, teorico: teorico, sueldo: st.sueldo || 0, asistOk: st.asistOk };
+    var teorico = st.asistOk ? (score / 100) * topePct * sueldo : 0;
+    return { emp: emp, st: st, fijo: false, score: score, level: level, topePct: topePct, teorico: teorico, sueldo: sueldo, asistOk: st.asistOk, crits: crits };
   });
   var totalSueldos = res.reduce(function (a, r) { return a + r.sueldo; }, 0);
   var fondo = cfg.fondoModo === "monto" ? (cfg.fondoMonto || 0) : totalSueldos * (cfg.fondoPct || 0) / 100;
-  var totalTeorico = res.reduce(function (a, r) { return a + r.teorico; }, 0);
-  var factor = totalTeorico === 0 ? 1 : Math.min(1, fondo / totalTeorico);
-  res.forEach(function (r) { r.final = premRound(r.teorico * factor, cfg.redondeo); });
+  // El premio fijo sale primero del fondo; lo que queda se reparte por desempeño.
+  var totalFijo = res.reduce(function (a, r) { return a + (r.fijo ? r.final : 0); }, 0);
+  var fondoVar = Math.max(0, fondo - totalFijo);
+  var totalTeorico = res.reduce(function (a, r) { return a + (r.fijo ? 0 : r.teorico); }, 0);
+  var factor = totalTeorico === 0 ? 1 : Math.min(1, fondoVar / totalTeorico);
+  res.forEach(function (r) { if (!r.fijo) r.final = premRound(r.teorico * factor, cfg.redondeo); });
   var totalPagar = res.reduce(function (a, r) { return a + r.final; }, 0);
-  return { res: res, totalSueldos: totalSueldos, fondo: fondo, totalTeorico: totalTeorico, factor: factor, totalPagar: totalPagar, cfg: cfg };
+  return { res: res, totalSueldos: totalSueldos, fondo: fondo, totalFijo: totalFijo, fondoVar: fondoVar, totalTeorico: totalTeorico, factor: factor, totalPagar: totalPagar, cfg: cfg };
 }
 
 /* ---------- RENDER (estructura completa; se llama al abrir / cambiar período) ---------- */
 function renderPremios(pk) {
   cerrarAdmSidenav();
   admDesactivarSidebar();
+  premSyncIniciar();
+  premEstAsegurar();
   var d = premLoad();
   var disp = premPeriodosDisponibles();
   if (!pk) pk = premPeriodoActual || premPeriodoDefault();
   if (disp.indexOf(pk) === -1) pk = premPeriodoDefault();
   premPeriodoActual = pk;
-
   var c = premCalc(pk);
   var cont = document.getElementById("adm-content");
 
@@ -425,7 +605,7 @@ function renderPremios(pk) {
     return '<option value="' + k + '"' + (k === pk ? " selected" : "") + '>' + premPeriodoLabel(k) + '</option>';
   }).join("");
 
-  var html = "";
+  var html = '<div id="premRoot">';
   html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
     + '<div class="adm-sec-title" style="margin:0;border:none;padding:0;color:var(--co-ink,#20241f);opacity:.9">🏆 Premios por Desempeño</div>'
     + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
@@ -438,10 +618,12 @@ function renderPremios(pk) {
     + '</div>'
     + '</div>';
 
-  html += '<div style="font-size:0.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:12px">'
-    + 'Liquidación de <b>' + premPeriodoLabel(pk) + '</b> — puntajes = promedio de los 6 meses previos. '
-    + 'El sueldo neto de referencia es el del mes de liquidación (o el promedio, a tu criterio).</div>';
+  html += '<div style="font-size:0.72rem;' + PREM_DIM + ';margin-bottom:12px">'
+    + 'Liquidación de <b>' + premPeriodoLabel(pk) + '</b> — evalúa <b>' + premVentanaLabel(pk) + '</b>. '
+    + 'Turnos y ventanilla salen solos de Estadísticas (ver respaldo abajo); la encuesta se carga a mano. '
+    + 'El premio fijo de Marcelo sale del fondo antes de repartir.</div>';
 
+  html += premFaltantesHtml(pk);
   html += premConfigPanelHtml(c.cfg);
   html += '<div id="premKpis">' + premKpisHtml(c) + '</div>';
 
@@ -455,10 +637,33 @@ function renderPremios(pk) {
     + '</div>';
 
   html += '<div id="premTabla">' + premTablaHtml(pk, c) + '</div>';
+  html += premRespaldoHtml(pk);
+  html += '</div>';
 
   cont.innerHTML = html;
   premInitCharts(c);
   if (window.lucide) lucide.createIcons();
+}
+
+function premFaltantesHtml(pk) {
+  var f = premFaltantes(pk);
+  var h = "";
+  if (f.falta.length) {
+    var porCampo = {};
+    f.falta.forEach(function (x) { (porCampo[x.campo] = porCampo[x.campo] || []).push(premYmLabel(x.ym)); });
+    var txt = Object.keys(porCampo).map(function (campo) {
+      return '<b>' + PREM_AUTO_CAMPOS[campo].titulo + '</b>: ' + porCampo[campo].join(", ");
+    }).join(" · ");
+    h += '<div style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(201,147,58,.14);color:#8a5a12;font-size:0.74rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+      + '<span style="flex:1;min-width:220px">⚠ Falta importar en Estadísticas — ' + txt + '. Mientras tanto el promedio usa solo los meses cargados.</span>'
+      + '<button style="' + PREM_BTN + '" onclick="renderEstadisticasCeot(\'' + f.falta[0].campo + '\')">Ir a Estadísticas →</button>'
+      + '</div>';
+  }
+  if (f.pend.length) {
+    h += '<div style="margin-bottom:10px;font-size:0.72rem;' + PREM_DIM + '">Meses que todavía no terminaron (se suman cuando importes su Excel): '
+      + f.pend.map(premYmLabel).join(", ") + '.</div>';
+  }
+  return h;
 }
 
 /* ---------- REFRESH LIVIANO (no toca inputs, sólo recalcula y repinta lo derivado) ---------- */
@@ -476,13 +681,11 @@ function premRefreshLive() {
     if (badge) badge.outerHTML = premBadgeHtml(emp.id, r);
     var foot = document.getElementById("premFoot_" + emp.id);
     if (foot) foot.innerHTML = premFootInner(r);
-    premVars(emp).forEach(function (v) {
-      var enMeses = !!(r.st.crit[v.campo] && r.st.crit[v.campo].modo === "meses");
-      var cv = document.getElementById("premCV_" + emp.id + "_" + v.campo);
-      var val = premCritVal(r.st, v.campo);
-      if (cv) cv.innerHTML = val.toFixed(0) + "%" + (enMeses ? ' <span style="color:#c9933a">(prom. 6m)</span>' : "");
-      var sl = document.getElementById("premSlider_" + emp.id + "_" + v.campo);
-      if (sl) { sl.disabled = enMeses; if (enMeses) sl.value = Math.round(val); }
+    r.crits.forEach(function (cr) {
+      var cv = document.getElementById("premCV_" + emp.id + "_" + cr.v.campo);
+      if (cv) cv.innerHTML = cr.val.toFixed(0) + "%" + premCritSufijo(r.st, cr.v.campo, emp, pk);
+      var sl = document.getElementById("premSlider_" + emp.id + "_" + cr.v.campo);
+      if (sl && cr.modo !== "directo") sl.value = Math.round(cr.val);
     });
   });
   premInitCharts(c);
@@ -490,9 +693,12 @@ function premRefreshLive() {
 
 function premKpisHtml(c) {
   var factorPct = c.factor * 100;
+  var fondoSub = (c.cfg.fondoModo === "monto" ? "monto fijo" : c.cfg.fondoPct + "% de la nómina")
+    + (c.totalFijo ? " · quedan " + fmt(c.fondoVar) + " para desempeño" : "");
   return '<div class="adm-kpis" style="flex-wrap:wrap">'
-    + presKpi("Fondo disponible", fmt(c.fondo), c.cfg.fondoModo === "monto" ? "monto fijo" : c.cfg.fondoPct + "% de la nómina", "#1f3a2e")
-    + presKpi("Total teórico", fmt(c.totalTeorico), "", "#c9933a")
+    + presKpi("Fondo disponible", fmt(c.fondo), fondoSub, "#1f3a2e")
+    + presKpi("Premio fijo", fmt(c.totalFijo), "sale del fondo", "#7f77dd")
+    + presKpi("Teórico desempeño", fmt(c.totalTeorico), "", "#c9933a")
     + presKpi("Total a pagar", fmt(c.totalPagar), "redondeo $" + c.cfg.redondeo, "#16a34a")
     + presKpi("Sueldos netos", fmt(c.totalSueldos), c.res.filter(function (r) { return r.sueldo > 0; }).length + " con sueldo", "#1c78b0")
     + presKpi("Factor prorrateo", factorPct.toFixed(1) + "%", c.factor < 1 ? "el teórico supera el fondo" : "se paga sin ajuste", c.factor < 1 ? "#dc2626" : "#16a34a")
@@ -502,7 +708,7 @@ function premKpisHtml(c) {
 function premConfigPanelHtml(cfg) {
   var L = function (txt, inner) { return '<label style="font-size:0.72rem;display:flex;flex-direction:column;gap:3px">' + txt + inner + '</label>'; };
   return '<div id="premConfigPanel" style="display:none;background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:14px;margin-bottom:14px">'
-    + '<div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">Configuración (afecta a todos los períodos)</div>'
+    + '<div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;' + PREM_DIM + ';margin-bottom:10px">Configuración (afecta a todos los períodos)</div>'
     + '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">'
     + L("Fondo", '<select id="premCfgFondoModo" onchange="premCfgAplicar()" style="' + PREM_INP + '"><option value="pct"' + (cfg.fondoModo === "pct" ? " selected" : "") + '>% de la nómina</option><option value="monto"' + (cfg.fondoModo === "monto" ? " selected" : "") + '>Monto fijo $</option></select>')
     + L("% nómina", '<input type="number" id="premCfgFondoPct" value="' + cfg.fondoPct + '" min="0" step="5" style="' + PREM_INP + ';width:80px" oninput="premCfgAplicar()">')
@@ -539,7 +745,8 @@ function premCfgAplicar() {
 
 function premBadgeHtml(empId, r) {
   var inner;
-  if (r.sueldo <= 0) inner = '<span style="font-size:0.62rem;color:var(--co-ink-dim,#6b6a5a)">—</span>';
+  if (r.sueldo <= 0) inner = '<span style="font-size:0.62rem;' + PREM_DIM + '">—</span>';
+  else if (r.fijo) inner = '<span style="font-size:0.62rem;font-weight:700;padding:2px 7px;border-radius:20px;background:rgba(127,119,221,.18);color:#5b52c7">Fijo ' + r.fijoPct + '%</span>';
   else if (!r.asistOk) inner = '<span style="font-size:0.62rem;font-weight:700;padding:2px 7px;border-radius:20px;background:rgba(220,38,38,.15);color:#dc2626">Sin premio</span>';
   else {
     var bg = r.level === "A" ? "rgba(245,166,35,.18);color:#b26b00" : r.level === "B" ? "rgba(79,142,247,.18);color:#2563eb" : "rgba(100,116,139,.18);color:#475569";
@@ -549,8 +756,12 @@ function premBadgeHtml(empId, r) {
 }
 
 function premFootInner(r) {
-  return '<span style="font-size:0.64rem;color:var(--co-ink-dim,#6b6a5a)">Puntaje <b style="color:var(--co-ink,#20241f);font-size:0.82rem">' + r.score.toFixed(1) + '%</b></span>'
-    + '<span style="font-size:0.64rem;color:var(--co-ink-dim,#6b6a5a)">teórico ' + fmt(r.teorico) + ' &nbsp; <b style="color:#16a34a;font-size:0.92rem">' + fmt(r.final) + '</b></span>';
+  if (r.fijo) {
+    return '<span style="font-size:0.64rem;' + PREM_DIM + '">Premio fijo · ' + r.fijoPct + '% del sueldo</span>'
+      + '<span style="font-size:0.64rem;' + PREM_DIM + '"><b style="color:#16a34a;font-size:0.92rem">' + fmt(r.final) + '</b></span>';
+  }
+  return '<span style="font-size:0.64rem;' + PREM_DIM + '">Puntaje <b style="color:var(--co-ink,#20241f);font-size:0.82rem">' + r.score.toFixed(1) + '%</b></span>'
+    + '<span style="font-size:0.64rem;' + PREM_DIM + '">teórico ' + fmt(r.teorico) + ' &nbsp; <b style="color:#16a34a;font-size:0.92rem">' + fmt(r.final) + '</b></span>';
 }
 
 function premCardHtml(pk, emp, i, r) {
@@ -565,28 +776,20 @@ function premCardHtml(pk, emp, i, r) {
     +   '<button title="Imprimir recibo (PDF)" style="' + PREM_BTN + ';padding:2px 7px;font-size:0.7rem" onclick="premImprimirRecibos(\'' + emp.id + '\')">🖨</button>'
     + '</div>';
 
-  h += '<label style="font-size:0.64rem;font-weight:600;text-transform:uppercase;letter-spacing:.3px;color:var(--co-ink-dim,#6b6a5a);display:block;margin-bottom:3px">Sueldo neto (AR$)</label>'
+  h += '<label style="font-size:0.64rem;font-weight:600;text-transform:uppercase;letter-spacing:.3px;' + PREM_DIM + ';display:block;margin-bottom:3px">Sueldo neto (AR$)' + (r.fijo ? ' · último mes' : '') + '</label>'
     + '<input type="number" min="0" step="1000" value="' + (st.sueldo || "") + '" placeholder="0" style="' + PREM_INP + ';width:100%;margin-bottom:8px" '
     + 'oninput="premSetSueldo(\'' + emp.id + '\', this.value)">';
 
-  premVars(emp).forEach(function (v) {
-    var usaMeses = !!(st.crit[v.campo] && st.crit[v.campo].modo === "meses");
-    var val = premCritVal(st, v.campo);
-    h += '<div style="margin-bottom:7px">'
-      + '<div style="display:flex;justify-content:space-between;font-size:0.66rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:2px">'
-      +   '<span>' + v.label + ' <b style="color:var(--co-ink,#20241f)">' + v.pct + '%</b></span>'
-      +   '<span id="premCV_' + emp.id + '_' + v.campo + '">' + val.toFixed(0) + '%' + (usaMeses ? ' <span style="color:#c9933a">(prom. 6m)</span>' : '') + '</span>'
-      + '</div>'
-      + '<div style="display:flex;align-items:center;gap:6px">'
-      +   '<input type="range" id="premSlider_' + emp.id + '_' + v.campo + '" min="0" max="100" value="' + Math.round(val) + '" ' + (usaMeses ? "disabled" : "") + ' style="flex:1" oninput="premSetCrit(\'' + emp.id + '\',\'' + v.campo + '\',this.value)">'
-      +   '<button style="' + PREM_BTN + ';padding:2px 6px;font-size:0.62rem" onclick="premToggleMeses(\'' + emp.id + '\',\'' + v.campo + '\')">6m</button>'
-      + '</div>'
-      + premMesesHtml(emp.id, v.campo, st);
-    h += '</div>';
-  });
-
-  h += '<label style="display:flex;align-items:center;gap:6px;font-size:0.68rem;margin:8px 0 6px;cursor:pointer">'
-    + '<input type="checkbox" ' + (st.asistOk ? "checked" : "") + ' onchange="premSetAsist(\'' + emp.id + '\', this.checked)"> Asistencia regular / sin sanción grave</label>';
+  if (r.fijo) {
+    h += '<div style="font-size:0.72rem;display:flex;align-items:center;gap:6px;margin-bottom:6px">Premio fijo: '
+      + '<input type="number" min="0" max="200" step="5" value="' + r.fijoPct + '" style="' + PREM_INP + ';width:64px;padding:3px 5px" oninput="premSetFijoPct(\'' + emp.id + '\', this.value)">'
+      + '% del sueldo neto</div>'
+      + '<div style="font-size:0.66rem;' + PREM_DIM + ';margin-bottom:6px">No depende de ningún criterio. Sale del fondo antes de repartir entre las secretarias.</div>';
+  } else {
+    r.crits.forEach(function (cr) { h += premCritHtml(pk, emp, st, cr); });
+    h += '<label style="display:flex;align-items:center;gap:6px;font-size:0.68rem;margin:8px 0 6px;cursor:pointer">'
+      + '<input type="checkbox" ' + (st.asistOk ? "checked" : "") + ' onchange="premSetAsist(\'' + emp.id + '\', this.checked)"> Asistencia regular / sin sanción grave</label>';
+  }
 
   h += '<div id="premFoot_' + emp.id + '" style="border-top:1px solid var(--co-line,#d9d0b8);margin-top:8px;padding-top:8px;display:flex;justify-content:space-between;align-items:baseline">'
     + premFootInner(r) + '</div>';
@@ -595,14 +798,61 @@ function premCardHtml(pk, emp, i, r) {
   return h;
 }
 
-function premMesesHtml(empId, campo, st) {
+function premCritHtml(pk, emp, st, cr) {
+  var v = cr.v, modo = cr.modo, esAuto = !!PREM_AUTO_CAMPOS[v.campo];
+  var opts = (esAuto ? [["auto", "Auto (Estadísticas)"]] : []).concat([["meses", "6 meses a mano"], ["directo", "Valor directo"]]);
+  var sel = '<select style="' + PREM_INP + ';padding:2px 4px;font-size:0.62rem" onchange="premSetModo(\'' + emp.id + '\',\'' + v.campo + '\',this.value)">'
+    + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === modo ? " selected" : "") + '>' + o[1] + '</option>'; }).join("")
+    + '</select>';
+
+  var h = '<div style="margin-bottom:8px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:0.66rem;' + PREM_DIM + ';margin-bottom:3px">'
+    +   '<span>' + v.label + ' <b style="color:var(--co-ink,#20241f)">' + v.pct + '%</b></span>'
+    +   '<span id="premCV_' + emp.id + '_' + v.campo + '">' + cr.val.toFixed(0) + '%' + premCritSufijo(st, v.campo, emp, pk) + '</span>'
+    + '</div>'
+    + '<div style="display:flex;align-items:center;gap:6px">';
+  if (modo === "auto") {
+    h += '<div style="flex:1">' + premAutoChipsHtml(pk, emp, v.campo) + '</div>';
+  } else {
+    h += '<input type="range" id="premSlider_' + emp.id + '_' + v.campo + '" min="0" max="100" value="' + Math.round(cr.val) + '" ' + (modo === "meses" ? "disabled" : "") + ' style="flex:1" oninput="premSetCrit(\'' + emp.id + '\',\'' + v.campo + '\',this.value)">';
+  }
+  h += sel + '</div>';
+  if (modo === "meses") h += premMesesHtml(pk, emp.id, v.campo, st);
+  h += '</div>';
+  return h;
+}
+
+// Los 6 meses del criterio automático, con el puntaje de cada uno. El title
+// de cada chip muestra la cuenta completa (cantidad ÷ mejor del mes).
+function premAutoChipsHtml(pk, emp, campo) {
+  var det = premAutoDetalle(pk, campo);
+  var a = premAutoEmp(det, emp);
+  var unidad = det.A.unidad;
+  return '<div style="display:flex;gap:3px;flex-wrap:wrap">' + a.filas.map(function (f) {
+    var lbl = premYmLabel(f.ym), txt, bg, col, tip;
+    if (!f.cargado) {
+      txt = f.futuro ? "pend." : "falta";
+      bg = f.futuro ? "rgba(100,116,139,.12)" : "rgba(220,38,38,.12)";
+      col = f.futuro ? "#64748b" : "#b13a2c";
+      tip = f.futuro ? "El mes todavía no terminó" : "Falta importar este mes en Estadísticas";
+    } else {
+      txt = f.pts != null ? Math.round(f.pts) : "—";
+      bg = "rgba(28,120,176,.10)"; col = "var(--co-ink,#20241f)";
+      tip = premN(f.cant) + " " + unidad + " ÷ " + premN(f.max) + (f.maxEmp ? " (" + f.maxEmp.nombre + ")" : "") + " × 100";
+    }
+    return '<span title="' + premEsc(tip) + '" style="font-size:0.6rem;padding:2px 5px;border-radius:5px;background:' + bg + ';color:' + col + ';white-space:nowrap">'
+      + '<span style="' + PREM_DIM + '">' + lbl + '</span> <b>' + txt + '</b></span>';
+  }).join("") + '</div>';
+}
+
+function premMesesHtml(pk, empId, campo, st) {
   var c = st.crit[campo] || {};
-  var open = c.modo === "meses";
   var meses = c.meses || ["", "", "", "", "", ""];
-  var s = '<div id="premMeses_' + empId + '_' + campo + '" style="display:' + (open ? "flex" : "none") + ';gap:3px;margin-top:4px;flex-wrap:wrap">';
+  var vent = premVentana(pk);
+  var s = '<div id="premMeses_' + empId + '_' + campo + '" style="display:flex;gap:3px;margin-top:4px;flex-wrap:wrap">';
   for (var k = 0; k < 6; k++) {
-    s += '<input type="number" min="0" max="100" placeholder="m' + (k + 1) + '" value="' + (meses[k] != null ? meses[k] : "") + '" '
-      + 'style="' + PREM_INP + ';width:44px;padding:3px 4px;font-size:0.68rem" '
+    s += '<input type="number" min="0" max="100" placeholder="' + premYmLabel(vent[k]) + '" title="' + premYmLabel(vent[k]) + '" value="' + (meses[k] != null ? meses[k] : "") + '" '
+      + 'style="' + PREM_INP + ';width:48px;padding:3px 4px;font-size:0.68rem" '
       + 'oninput="premSetMes(\'' + empId + '\',\'' + campo + '\',' + k + ',this.value)">';
   }
   s += '</div>';
@@ -612,6 +862,12 @@ function premMesesHtml(empId, campo, st) {
 /* ---------- MUTACIONES ---------- */
 function premSetSueldo(empId, val) {
   premEmpState(premPeriodoActual, empId).sueldo = parseFloat(val) || 0;
+  premSave(); premRefreshLive();
+}
+function premSetFijoPct(empId, val) {
+  var emp = premLoad().roster.filter(function (e) { return e.id === empId; })[0];
+  if (!emp) return;
+  emp.fijoPct = parseFloat(val) || 0;
   premSave(); premRefreshLive();
 }
 function premSetCrit(empId, campo, val) {
@@ -626,15 +882,30 @@ function premSetMes(empId, campo, idx, val) {
   st.crit[campo] = c;
   premSave(); premRefreshLive();
 }
+// Cambia cómo se carga un criterio. Al pasar de "auto" a "6 meses a mano" se
+// precargan los puntajes calculados, para corregir solo el mes que haga falta.
+function premSetModo(empId, campo, modo) {
+  var pk = premPeriodoActual;
+  var emp = premLoad().roster.filter(function (e) { return e.id === empId; })[0];
+  var st = premEmpState(pk, empId);
+  var prevModo = premCritModo(st, campo);
+  var actual = premCritVal(st, campo, emp, pk);
+  if (modo === "auto") st.crit[campo] = { modo: "auto" };
+  else if (modo === "meses") {
+    var meses = ["", "", "", "", "", ""];
+    if (prevModo === "auto" && PREM_AUTO_CAMPOS[campo]) {
+      premAutoEmp(premAutoDetalle(pk, campo), emp).filas.forEach(function (f, k) {
+        if (f.cargado && f.pts != null) meses[k] = Math.round(f.pts);
+      });
+    } else if (st.crit[campo] && Array.isArray(st.crit[campo].meses)) meses = st.crit[campo].meses;
+    st.crit[campo] = { modo: "meses", meses: meses };
+  } else st.crit[campo] = { modo: "directo", val: Math.round(actual) };
+  premSave(); renderPremios(pk);
+}
+// Compatibilidad: el botón "6m" de versiones anteriores.
 function premToggleMeses(empId, campo) {
   var st = premEmpState(premPeriodoActual, empId);
-  var c = st.crit[campo];
-  if (c && c.modo === "meses") {
-    st.crit[campo] = { modo: "directo", val: Math.round(premCritVal(st, campo)) };
-  } else {
-    st.crit[campo] = { modo: "meses", meses: ["", "", "", "", "", ""] };
-  }
-  premSave(); renderPremios(premPeriodoActual);
+  premSetModo(empId, campo, premCritModo(st, campo) === "meses" ? "directo" : "meses");
 }
 function premSetAsist(empId, ok) {
   premEmpState(premPeriodoActual, empId).asistOk = !!ok;
@@ -643,22 +914,25 @@ function premSetAsist(empId, ok) {
 
 /* ---------- TABLA ---------- */
 function premTablaHtml(pk, c) {
-  var thS = "text-align:left;padding:6px 8px;font-size:0.62rem;text-transform:uppercase;letter-spacing:.3px;color:var(--co-ink-dim,#6b6a5a);border-bottom:1px solid var(--co-line,#d9d0b8)";
+  var thS = "text-align:left;padding:6px 8px;font-size:0.62rem;text-transform:uppercase;letter-spacing:.3px;" + PREM_DIM + ";border-bottom:1px solid var(--co-line,#d9d0b8)";
   var tdS = "padding:6px 8px;font-size:0.76rem;border-bottom:1px solid var(--co-line,#d9d0b8)";
   var h = '<div style="margin-top:16px;background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:12px;overflow-x:auto">'
-    + '<div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--co-ink-dim,#6b6a5a);margin-bottom:8px">Liquidación · ' + premPeriodoLabel(pk) + '</div>'
+    + '<div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;' + PREM_DIM + ';margin-bottom:8px">Liquidación · ' + premPeriodoLabel(pk) + '</div>'
     + '<table style="width:100%;border-collapse:collapse;min-width:620px">'
     + '<tr><th style="' + thS + '">Empleada</th><th style="' + thS + '">Sueldo</th><th style="' + thS + '">Puntaje</th><th style="' + thS + '">Nivel</th><th style="' + thS + '">Tope</th><th style="' + thS + '">Teórico</th><th style="' + thS + '">Premio final</th><th style="' + thS + '">% s/sueldo</th></tr>';
   c.res.forEach(function (r) {
-    var pct = r.sueldo > 0 ? (r.final / r.sueldo * 100).toFixed(1) + "%" : "—";
+    var con = r.sueldo > 0;
+    var pct = con ? (r.final / r.sueldo * 100).toFixed(1) + "%" : "—";
+    var nivel = !con ? "—" : r.fijo ? "Fijo" : (r.asistOk ? "Nivel " + r.level : "Sin premio");
+    var tope = !con ? "—" : r.fijo ? r.fijoPct + "% sueldo" : (r.asistOk ? Math.round(r.topePct * 100) + "%" : "—");
     h += '<tr>'
       + '<td style="' + tdS + '">' + r.emp.nombre + '</td>'
-      + '<td style="' + tdS + '">' + (r.sueldo > 0 ? fmt(r.sueldo) : "—") + '</td>'
-      + '<td style="' + tdS + '">' + (r.sueldo > 0 ? r.score.toFixed(1) + "%" : "—") + '</td>'
-      + '<td style="' + tdS + '">' + (r.sueldo > 0 ? (r.asistOk ? "Nivel " + r.level : "Sin premio") : "—") + '</td>'
-      + '<td style="' + tdS + '">' + (r.sueldo > 0 && r.asistOk ? Math.round(r.topePct * 100) + "%" : "—") + '</td>'
-      + '<td style="' + tdS + '">' + (r.sueldo > 0 ? fmt(r.teorico) : "—") + '</td>'
-      + '<td style="' + tdS + ';color:#16a34a;font-weight:600">' + (r.sueldo > 0 ? fmt(r.final) : "—") + '</td>'
+      + '<td style="' + tdS + '">' + (con ? fmt(r.sueldo) : "—") + '</td>'
+      + '<td style="' + tdS + '">' + (con && !r.fijo ? r.score.toFixed(1) + "%" : "—") + '</td>'
+      + '<td style="' + tdS + '">' + nivel + '</td>'
+      + '<td style="' + tdS + '">' + tope + '</td>'
+      + '<td style="' + tdS + '">' + (con ? fmt(r.teorico) : "—") + '</td>'
+      + '<td style="' + tdS + ';color:#16a34a;font-weight:600">' + (con ? fmt(r.final) : "—") + '</td>'
       + '<td style="' + tdS + '">' + pct + '</td>'
       + '</tr>';
   });
@@ -667,11 +941,102 @@ function premTablaHtml(pk, c) {
     + '<td style="' + tdS + ';font-weight:700">TOTAL</td>'
     + '<td style="' + tdS + ';font-weight:700">' + fmt(c.totalSueldos) + '</td>'
     + '<td style="' + tdS + '" colspan="3"></td>'
-    + '<td style="' + tdS + ';font-weight:700">' + fmt(c.totalTeorico) + '</td>'
+    + '<td style="' + tdS + ';font-weight:700">' + fmt(c.totalTeorico + c.totalFijo) + '</td>'
     + '<td style="' + tdS + ';font-weight:700;color:#16a34a">' + fmt(c.totalPagar) + '</td>'
     + '<td style="' + tdS + '">' + totPct + '</td>'
     + '</tr>';
   h += '</table></div>';
+  return h;
+}
+
+/* ---------- RESPALDO ESTADÍSTICO ---------- */
+// Todas las filas de un criterio automático: primero las que cobran premio
+// (roster), después el resto que aparece en Estadísticas (Evelina, Suplencia,
+// Médicos, etc.), que se muestran pero no cuentan para la referencia.
+function premRespaldoFilas(det) {
+  var vistos = {}, filas = [];
+  det.elig.forEach(function (e) {
+    var key = premEstKey(e);
+    vistos[key] = 1;
+    filas.push({ key: key, label: e.nombre, emp: e, elig: true });
+  });
+  var otros = {};
+  det.meses.forEach(function (m) {
+    if (!m.cargado) return;
+    Object.keys(m.por).forEach(function (k) { if (!vistos[k]) otros[k] = (otros[k] || 0) + (m.por[k] || 0); });
+  });
+  // Quien está en Premios pero no se evalúa por este criterio (Julieta, Marcelo).
+  var noEval = {};
+  premLoad().roster.forEach(function (e) { if (det.elig.indexOf(e) === -1) noEval[premEstKey(e)] = e.nombre; });
+  Object.keys(otros).sort(function (a, b) { return otros[b] - otros[a]; }).forEach(function (k) {
+    var label = noEval[k] || ((typeof estSecLabel === "function") ? estSecLabel(k) : premEsc(k));
+    filas.push({ key: k, label: label, elig: false, nota: noEval[k] ? "no se evalúa por este criterio" : "no cobra premio" });
+  });
+  return filas;
+}
+
+function premRespaldoTablaHtml(pk, campo) {
+  var det = premAutoDetalle(pk, campo);
+  var filas = premRespaldoFilas(det);
+  var thS = "padding:5px 7px;font-size:0.62rem;text-transform:uppercase;letter-spacing:.3px;" + PREM_DIM + ";border-bottom:1px solid var(--co-line,#d9d0b8);text-align:right;white-space:nowrap";
+  var tdS = "padding:4px 7px;font-size:0.74rem;border-bottom:1px solid var(--co-line,#d9d0b8);text-align:right;white-space:nowrap";
+  var fijo = "position:sticky;left:0;background:var(--co-card,#fbf8f0);text-align:left";
+
+  var h = '<table style="width:100%;border-collapse:collapse;min-width:720px"><tr>'
+    + '<th style="' + thS + ';' + fijo + '">Secretaria</th>';
+  det.meses.forEach(function (m) {
+    h += '<th style="' + thS + '">' + premYmLabel(m.ym) + (m.cargado ? "" : '<br><span style="text-transform:none;color:' + (m.futuro ? "#64748b" : "#b13a2c") + '">' + (m.futuro ? "pendiente" : "falta") + '</span>') + '</th>';
+  });
+  h += '<th style="' + thS + '">Total</th><th style="' + thS + '">Puntaje (prom.)</th></tr>';
+
+  filas.forEach(function (f) {
+    var tot = 0, a = f.elig ? premAutoEmp(det, f.emp) : null;
+    var row = '<td style="' + tdS + ';' + fijo + ';font-weight:600' + (f.elig ? "" : ";opacity:.6") + '">' + f.label
+      + (f.elig ? "" : ' <span style="font-weight:400;font-size:0.62rem;' + PREM_DIM + '">· ' + f.nota + '</span>') + '</td>';
+    det.meses.forEach(function (m, k) {
+      if (!m.cargado) { row += '<td style="' + tdS + ';' + PREM_DIM + '">—</td>'; return; }
+      var cant = m.por[f.key] || 0;
+      tot += cant;
+      var ptsTxt = "";
+      if (f.elig) {
+        var p = a.filas[k].pts;
+        var esMax = m.maxEmp && m.maxEmp === f.emp;
+        ptsTxt = '<div style="font-size:0.62rem;color:' + (esMax ? "#16a34a" : "#1c78b0") + ';font-weight:' + (esMax ? 700 : 400) + '">' + (p != null ? p.toFixed(1) + " pts" : "—") + '</div>';
+      }
+      row += '<td style="' + tdS + (f.elig ? "" : ";opacity:.6") + '">' + premN(cant) + ptsTxt + '</td>';
+    });
+    row += '<td style="' + tdS + ';font-weight:700' + (f.elig ? "" : ";opacity:.6") + '">' + premN(tot) + '</td>'
+      + '<td style="' + tdS + ';font-weight:700;color:#1c78b0">' + (f.elig ? (a.prom != null ? a.prom.toFixed(1) : "—") : "") + '</td>';
+    h += '<tr>' + row + '</tr>';
+  });
+
+  var ref = '<td style="' + tdS + ';' + fijo + ';font-weight:700;background:rgba(22,163,74,.08)">Referencia = 100<br><span style="font-weight:400;font-size:0.62rem;' + PREM_DIM + '">mejor del mes entre las que cobran</span></td>';
+  var totM = '<td style="' + tdS + ';' + fijo + ';font-weight:700">Total del mes (todos)</td>';
+  var gran = 0;
+  det.meses.forEach(function (m) {
+    ref += '<td style="' + tdS + ';background:rgba(22,163,74,.08)">' + (m.cargado ? '<b>' + premN(m.max) + '</b><div style="font-size:0.62rem;color:#16a34a">' + (m.maxEmp ? m.maxEmp.nombre : "—") + '</div>' : "—") + '</td>';
+    totM += '<td style="' + tdS + ';font-weight:700">' + (m.cargado ? premN(m.total) : "—") + '</td>';
+    if (m.cargado) gran += m.total || 0;
+  });
+  ref += '<td style="' + tdS + ';background:rgba(22,163,74,.08)"></td><td style="' + tdS + ';background:rgba(22,163,74,.08)"></td>';
+  totM += '<td style="' + tdS + ';font-weight:700">' + premN(gran) + '</td><td style="' + tdS + '"></td>';
+  h += '<tr>' + ref + '</tr><tr>' + totM + '</tr></table>';
+  return h;
+}
+
+function premRespaldoHtml(pk) {
+  var h = '<div style="margin-top:16px;background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:12px">'
+    + '<div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;' + PREM_DIM + ';margin-bottom:4px">Respaldo estadístico · ' + premVentanaLabel(pk) + '</div>'
+    + '<div style="font-size:0.72rem;' + PREM_DIM + ';margin-bottom:10px">Cantidades tal cual salen de Estadísticas (Asignación de turnos y Atención en ventanilla), sin recortar a nadie. '
+    + '<b>Puntaje del mes</b> = cantidad ÷ la mejor del mes entre las que cobran premio × 100. '
+    + '<b>Puntaje del criterio</b> = promedio de los meses cargados. Las filas grises no cobran premio y no cuentan para la referencia. '
+    + 'Si una empleada está en "6 meses a mano" o "Valor directo", su premio usa lo cargado a mano y no esta tabla.</div>';
+  Object.keys(PREM_AUTO_CAMPOS).forEach(function (campo) {
+    var A = PREM_AUTO_CAMPOS[campo];
+    h += '<div style="font-size:0.78rem;font-weight:700;margin:12px 0 6px">' + A.titulo + ' <span style="font-weight:400;font-size:0.7rem;' + PREM_DIM + '">(' + A.unidad + ')</span></div>'
+      + '<div style="overflow-x:auto">' + premRespaldoTablaHtml(pk, campo) + '</div>';
+  });
+  h += '</div>';
   return h;
 }
 
@@ -693,7 +1058,7 @@ function premInitCharts(c) {
       type: "bar",
       data: {
         labels: conSueldo.map(function (r) { return r.emp.nombre; }),
-        datasets: [{ label: "Premio final", data: conSueldo.map(function (r) { return r.final; }), backgroundColor: "#16a34a", borderRadius: 4 }]
+        datasets: [{ label: "Premio final", data: conSueldo.map(function (r) { return r.final; }), backgroundColor: conSueldo.map(function (r) { return r.fijo ? "#7f77dd" : "#16a34a"; }), borderRadius: 4 }]
       },
       options: {
         indexAxis: "y", responsive: true, maintainAspectRatio: false,
@@ -721,26 +1086,51 @@ function premInitCharts(c) {
 }
 
 /* ---------- EXPORT CSV ---------- */
+function premCsvCelda(v) {
+  var s = String(v == null ? "" : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
 function premExportarCSV() {
   var pk = premPeriodoActual;
   var c = premCalc(pk);
   var rows = [["Empleada", "Sueldo neto", "Detalle criterios", "Puntaje", "Nivel", "Tope %", "Teorico", "Premio final", "% s/sueldo"]];
   c.res.forEach(function (r) {
-    var detalle = premVars(r.emp).map(function (v) {
-      return v.label + " (" + v.pct + "%): " + premCritVal(r.st, v.campo).toFixed(0);
+    var detalle = r.fijo ? "Premio fijo " + r.fijoPct + "% del sueldo neto" : r.crits.map(function (cr) {
+      var modo = cr.modo === "auto" ? "auto" : cr.modo === "meses" ? "6m a mano" : "directo";
+      return cr.v.label + " (" + cr.v.pct + "%): " + cr.val.toFixed(1) + " [" + modo + "]";
     }).join(" | ");
     rows.push([
-      r.emp.nombre, r.sueldo,
-      '"' + detalle + '"',
-      r.score.toFixed(1) + "%",
-      r.asistOk ? "Nivel " + r.level : "Sin premio",
-      r.asistOk ? Math.round(r.topePct * 100) : 0,
+      r.emp.nombre, r.sueldo, detalle,
+      r.fijo ? "" : r.score.toFixed(1) + "%",
+      r.fijo ? "Fijo" : (r.asistOk ? "Nivel " + r.level : "Sin premio"),
+      r.fijo ? r.fijoPct : (r.asistOk ? Math.round(r.topePct * 100) : 0),
       r.teorico.toFixed(2), r.final.toFixed(2),
       r.sueldo > 0 ? (r.final / r.sueldo * 100).toFixed(1) + "%" : "-"
     ]);
   });
-  rows.push(["TOTAL", c.totalSueldos.toFixed(2), "", "", "", "", c.totalTeorico.toFixed(2), c.totalPagar.toFixed(2), ""]);
-  var csv = rows.map(function (r) { return r.join(","); }).join("\n");
+  rows.push(["TOTAL", c.totalSueldos.toFixed(2), "", "", "", "", (c.totalTeorico + c.totalFijo).toFixed(2), c.totalPagar.toFixed(2), ""]);
+  rows.push(["Fondo", c.fondo.toFixed(2), "Premio fijo (sale del fondo): " + c.totalFijo.toFixed(2) + " | Factor prorrateo: " + (c.factor * 100).toFixed(1) + "%"]);
+
+  // Respaldo: todas las cantidades mes a mes, con el puntaje de cada mes.
+  Object.keys(PREM_AUTO_CAMPOS).forEach(function (campo) {
+    var det = premAutoDetalle(pk, campo);
+    rows.push([]);
+    rows.push(["Respaldo: " + det.A.titulo + " (" + det.A.unidad + ") - puntaje = cantidad / mejor del mes entre las que cobran x 100"]);
+    rows.push(["Secretaria"].concat(det.meses.map(function (m) { return premYmLabel(m.ym) + (m.cargado ? "" : (m.futuro ? " (pendiente)" : " (falta)")); })).concat(["Total", "Puntaje prom."]));
+    premRespaldoFilas(det).forEach(function (f) {
+      var a = f.elig ? premAutoEmp(det, f.emp) : null, tot = 0;
+      var celdas = det.meses.map(function (m, k) {
+        if (!m.cargado) return "";
+        var cant = m.por[f.key] || 0; tot += cant;
+        return f.elig && a.filas[k].pts != null ? cant + " (" + a.filas[k].pts.toFixed(1) + " pts)" : String(cant);
+      });
+      rows.push([String(f.label).replace(/<[^>]*>/g, "") + (f.elig ? "" : " (" + f.nota + ")")].concat(celdas).concat([tot, f.elig && a.prom != null ? a.prom.toFixed(1) : ""]));
+    });
+    rows.push(["Referencia = 100"].concat(det.meses.map(function (m) { return m.cargado ? m.max + (m.maxEmp ? " (" + m.maxEmp.nombre + ")" : "") : ""; })));
+    rows.push(["Total del mes (todos)"].concat(det.meses.map(function (m) { return m.cargado ? m.total : ""; })));
+  });
+
+  var csv = rows.map(function (r) { return r.map(premCsvCelda).join(","); }).join("\n");
   var a = document.createElement("a");
   a.href = "data:text/csv;charset=utf-8," + encodeURIComponent("﻿" + csv);
   a.download = "CEOT_Premios_" + pk + ".csv";
@@ -748,34 +1138,93 @@ function premExportarCSV() {
 }
 
 /* ---------- RECIBOS ---------- */
+// Cada recibo lleva el detalle con que se calculó: criterios, puntaje mes a
+// mes de turnos y ventanilla (cantidad y referencia) y el premio.
 function premImprimirRecibos(empId) {
   var pk = premPeriodoActual;
   var c = premCalc(pk);
   var css = '.pr{font-family:"Segoe UI",Arial,sans-serif;color:#111;padding:1.4cm 2cm;width:21cm;box-sizing:border-box;page-break-after:always}'
     + '.pr:last-child{page-break-after:avoid}'
     + '.pr h1{font-size:13pt;text-align:center;border-bottom:2px solid #111;padding-bottom:6px;margin:0 0 4px}'
+    + '.pr h2{font-size:10pt;margin:14px 0 4px}'
     + '.pr .sub{text-align:center;font-size:9pt;color:#555;margin-bottom:14px}'
     + '.pr table{width:100%;border-collapse:collapse;font-size:10pt}'
-    + '.pr td{padding:5px 8px;border:1px solid #ccc}'
+    + '.pr td,.pr th{padding:5px 8px;border:1px solid #ccc}'
+    + '.pr th{background:#f2f2f2;font-size:8.5pt;text-align:left}'
+    + '.pr .det td,.pr .det th{font-size:8.5pt;padding:3px 6px;text-align:right}'
+    + '.pr .det td:first-child,.pr .det th:first-child{text-align:left}'
+    + '.pr .nota{font-size:8pt;color:#555;margin-top:4px}'
     + '.pr .tot td{font-weight:700;font-size:12pt;border-top:2px solid #111}'
-    + '.pr .firma{margin-top:60px;display:flex;justify-content:space-around;font-size:9pt;text-align:center}';
+    + '.pr .firma{margin-top:50px;display:flex;justify-content:space-around;font-size:9pt;text-align:center}';
   var body = "";
   c.res.forEach(function (r) {
     if (r.sueldo <= 0 || (empId && r.emp.id !== empId)) return;
-    body += '<div class="pr"><h1>CEOT · Premio por Desempeño</h1>'
-      + '<div class="sub">Clínica de Traumatología Colón — ' + premPeriodoLabel(pk) + '</div>'
+    var h = '<div class="pr"><h1>CEOT · Premio por Desempeño</h1>'
+      + '<div class="sub">Clínica de Traumatología Colón — ' + premPeriodoLabel(pk) + ' · evalúa ' + premVentanaLabel(pk) + '</div>'
       + '<table>'
       + '<tr><td>Empleada</td><td>' + r.emp.nombre + '</td></tr>'
-      + '<tr><td>Sueldo neto de referencia</td><td>' + fmt(r.sueldo) + '</td></tr>'
-      + '<tr class="tot"><td>PREMIO A COBRAR</td><td>' + fmt(r.final) + '</td></tr>'
-      + '</table>'
-      + '<div class="firma"><div>_______________________<br>Firma empleada</div><div>_______________________<br>Firma CEOT</div></div>'
+      + '<tr><td>Sueldo neto de referencia</td><td>' + fmt(r.sueldo) + '</td></tr>';
+    if (r.fijo) {
+      h += '<tr><td>Premio fijo</td><td>' + r.fijoPct + '% del sueldo neto</td></tr>';
+    } else {
+      r.crits.forEach(function (cr) {
+        var modo = cr.modo === "auto" ? "según Estadísticas" : "cargado a mano";
+        h += '<tr><td>' + cr.v.label + ' (pesa ' + cr.v.pct + '%) — ' + modo + '</td><td>' + cr.val.toFixed(1) + ' pts</td></tr>';
+      });
+      h += '<tr><td>Puntaje total</td><td>' + r.score.toFixed(1) + '%</td></tr>'
+        + '<tr><td>Nivel</td><td>' + (r.asistOk ? "Nivel " + r.level + " (tope " + Math.round(r.topePct * 100) + "% del sueldo)" : "Sin premio (asistencia / sanción)") + '</td></tr>';
+      if (c.factor < 1) h += '<tr><td>Ajuste por fondo disponible</td><td>' + (c.factor * 100).toFixed(1) + '%</td></tr>';
+    }
+    h += '<tr class="tot"><td>PREMIO A COBRAR</td><td>' + fmt(r.final) + '</td></tr></table>';
+
+    var autos = r.crits.filter(function (cr) { return cr.modo === "auto"; });
+    if (autos.length) {
+      var dets = autos.map(function (cr) { return { cr: cr, det: premAutoDetalle(pk, cr.v.campo) }; });
+      h += '<h2>Detalle mes a mes</h2><table class="det"><tr><th>Mes</th>';
+      dets.forEach(function (x) { h += '<th>' + x.cr.v.label + '<br>cantidad / mejor del mes</th><th>pts</th>'; });
+      h += '</tr>';
+      premVentana(pk).forEach(function (ym, k) {
+        h += '<tr><td>' + premYmLabel(ym) + '</td>';
+        dets.forEach(function (x) {
+          var f = premAutoEmp(x.det, r.emp).filas[k];
+          if (!f.cargado) h += '<td>' + (f.futuro ? "pendiente" : "sin datos") + '</td><td>—</td>';
+          else h += '<td>' + premN(f.cant) + ' / ' + premN(f.max) + '</td><td>' + (f.pts != null ? f.pts.toFixed(1) : "—") + '</td>';
+        });
+        h += '</tr>';
+      });
+      h += '</table><div class="nota">Puntaje del mes = cantidad ÷ la mejor del mes entre las secretarias que cobran premio × 100. El puntaje del criterio es el promedio de los meses con datos. Fuente: Estadísticas CEOT.</div>';
+    }
+    h += '<div class="firma"><div>_______________________<br>Firma empleada</div><div>_______________________<br>Firma CEOT</div></div>'
       + '</div>';
+    body += h;
   });
   if (!body) { alert("No hay empleadas con sueldo cargado."); return; }
   var w = window.open("", "_blank", "width=900,height=700");
   w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recibos Premios ' + pk + '</title><style>' + css + '</style></head><body>' + body + '<' + 'script>window.onload=function(){window.print()}<' + '/script></body></html>');
   w.document.close();
+}
+
+/* ---------- AVISO EN "TAREAS DE HOY" ---------- */
+// En marzo/abril y septiembre/octubre: avisa qué meses faltan importar en
+// Estadísticas para la liquidación que viene, y en el mes de liquidación
+// recuerda cargar los sueldos.
+function premAvisoTareas() {
+  var now = new Date(), m = now.getMonth() + 1, y = now.getFullYear();
+  if ([3, 4, 9, 10].indexOf(m) === -1) return null;
+  var pk = y + "-" + (m <= 4 ? "04" : "10");
+  premEstAsegurar();
+  var f = premFaltantes(pk);
+  var fn = "renderPremios('" + pk + "')";
+  if (f.falta.length) {
+    var meses = {};
+    f.falta.forEach(function (x) { meses[x.ym] = 1; });
+    return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": falta importar en Estadísticas (turnos/ventanilla) " + Object.keys(meses).sort().map(premYmLabel).join(", "), fn: fn, lbl: "Ver" };
+  }
+  if (m === 4 || m === 10) {
+    var hay = premLoad().roster.some(function (e) { return (premEmpState(pk, e.id).sueldo || 0) > 0; });
+    if (!hay) return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": las estadísticas están completas, falta cargar los sueldos y liquidar", fn: fn, lbl: "Ver" };
+  }
+  return null;
 }
 
 /* ---------- IMPORT PDF ---------- */

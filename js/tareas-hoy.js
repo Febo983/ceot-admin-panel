@@ -8,7 +8,8 @@
 //      es cuando se transfiere a los profesionales.
 //   3) Checklist: las atrasadas de tramos anteriores y las pendientes del tramo
 //      de hoy, con su tilde y su atajo. Los miércoles, recordatorio de Débitos.
-//   4) Avisos: retención en riesgo, copia de seguridad y buzón con novedades.
+//   4) Avisos: retención en riesgo, copia de seguridad, premios (mar/abr y
+//      sep/oct: meses de Estadísticas sin importar) y buzón con novedades.
 // Sale solo una vez por día (al primer ingreso del día a Inicio); después se
 // vuelve a abrir con el botón "Tareas de hoy" de Inicio.
 
@@ -90,6 +91,11 @@ function tareasHoyAvisos() {
   try {
     if (typeof backupHayQueAvisar === "function" && backupHayQueAvisar())
       out.push({ ico: "💾", txt: "Copia de seguridad del mes pendiente", fn: "backupExportar()", lbl: "Exportar" });
+  } catch (e) {}
+  try {
+    // Premios (abril/octubre): meses de Estadísticas sin importar o sueldos sin cargar.
+    var pa = (typeof premAvisoTareas === "function") ? premAvisoTareas() : null;
+    if (pa) out.push(pa);
   } catch (e) {}
   try {
     if (typeof bzNuevos === "function" && typeof buzonDatos !== "undefined" && buzonDatos) {
