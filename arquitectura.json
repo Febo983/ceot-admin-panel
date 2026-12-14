@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-premios-sueldo-gastos-pagos",
+  "version": "2026-12-14-aguinaldo",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -232,6 +232,12 @@
     },
     {
       "grupo": "Gente",
+      "nombre": "Aguinaldo (junio/diciembre): recibos del estudio en PDF + aguinaldo B = 50% del promedio de Sueldo B de los últimos 6 bloques de Gastos y Pagos (÷6); sincronizado",
+      "funcion": "renderAguinaldo()",
+      "archivo": "js/aguinaldo.js"
+    },
+    {
+      "grupo": "Gente",
       "nombre": "Licencias (Honorarios)",
       "funcion": "renderLicenciasHon()",
       "archivo": "index.html"
@@ -345,7 +351,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10210
+      "lineas": 10211
     },
     {
       "ruta": "js/datos.js",
@@ -365,7 +371,7 @@
     {
       "ruta": "js/admin-home.js",
       "rol": "Home del admin: accesos, fondo retro, checklist mensual, pendientes, agenda Google.",
-      "lineas": 1933
+      "lineas": 1934
     },
     {
       "ruta": "js/accesos-debitos.js",
@@ -403,6 +409,11 @@
       "lineas": 625
     },
     {
+      "ruta": "js/aguinaldo.js",
+      "rol": "Aguinaldo: lectura de recibos del estudio (PDF, por CUIL/nombre, S.A.C. y neto, vista previa), aguinaldo B desde Gastos y Pagos, CSV, recibos imprimibles, aviso en Tareas de hoy.",
+      "lineas": 544
+    },
+    {
       "ruta": "js/retencion-reporte.js",
       "rol": "Reporte PDF individual de Retención Ganancias.",
       "lineas": 522
@@ -430,7 +441,7 @@
     {
       "ruta": "js/tareas-hoy.js",
       "rol": "Aviso diario con todo lo que hay que hacer hoy.",
-      "lineas": 237
+      "lineas": 241
     },
     {
       "ruta": "js/backup.js",
@@ -752,7 +763,8 @@
         "ceot_licencias_hon",
         "ceot_coberturas",
         "ceot_premios_encuestas",
-        "ceot_premios_sueldos"
+        "ceot_premios_sueldos",
+        "ceot_aguinaldos"
       ]
     },
     {
