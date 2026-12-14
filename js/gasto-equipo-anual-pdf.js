@@ -52,8 +52,8 @@ var GEA_INSTRUCTIVO = [
   { t: "La torre", p: [
     "Sale del PDF \"Detalle de liquidación\" de la cuenta CEOT: la clínica descuenta cada mes la cuota (\"Compra Equipo Laparoscopía\") y un gasto fijo de $ 30.000 (\"Gastos Torre Laparoscopía\").",
     "Cada dueño = el total dividido entre los 3 dueños: es lo que le toca a cada uno, porque el equipo es de ellos.",
-    "Lo que deben los dueños a los demás: la clínica descuenta la torre de la cuenta CEOT, así que el cheque llega más chico y la pagan todos, cada uno según lo que facturó ese mes (el 96% del cheque se reparte y el 4% es de la caja CEOT). Debe cada dueño = lo que le toca menos lo que ya puso con su parte del cheque. Se le devuelve a cada no dueño lo que puso, y a la caja CEOT su 4%.",
-    "Si a un mes le falta el archivo de profesionales, lo que puso cada uno se estima con el promedio de los meses vecinos (dice \"est.\"). Si en un mes la torre también se cargó en \"Otros gastos del mes\", ese mes ya se les descontó a los dueños: aparece con ⚠ para revisar.",
+    "Lo que deben los dueños a los demás: la torre se descontó a la sociedad, así que cada socio puso la misma parte (la cuota dividida por la cantidad de socios de ese mes: 10, y 11 desde que entró Garmendia). A cada dueño le tocaba un tercio. Debe cada dueño = su tercio menos lo que ya puso; a cada uno de los demás se le devuelve lo que puso.",
+    "Si en un mes la torre también se cargó en \"Otros gastos del mes\" del importador, ese mes ya se les descontó a los dueños: aparece con ⚠ para revisar.",
     "Cargado en el panel = lo que se cargó como gasto Storz en el reparto de ese mes. En verde con ✓: coincide con lo que descontó la clínica. En rojo: no coincide, hay que revisar ese mes. \"no cargado\": ese mes no se cargó en el historial.",
     "Expensas: también las descuenta la clínica en ese mismo bloque, pero no son de la torre; se muestran solo para referencia.",
     "\"Lo de los no dueños cubre\" = el promedio mensual de los no dueños dividido la última cuota. Si da 100% o más, esa plata alcanzaría para pagar la cuota todos los meses.",

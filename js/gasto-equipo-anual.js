@@ -295,14 +295,7 @@ function geaArmarMeses(archivos) {
       var rr = [];
       arch.forEach(function (a) { rr = rr.concat(a.regs); });
       var res = geaResumir(rr);
-      var out = { ge: res.ge, hon: res.hon, artros: res.artros, archivos: arch.map(function (a) { return a.nombre; }), ignorados: ign.map(function (a) { return a.nombre; }) };
-      // Parte de cada uno en el reparto de los cheques Colón (solo con el
-      // archivo completo): la usa "Lo que deben los dueños" de la torre.
-      if (completos.length && arch.length === 1 && arch[0].completo && typeof geaRepartoColon === "function") {
-        var rep = geaRepartoColon(rr);
-        if (rep) out.rep = rep;
-      }
-      return out;
+      return { ge: res.ge, hon: res.hon, artros: res.artros, archivos: arch.map(function (a) { return a.nombre; }), ignorados: ign.map(function (a) { return a.nombre; }) };
     };
     var profUsados = usados.filter(function (a) { return !a.art; }), artUsados = usados.filter(function (a) { return a.art; });
     var P = profUsados.length ? parte(profUsados, ignorados.filter(function (a) { return !a.art; })) : null;
@@ -947,7 +940,7 @@ function geaTorreDatos(c) {
     filas: filas, cuotaUlt: cuotaUlt, promAjenos: promAjenos, cubre: cuotaUlt ? promAjenos / cuotaUlt : 0 };
 }
 var GEA_TORRE_COMO = 'La Clínica Colón la cobra descontándola de la liquidación de la cuenta CEOT (9042), en "Cobertura de egresos" del Detalle de liquidación: '
-  + '"Compra Equipo Laparoscopía" es la cuota y "Gastos Torre Laparoscopía" un gasto fijo. Así el cheque llega más chico y la pagan todos los profesionales. '
+  + '"Compra Equipo Laparoscopía" es la cuota y "Gastos Torre Laparoscopía" un gasto fijo. Se descontó a la sociedad: cada socio puso la misma parte. '
   + 'El equipo es de {SOCIOS}: a cada uno le toca la misma parte. Abajo, en «Lo que deben los dueños a los demás», está cuánto pusieron los demás y cuánto les deben. '
   + 'Para que en adelante la paguen solo los dueños, se carga cada mes en "Otros gastos del mes" del importador.';
 

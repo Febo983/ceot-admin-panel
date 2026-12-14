@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-torre-deuda-duenos",
+  "version": "2026-12-14-torre-deuda-partes-iguales",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -428,7 +428,7 @@
     {
       "ruta": "js/gasto-equipo-anual.js",
       "rol": "Informe anual de gastos de equipo: lee las liquidaciones de Colón de cualquier mes (sin tocar el import mensual), totales por profesional/mes, reparto entre dueños o fondo, honorarios de los dueños, cuotas de la torre (PDF DLQ de la clínica, leído con pdf.js), export a PDF + instructivo (gasto-equipo-anual-pdf.js) y cruce de artroscopías con quirófano por huella de nombre.",
-      "lineas": 1026
+      "lineas": 1019
     },
     {
       "ruta": "js/fondo-laparoscopico.js",
@@ -447,8 +447,8 @@
     },
     {
       "ruta": "js/gasto-equipo-torre-deuda.js",
-      "rol": "Torre de laparoscopía: lo que deben los dueños a los demás. La clínica la descuenta de la cuenta CEOT (la pagan todos según su parte del cheque Colón); el equipo es de los 3 dueños. Calcula por liquidación lo que puso cada uno (reparto Diferidos de billingDesdeRegistros, guardado como porcentajes al subir el archivo de profesionales) y lo que debe cada dueño; en pantalla y en el PDF anual.",
-      "lineas": 183
+      "rol": "Torre de laparoscopía: lo que deben los dueños a los demás. La clínica la descuenta de la cuenta CEOT y se le descontó a la sociedad (cada socio puso lo mismo); el equipo es de los 3 dueños, un tercio cada uno. Por liquidación (PDF DLQ): lo que puso cada socio, lo que debe cada dueño y a quién se le devuelve; en pantalla y en el PDF anual.",
+      "lineas": 132
     },
     {
       "ruta": "js/retiro-efectivo.js",
