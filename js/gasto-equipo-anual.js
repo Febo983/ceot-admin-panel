@@ -383,6 +383,13 @@ function geaArtroGuardable(a) {
 }
 
 // ── Cálculo del año ─────────────────────────────────────────────────────
+// ¿La liquidación del mes ym fue al Fondo de gastos laparoscópicos? Se carga
+// en la pestaña del mes siguiente (el "Mes a importar" del importador).
+function geaMesAlFondo(ym) {
+  if (typeof flapActivo !== "function" || typeof periodoIdDe !== "function") return false;
+  var s = geaYmMas(ym, 1);
+  return flapActivo(periodoIdDe(parseInt(s.slice(0, 4), 10), parseInt(s.slice(5), 10) - 1));
+}
 function geaNeto(x) { return x ? (x.b || 0) - (x.d || 0) : 0; }
 function geaCalcAnio(anio) {
   var d = geaLoad();
@@ -407,16 +414,23 @@ function geaCalcAnio(anio) {
   tot.total = tot.ajenos + tot.propios + tot.art;
 
   // A dónde va: lo propio de cada dueño es suyo; lo de ART se reparte con
-  // ART_GASEQ_PCT; lo de los que no son dueños se reparte en 3 (hoy) o queda
-  // en un fondo de los dueños para gastos de equipo (botón "Destino").
+  // ART_GASEQ_PCT; lo de los que no son dueños se reparte en 3 o, en los meses
+  // en que está activo el Fondo de gastos laparoscópicos (fondo-laparoscopico.js),
+  // va al fondo. El botón "Simular" manda todo el año al fondo (solo la cuenta).
   var pctArt = (typeof ART_GASEQ_PCT !== "undefined") ? ART_GASEQ_PCT : { DEGANUTTI: 0.45, TRIVELLINI: 0.45, CORELICH: 0.10 };
+  var simular = d.destino === "fondo", fondo = 0, fondoMeses = [];
+  meses.forEach(function (ym) {
+    if (!simular && !geaMesAlFondo(ym)) return;
+    var aj = 0;
+    filas.forEach(function (f) { if (!f.dueno) aj += f.porMes[ym] || 0; });
+    fondo += aj; fondoMeses.push(ym);
+  });
   var destino = {};
   GEA_DUENOS.forEach(function (k) {
     var f = filas.filter(function (x) { return x.prof === k; })[0];
-    destino[k] = { propio: f ? f.total : 0, art: tot.art * (pctArt[k] || 0), ajenos: d.destino === "fondo" ? 0 : tot.ajenos / GEA_DUENOS.length };
+    destino[k] = { propio: f ? f.total : 0, art: tot.art * (pctArt[k] || 0), ajenos: (tot.ajenos - fondo) / GEA_DUENOS.length };
     destino[k].total = destino[k].propio + destino[k].art + destino[k].ajenos;
   });
-  var fondo = d.destino === "fondo" ? tot.ajenos : 0;
 
   // Honorarios de los dueños (lo que factura cada uno en el año, aparte del gasto de equipo).
   var hon = {};
@@ -449,7 +463,7 @@ function geaCalcAnio(anio) {
       if (!e.art) avisos.push(geaYmNombre(ym) + ": falta el archivo de ART");
     }
   }
-  return { anio: anio, meses: meses, filas: filas, art: art, tot: tot, destino: destino, fondo: fondo, hon: hon, faltan: faltan, avisos: avisos, estado: estado };
+  return { anio: anio, meses: meses, filas: filas, art: art, tot: tot, destino: destino, fondo: fondo, fondoMeses: fondoMeses, simular: simular, hon: hon, faltan: faltan, avisos: avisos, estado: estado };
 }
 
 // ── Excel de quirófano (TRAUMATO <mes> <año>.xls) ───────────────────────
@@ -786,7 +800,7 @@ function renderGastoEquipoAnual(anio) {
   h += geaFaltantesHtml(c);
   if (!c.meses.length) {
     h += '<div style="' + GEA_CARD + ';font-size:.8rem">Todavía no hay liquidaciones de ' + anio + ' cargadas. Tocá <b>⬆ Subir archivos</b> y elegí los archivos (profesionales, ART o los de cada médico).</div>'
-      + geaTorreHtml(c) + '</div>';
+      + (typeof flapSeccionHtml === "function" ? flapSeccionHtml() : "") + geaTorreHtml(c) + '</div>';
     document.getElementById("adm-content").innerHTML = h;
     return;
   }
@@ -825,23 +839,28 @@ function renderGastoEquipoAnual(anio) {
     + '</tbody></table></div></div>';
 
   // A dónde va
-  var fondo = d.destino === "fondo";
+  var simu = c.simular, hayFondo = c.fondo !== 0;
+  var desdeF = typeof flapDesde === "function" ? flapDesde() : "";
+  var textoAjenos = simu ? 'va todo al <b>Fondo de gastos laparoscópicos</b> (simulación de todo el año: el panel reparte según la configuración de abajo).'
+    : c.fondoMeses.length ? 'va al <b>Fondo de gastos laparoscópicos</b> en ' + c.fondoMeses.map(geaYmCorto).join(", ") + ' (activo desde la pestaña ' + geaEsc(periodoNombre(desdeF)) + ') y se reparte en 3 partes iguales en el resto de los meses.'
+    : 'se reparte en 3 partes iguales' + (desdeF ? ' (el fondo está activo desde ' + geaEsc(periodoNombre(desdeF)) + ', todavía sin liquidaciones de ese período en este año).' : ' (como hoy: el fondo está apagado).');
   h += '<div style="' + GEA_CARD + '"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">'
     + '<div style="font-weight:800;font-size:.82rem">A dónde va</div>'
     + '<div style="display:flex;gap:0;border:1px solid var(--co-line,#d9d0b8);border-radius:8px;overflow:hidden;font-size:.7rem">'
-    + '<button onclick="geaSetDestino(\'reparto\')" style="padding:5px 10px;border:none;cursor:pointer;font-family:inherit;font-weight:700;' + (!fondo ? 'background:#1f3a2e;color:#fff' : 'background:transparent') + '">Se reparte entre los 3</button>'
-    + '<button onclick="geaSetDestino(\'fondo\')" style="padding:5px 10px;border:none;cursor:pointer;font-family:inherit;font-weight:700;' + (fondo ? 'background:#1f3a2e;color:#fff' : 'background:transparent') + '">Fondo de los dueños</button></div></div>'
-    + '<div style="font-size:.68rem;' + GEA_DIM + ';margin-bottom:6px">Lo propio de cada dueño es suyo; lo de ART se reparte 45% Deganutti, 45% Trivellini, 10% Corelich; lo de los que no son dueños '
-    + (fondo ? 'queda en un <b>fondo de los dueños</b> para gastos de equipo (instrumental, arreglos, la torre).' : 'se reparte en 3 partes iguales (como hoy).')
-    + ' Este botón cambia solo esta cuenta: el reparto de la liquidación mensual sigue igual hasta que lo decidan.</div>'
+    + '<button onclick="geaSetDestino(\'reparto\')" style="padding:5px 10px;border:none;cursor:pointer;font-family:inherit;font-weight:700;' + (!simu ? 'background:#1f3a2e;color:#fff' : 'background:transparent') + '">Como está configurado</button>'
+    + '<button onclick="geaSetDestino(\'fondo\')" style="padding:5px 10px;border:none;cursor:pointer;font-family:inherit;font-weight:700;' + (simu ? 'background:#1f3a2e;color:#fff' : 'background:transparent') + '">Simular: todo el año al fondo</button></div></div>'
+    + '<div style="font-size:.68rem;' + GEA_DIM + ';margin-bottom:6px">Lo propio de cada dueño es suyo; lo de ART se reparte 45% Deganutti, 45% Trivellini, 10% Corelich; lo de los que no son dueños ' + textoAjenos + '</div>'
     + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th style="text-align:left">Dueño</th><th>Propio</th><th>ART</th><th>De los que no son dueños</th><th>Total ' + anio + '</th></tr></thead><tbody>'
     + GEA_DUENOS.map(function (k) {
         var x = c.destino[k];
-        return '<tr><td style="text-align:left">' + geaNombre(k) + '</td><td class="ipt-num">' + geaFmt(x.propio) + '</td><td class="ipt-num">' + geaFmt(x.art) + '</td><td class="ipt-num">' + (fondo ? '—' : geaFmt(x.ajenos)) + '</td><td class="ipt-num" style="font-weight:800">' + geaFmt(x.total) + '</td></tr>';
+        return '<tr><td style="text-align:left">' + geaNombre(k) + '</td><td class="ipt-num">' + geaFmt(x.propio) + '</td><td class="ipt-num">' + geaFmt(x.art) + '</td><td class="ipt-num">' + (x.ajenos ? geaFmt(x.ajenos) : '—') + '</td><td class="ipt-num" style="font-weight:800">' + geaFmt(x.total) + '</td></tr>';
       }).join("")
-    + (fondo ? '<tr style="background:rgba(22,163,74,.08)"><td style="text-align:left"><b>Fondo de los dueños</b></td><td></td><td></td><td class="ipt-num" style="font-weight:800">' + geaFmt(c.fondo) + '</td><td class="ipt-num" style="font-weight:800">' + geaFmt(c.fondo) + '</td></tr>' : '')
+    + (hayFondo ? '<tr style="background:rgba(22,163,74,.08)"><td style="text-align:left"><b>Fondo de gastos laparoscópicos</b>' + (simu ? ' <span style="' + GEA_DIM + ';font-size:.64rem">(simulado)</span>' : '') + '</td><td></td><td></td><td class="ipt-num" style="font-weight:800">' + geaFmt(c.fondo) + '</td><td class="ipt-num" style="font-weight:800">' + geaFmt(c.fondo) + '</td></tr>' : '')
     + '</tbody></table></div>'
-    + '<div style="font-size:.68rem;' + GEA_DIM + ';margin-top:6px">Promedio mensual de lo que aportan los que no son dueños: <b>' + geaFmt(c.tot.ajenos / c.meses.length) + '</b> por mes.</div></div>';
+    + '<div style="font-size:.68rem;' + GEA_DIM + ';margin-top:6px">Promedio mensual de lo que aportan los que no son dueños: <b>' + geaFmt(c.tot.ajenos / c.meses.length) + '</b> por mes. '
+    + 'Estos importes son lo facturado (neto de débitos); lo que entra de verdad al fondo, en plata de los cheques, está en la sección del fondo.</div></div>';
+
+  h += (typeof flapSeccionHtml === "function" ? flapSeccionHtml() : "");
 
   h += geaTorreHtml(c);
 

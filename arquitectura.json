@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-gea-pdf-instructivo",
+  "version": "2026-12-14-fondo-laparoscopico",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10330
+      "lineas": 10331
     },
     {
       "ruta": "js/datos.js",
@@ -378,7 +378,7 @@
     {
       "ruta": "js/importar-liquidacion.js",
       "rol": "Modal de importación de liquidación: parseo Excel/CSV, MAPE_MAP, validación, preview y guardado.",
-      "lineas": 2327
+      "lineas": 2385
     },
     {
       "ruta": "js/admin-home.js",
@@ -428,12 +428,17 @@
     {
       "ruta": "js/gasto-equipo-anual.js",
       "rol": "Informe anual de gastos de equipo: lee las liquidaciones de Colón de cualquier mes (sin tocar el import mensual), totales por profesional/mes, reparto entre dueños o fondo, honorarios de los dueños, cuotas de la torre (PDF DLQ de la clínica, leído con pdf.js), export a PDF + instructivo (gasto-equipo-anual-pdf.js) y cruce de artroscopías con quirófano por huella de nombre.",
-      "lineas": 995
+      "lineas": 1014
+    },
+    {
+      "ruta": "js/fondo-laparoscopico.js",
+      "rol": "Fondo de gastos laparoscópicos: desde el período elegido, el GAS. EQUIPO de los no dueños deja de repartirse entre los 3 dueños; el importador separa su parte de cada cheque (OSDE y Colón) antes del reparto y la registra acá al grabar en el Sheet. Ingresos por período, gastos pagados con el fondo (anulables) y saldo. Clave ceot_fondo_lap (sync).",
+      "lineas": 223
     },
     {
       "ruta": "js/gasto-equipo-anual-pdf.js",
       "rol": "PDF del informe anual de gastos de equipo (A4 apaisado: tabla por profesional y mes, a dónde va, facturación de los dueños, la torre y, si está abierto el Excel de quirófano, las artroscopías a revisar) + instructivo 'Cómo se lee' (en pantalla y como última hoja del PDF).",
-      "lineas": 309
+      "lineas": 343
     },
     {
       "ruta": "js/retiro-efectivo.js",
@@ -778,6 +783,7 @@
         "ceot_ayud_cruzada",
         "ceot_gasto_equipo_hist",
         "ceot_gasto_equipo_anual",
+        "ceot_fondo_lap",
         "ceot_incidencia_pagos",
         "ceot_incidencia_plan",
         "ceot_incidencia_total",

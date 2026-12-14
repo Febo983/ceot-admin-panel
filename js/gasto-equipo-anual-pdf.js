@@ -31,8 +31,16 @@ var GEA_INSTRUCTIVO = [
   ] },
   { t: "A dónde va", p: [
     "Lo propio de cada dueño es suyo. Lo de ART se reparte 45 / 45 / 10. Lo de los que no son dueños se reparte en 3 partes iguales entre los dueños (así se hace hoy).",
-    "Con el botón \"Fondo de los dueños\" se ve cómo quedaría si eso, en lugar de repartirse, se guardara en un fondo común para la torre, el instrumental y los arreglos. El botón cambia solo esta cuenta: la liquidación mensual sigue igual hasta que lo decidan.",
-    "Abajo figura el promedio por mes que aportan los que no son dueños: es la plata que podría ir a ese fondo."
+    "Desde el mes en que se active el Fondo de gastos laparoscópicos, lo de los que no son dueños deja de repartirse y va al fondo: la tabla lo muestra en la fila del fondo y dice desde qué mes.",
+    "El botón \"Simular: todo el año al fondo\" muestra cómo quedaría si todo el año hubiera ido al fondo. Cambia solo esta cuenta, no la liquidación.",
+    "Abajo figura el promedio por mes que aportan los que no son dueños."
+  ] },
+  { t: "Fondo de gastos laparoscópicos", p: [
+    "Se activa en la sección del fondo eligiendo desde qué mes: es el \"Mes a importar\" del importador (la pestaña donde se cargan Diferidos y OSDE). Se aplica a ese mes y a los siguientes; lo que ya estaba cargado no cambia.",
+    "Con el fondo activo, al importar la liquidación el gasto de equipo de los no dueños ya no se suma a Trivellini, Corelich y Deganutti. En el reparto de cada cheque (OSDE y Colón) esa parte se separa antes de repartir y no se le paga a nadie: por eso el TOTAL de los cheques repartidos da menos que los cheques.",
+    "Lo que entra al fondo se registra solo al cargar en el Sheet: OSDE y Colón por separado (columnas \"Del cheque OSDE\" y \"De los cheques Colón\"). \"Facturado no dueños\" es lo que figura en la liquidación; lo que entra es la parte proporcional de los cheques, ya con el 4% descontado.",
+    "Los gastos que se paguen con el fondo (arreglos, instrumental, cuotas) se registran con fecha, monto y motivo. Saldo = ingresado - gastado. Un gasto no se borra: se anula y queda en el historial.",
+    "Lo propio de cada dueño y lo de ART (45/45/10) no cambian."
   ] },
   { t: "La torre", p: [
     "Sale del PDF \"Detalle de liquidación\" de la cuenta CEOT: la clínica descuenta cada mes la cuota (\"Compra Equipo Laparoscopía\") y un gasto fijo de $ 30.000 (\"Gastos Torre Laparoscopía\").",
@@ -210,18 +218,44 @@ function geaPdf() {
     y = geaPdfTabla(doc, LM, y, cols, filas, { fs: c.meses.length > 10 ? 6.4 : 6.9 }) + 6;
 
     // ── A dónde va ──
-    var fondo = d.destino === "fondo";
-    titulo("A dónde va" + (fondo ? " (vista: fondo de los dueños)" : " (vista: se reparte entre los 3)"), 42);
+    var desdeF = typeof flapDesde === "function" ? flapDesde() : "";
+    titulo("A dónde va" + (c.simular ? " (simulación: todo el año al fondo)" : ""), 42);
     parrafo("Lo propio de cada dueño es suyo; lo de ART se reparte 45% Deganutti, 45% Trivellini, 10% Corelich; lo de los que no son dueños "
-      + (fondo ? "queda en un fondo de los dueños para gastos de equipo (instrumental, arreglos, la torre)." : "se reparte en 3 partes iguales (como hoy).")
+      + (c.simular ? "va todo al Fondo de gastos laparoscópicos (simulación)."
+        : c.fondoMeses.length ? "va al Fondo de gastos laparoscópicos en " + c.fondoMeses.map(geaYmCorto).join(", ") + " (activo desde la pestaña " + periodoNombre(desdeF) + ") y se reparte en 3 partes iguales en el resto."
+        : "se reparte en 3 partes iguales" + (desdeF ? " (el fondo está activo desde " + periodoNombre(desdeF) + ")." : " (el fondo de gastos laparoscópicos está apagado)."))
       + " Promedio mensual de lo que aportan los que no son dueños: $ " + geaMil(c.tot.ajenos / c.meses.length) + ".");
-    var colsD = [{ t: "Dueño", w: 50, al: "l" }, { t: "Propio", w: 45 }, { t: "ART", w: 45 }, { t: "De los que no son dueños", w: 55 }, { t: "Total " + anio, w: 50 }];
+    var colsD = [{ t: "Dueño", w: 60, al: "l" }, { t: "Propio", w: 45 }, { t: "ART", w: 45 }, { t: "De los que no son dueños", w: 55 }, { t: "Total " + anio, w: 50 }];
     var filasD = GEA_DUENOS.map(function (k) {
       var x = c.destino[k];
-      return { c: [geaNombre(k), geaMil(x.propio), geaMil(x.art), fondo ? "-" : geaMil(x.ajenos), geaMil(x.total)] };
+      return { c: [geaNombre(k), geaMil(x.propio), geaMil(x.art), x.ajenos ? geaMil(x.ajenos) : "-", geaMil(x.total)] };
     });
-    if (fondo) filasD.push({ c: ["Fondo de los dueños", "", "", geaMil(c.fondo), geaMil(c.fondo)], b: true, fill: [228, 240, 230] });
+    if (c.fondo) filasD.push({ c: ["Fondo gastos laparoscópicos" + (c.simular ? " (sim.)" : ""), "", "", geaMil(c.fondo), geaMil(c.fondo)], b: true, fill: [228, 240, 230] });
     y = geaPdfTabla(doc, LM, y, colsD, filasD) + 6;
+
+    // ── Fondo de gastos laparoscópicos (lo que entró de verdad) ──
+    if (typeof flapCargar === "function") {
+      var F = flapCargar(), fp = Object.keys(F.periodos).filter(function (p) { var e = F.periodos[p]; return (e.osde || 0) || (e.colon || 0); })
+        .sort(function (a, b) { return PERIODOS_TODOS.indexOf(a) - PERIODOS_TODOS.indexOf(b); });
+      if (F.cfg.desde || fp.length || F.gastos.length) {
+        titulo("Fondo de gastos laparoscópicos", 40);
+        var ing = flapIngresado(), gas = flapGastado();
+        parrafo((F.cfg.desde ? "Activo desde la liquidación que se carga en " + periodoNombre(F.cfg.desde) + ". " : "Apagado (las liquidaciones nuevas reparten entre los 3 dueños). ")
+          + "Ingresado: $ " + geaMil(ing) + " · Gastado: $ " + geaMil(gas) + " · Saldo: $ " + geaMil(ing - gas) + ".", 7.8, [31, 58, 46]);
+        if (fp.length) {
+          var acum = 0;
+          y = geaPdfTabla(doc, LM, y, [{ t: "Mes (pestaña)", w: 35, al: "l" }, { t: "Facturado no dueños", w: 38 }, { t: "Del cheque OSDE", w: 34 }, { t: "De los cheques Colón", w: 38 }, { t: "Total", w: 32 }, { t: "Acumulado", w: 32 }],
+            fp.map(function (p) { var e = F.periodos[p], t = (e.osde || 0) + (e.colon || 0); acum += t;
+              return { c: [periodoNombre(p), geaMil((e.billOsde || 0) + (e.billDif || 0)), geaMil(e.osde || 0), geaMil(e.colon || 0), geaMil(t), geaMil(acum)] }; })) + 4;
+        }
+        var gs = F.gastos.filter(function (g) { return !g.anulado; });
+        if (gs.length) {
+          y = geaPdfTabla(doc, LM, y, [{ t: "Fecha", w: 25, al: "l" }, { t: "Gasto pagado con el fondo", w: 150, al: "l" }, { t: "Monto", w: 34 }],
+            gs.map(function (g) { return { c: [String(g.fecha || "").split("-").reverse().join("/"), g.motivo, geaMil(g.monto)] }; })) + 4;
+        }
+        y += 2;
+      }
+    }
 
     // ── Facturación de los dueños ──
     titulo("Facturación de los dueños de equipo en " + anio + " (cuenta CEOT 9042)", 32);
