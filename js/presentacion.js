@@ -263,7 +263,9 @@ function presRenderCxCard(mes) {
    Criterios de las secretarias (pedido de Marcelo, 14/12/2026):
      · Turnos dados 35%            → automático desde Estadísticas
      · Atención en ventanilla 35%  → automático desde Estadísticas
-     · Encuesta pacientes 30%      → a mano
+     · Encuesta pacientes 30%      → automático desde la planilla de Google
+                                     Forms (mín. 5 respuestas; si no, su peso
+                                     se reparte entre los otros dos)
    Puntaje automático de un mes = cantidad ÷ la mejor del mes entre las que
    cobran premio × 100; el del criterio es el promedio de los meses cargados.
    No se recorta nada: la sección "Respaldo estadístico" muestra todas las
@@ -287,6 +289,19 @@ var PREM_AUTO_CAMPOS = {
   ventanilla: { tipo: "ventanilla", titulo: "Atención en ventanilla", unidad: "atenciones" }
 };
 
+// Encuesta de pacientes (Google Forms → planilla "Encuestas por secretaria").
+// Se lee en vivo por gviz JSONP (la planilla está compartida por link), igual
+// que Gastos Casa / CPSM. Columnas: A marca temporal · C secretaria · D nota
+// 1-5 · E observación. Puntaje = promedio de estrellas ÷ 5 × 100, juntando
+// todas las respuestas de los 6 meses. Con menos de config.encMin respuestas
+// no cuenta y su peso se reparte entre los otros criterios (si no hay otros,
+// como Julieta, se carga a mano).
+var PREM_ENC_SHEET_ID = "19ITME1mzL2eIYX4YIudIGwP7yeGBDP93XM6Y2gfperw";
+var PREM_ENC_CACHE_KEY = "ceot_premios_encuestas";
+var premEnc = null;          // { filas: [{ ym, f, sec, nota, obs }], ts }
+var premEncError = "";
+var premEncPedido = false;
+
 var PREM_VARS_JULIETA = [{ campo: "encuestas", label: "Encuesta pacientes", pct: 100 }];
 
 var PREM_ROSTER_DEFAULT = [
@@ -303,7 +318,8 @@ var PREM_CONFIG_DEFAULT = {
   fondoModo: "pct", fondoPct: 100, fondoMonto: 0,
   umbralA: 85, umbralB: 70,
   topeA: 120, topeB: 100, topeC: 80,
-  redondeo: 1000
+  redondeo: 1000,
+  encMin: 5
 };
 
 var PREM_MES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -518,10 +534,111 @@ function premFaltantes(pk) {
   return { falta: falta, pend: Object.keys(pend).sort() };
 }
 
+/* ---------- ENCUESTA DE PACIENTES (planilla de Google Forms) ---------- */
+function premEncLeerCache() {
+  if (premEnc) return premEnc;
+  try {
+    var o = JSON.parse(localStorage.getItem(PREM_ENC_CACHE_KEY) || "null");
+    if (o && Array.isArray(o.filas)) premEnc = o;
+  } catch (e) {}
+  return premEnc;
+}
+
+// Trae las respuestas de la planilla (una vez por sesión al abrir Premios).
+function premEncCargar(onDone) {
+  premEncLeerCache();
+  var cb = "_premEncCb" + Date.now();
+  var sc = document.createElement("script");
+  var timer = null;
+  var limpiar = function () { clearTimeout(timer); window[cb] = function () {}; if (sc.parentNode) sc.remove(); };
+  var fallo = function (msg) { limpiar(); premEncError = msg; if (onDone) onDone(); };
+  timer = setTimeout(function () { fallo("la planilla no respondió"); }, 20000);
+  window[cb] = function (resp) {
+    limpiar();
+    try {
+      if (!resp || resp.status === "error" || !resp.table) throw new Error((resp && resp.errors && resp.errors[0] && resp.errors[0].detailed_message) || "respuesta inválida");
+      var filas = [];
+      resp.table.rows.forEach(function (r) {
+        var c = r.c || [];
+        var fv = c[0] && c[0].v, m = /Date\((\d+),(\d+),(\d+)/.exec(String(fv || ""));
+        var nota = c[2] && c[2].v;
+        if (!m || nota == null || isNaN(nota)) return;
+        filas.push({
+          ym: m[1] + "-" + String(parseInt(m[2], 10) + 1).padStart(2, "0"),
+          f: (c[0].f || "").split(" ")[0],
+          sec: String((c[1] && c[1].v) || "").trim(),
+          nota: Number(nota),
+          obs: String((c[3] && c[3].v) || "").trim()
+        });
+      });
+      premEnc = { filas: filas, ts: Date.now() };
+      premEncError = "";
+      try { localStorage.setItem(PREM_ENC_CACHE_KEY, JSON.stringify(premEnc)); } catch (e) {}
+    } catch (e) { premEncError = "no se pudo leer la planilla (" + e.message + ")"; }
+    if (onDone) onDone();
+  };
+  sc.onerror = function () { fallo("no se pudo leer la planilla"); };
+  sc.src = "https://docs.google.com/spreadsheets/d/" + PREM_ENC_SHEET_ID + "/gviz/tq?tqx=responseHandler:" + cb
+    + "&tq=" + encodeURIComponent("select A,C,D,E");
+  document.head.appendChild(sc);
+}
+
+function premEncAsegurar() {
+  premEncLeerCache();
+  if (premEncPedido) return;
+  premEncPedido = true;
+  premEncCargar(function () {
+    if (document.getElementById("premRoot")) renderPremios(premPeriodoActual);
+  });
+}
+
+// "Julieta (consultorio externo …)" → "julieta"
+function premEncKey(sec) { return premNorm(String(sec || "").split(/[\s(]/)[0]); }
+
+// Todas las respuestas de la ventana de pk, agrupadas por secretaria.
+function premEncDetalle(pk) {
+  var vent = premVentana(pk), enVent = {};
+  vent.forEach(function (ym) { enVent[ym] = 1; });
+  var porKey = {}, sinSec = { n: 0, suma: 0 }, bajas = [];
+  ((premEncLeerCache() || {}).filas || []).forEach(function (f) {
+    if (!enVent[f.ym]) return;
+    var k = premEncKey(f.sec);
+    if (!k) { sinSec.n++; sinSec.suma += f.nota; }
+    else {
+      var o = porKey[k] || (porKey[k] = { key: k, label: k.charAt(0).toUpperCase() + k.slice(1), n: 0, suma: 0, dist: [0, 0, 0, 0, 0, 0], porMes: {} });
+      o.n++; o.suma += f.nota;
+      o.dist[Math.max(1, Math.min(5, Math.round(f.nota)))]++;
+      var pm = o.porMes[f.ym] || (o.porMes[f.ym] = { n: 0, suma: 0 });
+      pm.n++; pm.suma += f.nota;
+    }
+    if (f.nota < 5) bajas.push(f);
+  });
+  return { porKey: porKey, sinSec: sinSec, bajas: bajas, meses: vent, hayDatos: !!premEnc, min: premLoad().config.encMin || 1 };
+}
+
+function premEncEmp(pk, emp, det) {
+  det = det || premEncDetalle(pk);
+  var o = det.porKey[premNorm(emp.nombre)] || { n: 0, suma: 0, dist: [0, 0, 0, 0, 0, 0], porMes: {} };
+  var prom = o.n ? o.suma / o.n : null;
+  return { n: o.n, prom: prom, pts: prom != null ? prom / 5 * 100 : null, dist: o.dist, porMes: o.porMes, suficiente: o.n >= det.min, min: det.min };
+}
+
+// Las que se evalúan por encuesta y no llegan al mínimo de respuestas.
+function premEncInsuficientes(pk) {
+  var det = premEncDetalle(pk);
+  return premLoad().roster.filter(function (e) {
+    return !premEsFijo(e) && premVars(e).some(function (v) { return v.campo === "encuestas"; })
+      && premCritModo(premEmpState(pk, e.id), "encuestas") === "auto";
+  }).map(function (e) { return { emp: e, n: premEncEmp(pk, e, det).n }; })
+    .filter(function (x) { return x.n < det.min; });
+}
+
+function premCampoAuto(campo) { return !!PREM_AUTO_CAMPOS[campo] || campo === "encuestas"; }
+
 function premCritModo(st, campo) {
   var c = st.crit[campo];
   if (c && c.modo) return c.modo;
-  return PREM_AUTO_CAMPOS[campo] ? "auto" : "directo";
+  return premCampoAuto(campo) ? "auto" : "directo";
 }
 
 // Valor efectivo de un criterio (0-100).
@@ -529,7 +646,12 @@ function premCritVal(st, campo, emp, pk) {
   var modo = premCritModo(st, campo);
   var c = st.crit[campo];
   if (modo === "auto") {
-    if (!PREM_AUTO_CAMPOS[campo] || !emp) return 0;
+    if (!emp) return 0;
+    if (campo === "encuestas") {
+      var e = premEncEmp(pk || premPeriodoActual, emp);
+      return e.pts != null ? e.pts : 0;
+    }
+    if (!PREM_AUTO_CAMPOS[campo]) return 0;
     var a = premAutoEmp(premAutoDetalle(pk || premPeriodoActual, campo), emp);
     return a.prom != null ? a.prom : 0;
   }
@@ -540,14 +662,52 @@ function premCritVal(st, campo, emp, pk) {
   return (c && c.val != null ? c.val : 50);
 }
 
-function premCritSufijo(st, campo, emp, pk) {
-  var modo = premCritModo(st, campo);
-  if (modo === "auto") {
-    var a = premAutoEmp(premAutoDetalle(pk, campo), emp);
+// Criterios de una empleada para pk, con el peso efectivo (pctEf): lo que no
+// se pudo medir (encuesta con menos del mínimo de respuestas) no cuenta y su
+// peso se reparte en proporción entre los demás. Si no queda ningún criterio
+// medido (Julieta sin encuestas) se usa el puntaje cargado a mano.
+function premCritsEmp(emp, st, pk) {
+  var crits = premVars(emp).map(function (v) {
+    var o = { v: v, modo: premCritModo(st, v.campo), val: premCritVal(st, v.campo, emp, pk), cuenta: true, enc: null, manual: false };
+    if (o.modo === "auto" && v.campo === "encuestas") {
+      o.enc = premEncEmp(pk, emp);
+      if (!o.enc.suficiente) o.cuenta = false;
+    }
+    return o;
+  });
+  var sumPct = function () { return crits.reduce(function (s, o) { return s + (o.cuenta ? o.v.pct : 0); }, 0); };
+  var pct = sumPct();
+  if (pct === 0) {
+    crits.forEach(function (o) {
+      if (!o.enc) return;
+      var c = st.crit[o.v.campo];
+      o.cuenta = true; o.manual = true;
+      o.val = (c && c.manual != null) ? c.manual : 0;
+    });
+    pct = sumPct();
+  }
+  crits.forEach(function (o) { o.pctEf = (o.cuenta && pct) ? o.v.pct / pct * 100 : 0; });
+  return crits;
+}
+
+function premCritSufijo(cr, emp, pk) {
+  if (cr.modo === "auto" && cr.enc) {
+    if (cr.manual) return ' <span style="color:#b13a2c">(a mano · ' + cr.enc.n + ' resp.)</span>';
+    if (!cr.cuenta) return ' <span style="' + PREM_DIM + '">(no cuenta · ' + cr.enc.n + ' resp.)</span>';
+    return ' <span style="color:#1c78b0">(auto · ' + cr.enc.n + ' resp. · ' + cr.enc.prom.toFixed(2).replace(".", ",") + '★)</span>';
+  }
+  if (cr.modo === "auto") {
+    var a = premAutoEmp(premAutoDetalle(pk, cr.v.campo), emp);
     return ' <span style="color:#1c78b0">(auto · ' + a.n + ' de 6 meses)</span>';
   }
-  if (modo === "meses") return ' <span style="color:#c9933a">(prom. 6m)</span>';
+  if (cr.modo === "meses") return ' <span style="color:#c9933a">(prom. 6m)</span>';
   return "";
+}
+function premCritValTxt(cr) { return cr.cuenta ? cr.val.toFixed(0) + "%" : "—"; }
+function premCritPctHtml(cr) {
+  var ef = Math.round(cr.pctEf * 10) / 10;
+  if (ef === cr.v.pct) return '<b style="color:var(--co-ink,#20241f)">' + cr.v.pct + '%</b>';
+  return '<s>' + cr.v.pct + '%</s> <b style="color:var(--co-ink,#20241f)">' + String(ef).replace(".", ",") + '%</b>';
 }
 
 function premRound(n, step) {
@@ -566,10 +726,8 @@ function premCalc(pk) {
       var montoF = premRound(sueldo * pctF / 100, cfg.redondeo);
       return { emp: emp, st: st, fijo: true, fijoPct: pctF, score: null, level: "F", topePct: 0, teorico: montoF, final: montoF, sueldo: sueldo, asistOk: true, crits: [] };
     }
-    var crits = premVars(emp).map(function (v) {
-      return { v: v, modo: premCritModo(st, v.campo), val: premCritVal(st, v.campo, emp, pk) };
-    });
-    var score = crits.reduce(function (sum, c) { return sum + c.val * (c.v.pct / 100); }, 0);
+    var crits = premCritsEmp(emp, st, pk);
+    var score = crits.reduce(function (sum, c) { return sum + (c.cuenta ? c.val * (c.pctEf / 100) : 0); }, 0);
     var level = score >= cfg.umbralA ? "A" : score >= cfg.umbralB ? "B" : "C";
     var topePct = (level === "A" ? cfg.topeA : level === "B" ? cfg.topeB : cfg.topeC) / 100;
     var teorico = st.asistOk ? (score / 100) * topePct * sueldo : 0;
@@ -593,6 +751,7 @@ function renderPremios(pk) {
   admDesactivarSidebar();
   premSyncIniciar();
   premEstAsegurar();
+  premEncAsegurar();
   var d = premLoad();
   var disp = premPeriodosDisponibles();
   if (!pk) pk = premPeriodoActual || premPeriodoDefault();
@@ -620,7 +779,7 @@ function renderPremios(pk) {
 
   html += '<div style="font-size:0.72rem;' + PREM_DIM + ';margin-bottom:12px">'
     + 'Liquidación de <b>' + premPeriodoLabel(pk) + '</b> — evalúa <b>' + premVentanaLabel(pk) + '</b>. '
-    + 'Turnos y ventanilla salen solos de Estadísticas (ver respaldo abajo); la encuesta se carga a mano. '
+    + 'Turnos y ventanilla salen solos de Estadísticas y la encuesta de la planilla de pacientes (ver respaldo abajo). '
     + 'El premio fijo de Marcelo sale del fondo antes de repartir.</div>';
 
   html += premFaltantesHtml(pk);
@@ -659,6 +818,16 @@ function premFaltantesHtml(pk) {
       + '<button style="' + PREM_BTN + '" onclick="renderEstadisticasCeot(\'' + f.falta[0].campo + '\')">Ir a Estadísticas →</button>'
       + '</div>';
   }
+  var ins = premEncInsuficientes(pk);
+  if (premEncError) {
+    h += '<div style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(220,38,38,.10);color:#b13a2c;font-size:0.74rem">⚠ Encuesta de pacientes: ' + premEsc(premEncError)
+      + (premEnc ? ' — se usan los datos leídos el ' + new Date(premEnc.ts).toLocaleString("es-AR") : '') + '.</div>';
+  }
+  if (premEnc && ins.length) {
+    h += '<div style="padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(28,120,176,.10);color:#1c4f73;font-size:0.74rem">📋 Encuesta de pacientes con menos de ' + premLoad().config.encMin + ' respuestas en el período (no cuenta; su peso se reparte): '
+      + ins.map(function (x) { return '<b>' + x.emp.nombre + '</b> (' + x.n + (premVars(x.emp).length === 1 ? ' — se carga a mano' : '') + ')'; }).join(", ")
+      + '. Si querés que cuente, hay que juntar más encuestas antes de la liquidación.</div>';
+  }
   if (f.pend.length) {
     h += '<div style="margin-bottom:10px;font-size:0.72rem;' + PREM_DIM + '">Meses que todavía no terminaron (se suman cuando importes su Excel): '
       + f.pend.map(premYmLabel).join(", ") + '.</div>';
@@ -683,7 +852,9 @@ function premRefreshLive() {
     if (foot) foot.innerHTML = premFootInner(r);
     r.crits.forEach(function (cr) {
       var cv = document.getElementById("premCV_" + emp.id + "_" + cr.v.campo);
-      if (cv) cv.innerHTML = cr.val.toFixed(0) + "%" + premCritSufijo(r.st, cr.v.campo, emp, pk);
+      if (cv) cv.innerHTML = premCritValTxt(cr) + premCritSufijo(cr, emp, pk);
+      var cp = document.getElementById("premPct_" + emp.id + "_" + cr.v.campo);
+      if (cp) cp.innerHTML = premCritPctHtml(cr);
       var sl = document.getElementById("premSlider_" + emp.id + "_" + cr.v.campo);
       if (sl && cr.modo !== "directo") sl.value = Math.round(cr.val);
     });
@@ -719,6 +890,7 @@ function premConfigPanelHtml(cfg) {
     + L("Tope B %", '<input type="number" id="premCfgTopeB" value="' + cfg.topeB + '" min="0" step="5" style="' + PREM_INP + ';width:70px" oninput="premCfgAplicar()">')
     + L("Tope C %", '<input type="number" id="premCfgTopeC" value="' + cfg.topeC + '" min="0" step="5" style="' + PREM_INP + ';width:70px" oninput="premCfgAplicar()">')
     + L("Redondeo $", '<input type="number" id="premCfgRedondeo" value="' + cfg.redondeo + '" min="1" step="100" style="' + PREM_INP + ';width:90px" oninput="premCfgAplicar()">')
+    + L("Mín. respuestas encuesta", '<input type="number" id="premCfgEncMin" value="' + cfg.encMin + '" min="1" step="1" style="' + PREM_INP + ';width:90px" onchange="premCfgAplicar(true)">')
     + '</div></div>';
 }
 
@@ -727,7 +899,7 @@ function premToggleConfig() {
   if (p) p.style.display = p.style.display === "none" ? "block" : "none";
 }
 
-function premCfgAplicar() {
+function premCfgAplicar(repintar) {
   var d = premLoad();
   var g = function (id) { return document.getElementById(id); };
   d.config.fondoModo = g("premCfgFondoModo").value;
@@ -739,8 +911,10 @@ function premCfgAplicar() {
   d.config.topeB = parseFloat(g("premCfgTopeB").value) || 0;
   d.config.topeC = parseFloat(g("premCfgTopeC").value) || 0;
   d.config.redondeo = parseFloat(g("premCfgRedondeo").value) || 1;
+  d.config.encMin = Math.max(1, parseInt(g("premCfgEncMin").value, 10) || 1);
   premSave();
-  premRefreshLive();
+  if (repintar) { renderPremios(premPeriodoActual); premToggleConfig(); }
+  else premRefreshLive();
 }
 
 function premBadgeHtml(empId, r) {
@@ -799,24 +973,32 @@ function premCardHtml(pk, emp, i, r) {
 }
 
 function premCritHtml(pk, emp, st, cr) {
-  var v = cr.v, modo = cr.modo, esAuto = !!PREM_AUTO_CAMPOS[v.campo];
-  var opts = (esAuto ? [["auto", "Auto (Estadísticas)"]] : []).concat([["meses", "6 meses a mano"], ["directo", "Valor directo"]]);
+  var v = cr.v, modo = cr.modo;
+  var esAuto = premCampoAuto(v.campo);
+  var opts = (esAuto ? [["auto", v.campo === "encuestas" ? "Auto (planilla)" : "Auto (Estadísticas)"]] : []).concat([["meses", "6 meses a mano"], ["directo", "Valor directo"]]);
   var sel = '<select style="' + PREM_INP + ';padding:2px 4px;font-size:0.62rem" onchange="premSetModo(\'' + emp.id + '\',\'' + v.campo + '\',this.value)">'
     + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === modo ? " selected" : "") + '>' + o[1] + '</option>'; }).join("")
     + '</select>';
 
   var h = '<div style="margin-bottom:8px">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:0.66rem;' + PREM_DIM + ';margin-bottom:3px">'
-    +   '<span>' + v.label + ' <b style="color:var(--co-ink,#20241f)">' + v.pct + '%</b></span>'
-    +   '<span id="premCV_' + emp.id + '_' + v.campo + '">' + cr.val.toFixed(0) + '%' + premCritSufijo(st, v.campo, emp, pk) + '</span>'
+    +   '<span>' + v.label + ' <span id="premPct_' + emp.id + '_' + v.campo + '">' + premCritPctHtml(cr) + '</span></span>'
+    +   '<span id="premCV_' + emp.id + '_' + v.campo + '">' + premCritValTxt(cr) + premCritSufijo(cr, emp, pk) + '</span>'
     + '</div>'
     + '<div style="display:flex;align-items:center;gap:6px">';
-  if (modo === "auto") {
+  if (modo === "auto" && cr.enc) {
+    h += '<div style="flex:1">' + premEncCardHtml(emp, cr) + '</div>';
+  } else if (modo === "auto") {
     h += '<div style="flex:1">' + premAutoChipsHtml(pk, emp, v.campo) + '</div>';
   } else {
     h += '<input type="range" id="premSlider_' + emp.id + '_' + v.campo + '" min="0" max="100" value="' + Math.round(cr.val) + '" ' + (modo === "meses" ? "disabled" : "") + ' style="flex:1" oninput="premSetCrit(\'' + emp.id + '\',\'' + v.campo + '\',this.value)">';
   }
   h += sel + '</div>';
+  if (cr.manual) {
+    h += '<div style="display:flex;align-items:center;gap:6px;margin-top:4px">'
+      + '<input type="range" min="0" max="100" value="' + Math.round(cr.val) + '" style="flex:1" oninput="premSetCritManual(\'' + emp.id + '\',\'' + v.campo + '\',this.value)">'
+      + '<span style="font-size:0.62rem;color:#b13a2c">a mano</span></div>';
+  }
   if (modo === "meses") h += premMesesHtml(pk, emp.id, v.campo, st);
   h += '</div>';
   return h;
@@ -843,6 +1025,19 @@ function premAutoChipsHtml(pk, emp, campo) {
     return '<span title="' + premEsc(tip) + '" style="font-size:0.6rem;padding:2px 5px;border-radius:5px;background:' + bg + ';color:' + col + ';white-space:nowrap">'
       + '<span style="' + PREM_DIM + '">' + lbl + '</span> <b>' + txt + '</b></span>';
   }).join("") + '</div>';
+}
+
+// Resumen de la encuesta en la tarjeta: respuestas, promedio y por nota.
+function premEncCardHtml(emp, cr) {
+  var e = cr.enc;
+  if (!premEnc) return '<div style="font-size:0.64rem;' + PREM_DIM + '">' + (premEncError ? "⚠ " + premEsc(premEncError) : "Leyendo la planilla de encuestas…") + '</div>';
+  var dist = [5, 4, 3, 2, 1].filter(function (k) { return e.dist[k]; }).map(function (k) { return k + "★ " + e.dist[k]; }).join(" · ");
+  var h = '<div style="font-size:0.64rem;line-height:1.35">'
+    + '<b>' + e.n + '</b> respuesta' + (e.n === 1 ? "" : "s") + (e.prom != null ? ' · prom. <b>' + e.prom.toFixed(2).replace(".", ",") + '★</b>' : "")
+    + (dist ? ' <span style="' + PREM_DIM + '">(' + dist + ')</span>' : "") + '</div>';
+  if (cr.manual) h += '<div style="font-size:0.62rem;color:#b13a2c">Menos de ' + e.min + ' respuestas y no hay otro criterio: cargá el puntaje a mano.</div>';
+  else if (!cr.cuenta) h += '<div style="font-size:0.62rem;' + PREM_DIM + '">Menos de ' + e.min + ' respuestas: no cuenta; su ' + cr.v.pct + '% se reparte entre los otros criterios.</div>';
+  return h;
 }
 
 function premMesesHtml(pk, empId, campo, st) {
@@ -874,6 +1069,13 @@ function premSetCrit(empId, campo, val) {
   premEmpState(premPeriodoActual, empId).crit[campo] = { modo: "directo", val: parseFloat(val) || 0 };
   premSave(); premRefreshLive();
 }
+// Puntaje a mano para cuando la encuesta automática no alcanza el mínimo y no
+// hay otro criterio (Julieta). Sigue en modo auto: si llegan respuestas, se usan.
+function premSetCritManual(empId, campo, val) {
+  var st = premEmpState(premPeriodoActual, empId);
+  st.crit[campo] = { modo: "auto", manual: parseFloat(val) || 0 };
+  premSave(); premRefreshLive();
+}
 function premSetMes(empId, campo, idx, val) {
   var st = premEmpState(premPeriodoActual, empId);
   var c = st.crit[campo];
@@ -893,7 +1095,12 @@ function premSetModo(empId, campo, modo) {
   if (modo === "auto") st.crit[campo] = { modo: "auto" };
   else if (modo === "meses") {
     var meses = ["", "", "", "", "", ""];
-    if (prevModo === "auto" && PREM_AUTO_CAMPOS[campo]) {
+    if (prevModo === "auto" && campo === "encuestas") {
+      var pm = premEncEmp(pk, emp).porMes;
+      premVentana(pk).forEach(function (ym, k) {
+        if (pm[ym] && pm[ym].n) meses[k] = Math.round(pm[ym].suma / pm[ym].n / 5 * 100);
+      });
+    } else if (prevModo === "auto" && PREM_AUTO_CAMPOS[campo]) {
       premAutoEmp(premAutoDetalle(pk, campo), emp).filas.forEach(function (f, k) {
         if (f.cargado && f.pts != null) meses[k] = Math.round(f.pts);
       });
@@ -1036,7 +1243,87 @@ function premRespaldoHtml(pk) {
     h += '<div style="font-size:0.78rem;font-weight:700;margin:12px 0 6px">' + A.titulo + ' <span style="font-weight:400;font-size:0.7rem;' + PREM_DIM + '">(' + A.unidad + ')</span></div>'
       + '<div style="overflow-x:auto">' + premRespaldoTablaHtml(pk, campo) + '</div>';
   });
+  h += premEncRespaldoHtml(pk);
   h += '</div>';
+  return h;
+}
+
+// Filas de la encuesta: primero las que se evalúan por encuesta, después
+// cualquier otro nombre que aparezca en la planilla.
+function premEncFilas(pk, det) {
+  var filas = [], vistos = {};
+  premLoad().roster.forEach(function (e) {
+    if (premEsFijo(e) || !premVars(e).some(function (v) { return v.campo === "encuestas"; })) return;
+    var k = premNorm(e.nombre);
+    vistos[k] = 1;
+    filas.push({ key: k, label: e.nombre, emp: e, elig: true });
+  });
+  Object.keys(det.porKey).forEach(function (k) {
+    if (!vistos[k]) filas.push({ key: k, label: det.porKey[k].label, elig: false });
+  });
+  return filas;
+}
+
+function premEncRespaldoHtml(pk) {
+  var det = premEncDetalle(pk);
+  var thS = "padding:5px 7px;font-size:0.62rem;text-transform:uppercase;letter-spacing:.3px;" + PREM_DIM + ";border-bottom:1px solid var(--co-line,#d9d0b8);text-align:right;white-space:nowrap";
+  var tdS = "padding:4px 7px;font-size:0.74rem;border-bottom:1px solid var(--co-line,#d9d0b8);text-align:right;white-space:nowrap";
+  var fijo = "position:sticky;left:0;background:var(--co-card,#fbf8f0);text-align:left";
+  var star = function (x) { return x.toFixed(2).replace(".", ",") + "★"; };
+
+  var h = '<div style="font-size:0.78rem;font-weight:700;margin:16px 0 4px">Encuesta de pacientes <span style="font-weight:400;font-size:0.7rem;' + PREM_DIM + '">(nota 1 a 5)</span></div>'
+    + '<div style="font-size:0.7rem;' + PREM_DIM + ';margin-bottom:6px">Fuente: <a href="https://docs.google.com/spreadsheets/d/' + PREM_ENC_SHEET_ID + '/edit" target="_blank" rel="noopener">planilla "Encuestas por secretaria"</a>'
+    + (premEnc ? ', leída el ' + new Date(premEnc.ts).toLocaleString("es-AR") : ' (todavía no se pudo leer)') + '. '
+    + 'Puntaje = promedio de estrellas ÷ 5 × 100, con todas las respuestas del período juntas. Con menos de ' + det.min + ' respuestas no cuenta.</div>';
+  if (!premEnc) return h + '<div style="font-size:0.74rem;' + PREM_DIM + '">' + (premEncError ? "⚠ " + premEsc(premEncError) : "Leyendo la planilla…") + '</div>';
+
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:820px"><tr><th style="' + thS + ';' + fijo + '">Secretaria</th>';
+  det.meses.forEach(function (ym) { h += '<th style="' + thS + '">' + premYmLabel(ym) + '</th>'; });
+  h += '<th style="' + thS + '">Resp.</th>';
+  [5, 4, 3, 2, 1].forEach(function (k) { h += '<th style="' + thS + '">' + k + '★</th>'; });
+  h += '<th style="' + thS + '">Prom.</th><th style="' + thS + '">Puntaje</th><th style="' + thS + ';text-align:left">Estado</th></tr>';
+
+  var filas = premEncFilas(pk, det);
+  filas.forEach(function (f) {
+    var o = det.porKey[f.key] || { n: 0, suma: 0, dist: [0, 0, 0, 0, 0, 0], porMes: {} };
+    var op = f.elig ? "" : ";opacity:.6";
+    var row = '<td style="' + tdS + ';' + fijo + ';font-weight:600' + op + '">' + premEsc(f.label)
+      + (f.elig ? "" : ' <span style="font-weight:400;font-size:0.62rem;' + PREM_DIM + '">· no se evalúa por encuesta</span>') + '</td>';
+    det.meses.forEach(function (ym) {
+      var pm = o.porMes[ym];
+      row += '<td style="' + tdS + op + '">' + (pm ? pm.n + '<div style="font-size:0.62rem;color:#1c78b0">' + star(pm.suma / pm.n) + '</div>' : '<span style="' + PREM_DIM + '">—</span>') + '</td>';
+    });
+    row += '<td style="' + tdS + ';font-weight:700' + op + '">' + o.n + '</td>';
+    [5, 4, 3, 2, 1].forEach(function (k) { row += '<td style="' + tdS + op + (k < 5 && o.dist[k] ? ';color:#b13a2c;font-weight:700' : '') + '">' + (o.dist[k] || "·") + '</td>'; });
+    var prom = o.n ? o.suma / o.n : null;
+    row += '<td style="' + tdS + op + '">' + (prom != null ? star(prom) : "—") + '</td>'
+      + '<td style="' + tdS + ';font-weight:700;color:#1c78b0' + op + '">' + (prom != null ? (prom / 5 * 100).toFixed(1) : "—") + '</td>';
+    var estado = "";
+    if (f.elig) {
+      var cr = premCritsEmp(f.emp, premEmpState(pk, f.emp.id), pk).filter(function (c) { return c.v.campo === "encuestas"; })[0];
+      if (cr.modo !== "auto") estado = '<span style="color:#c9933a">cargada a mano (no usa la planilla)</span>';
+      else if (cr.manual) estado = '<span style="color:#b13a2c">menos de ' + det.min + ': a mano</span>';
+      else if (!cr.cuenta) estado = '<span style="' + PREM_DIM + '">menos de ' + det.min + ': no cuenta</span>';
+      else estado = '<span style="color:#16a34a">cuenta</span>';
+    }
+    row += '<td style="' + tdS + ';text-align:left;font-size:0.68rem">' + estado + '</td>';
+    h += '<tr>' + row + '</tr>';
+  });
+  if (det.sinSec.n) {
+    h += '<tr><td style="' + tdS + ';' + fijo + ';opacity:.6" colspan="' + (det.meses.length + 1) + '">Sin secretaria elegida <span style="font-size:0.62rem;' + PREM_DIM + '">· no se asignan a nadie</span></td>'
+      + '<td style="' + tdS + ';opacity:.6">' + det.sinSec.n + '</td><td colspan="8"></td></tr>';
+  }
+  h += '</table></div>';
+
+  h += '<div style="font-size:0.72rem;font-weight:700;margin:12px 0 4px">Respuestas con nota menor a 5 en el período (' + det.bajas.length + ')</div>';
+  if (!det.bajas.length) h += '<div style="font-size:0.72rem;' + PREM_DIM + '">Ninguna: todas las respuestas del período son 5★.</div>';
+  else {
+    h += '<div style="display:flex;flex-direction:column;gap:4px">' + det.bajas.map(function (b) {
+      return '<div style="font-size:0.72rem;padding:5px 8px;border-radius:6px;background:rgba(220,38,38,.06)">'
+        + '<b>' + premEsc(b.f) + '</b> · ' + premEsc(premEncKey(b.sec) ? premEncKey(b.sec).charAt(0).toUpperCase() + premEncKey(b.sec).slice(1) : "sin secretaria")
+        + ' · <b style="color:#b13a2c">' + b.nota + '★</b> — ' + (b.obs ? '“' + premEsc(b.obs) + '”' : '<i style="' + PREM_DIM + '">sin comentario</i>') + '</div>';
+    }).join("") + '</div>';
+  }
   return h;
 }
 
@@ -1096,8 +1383,9 @@ function premExportarCSV() {
   var rows = [["Empleada", "Sueldo neto", "Detalle criterios", "Puntaje", "Nivel", "Tope %", "Teorico", "Premio final", "% s/sueldo"]];
   c.res.forEach(function (r) {
     var detalle = r.fijo ? "Premio fijo " + r.fijoPct + "% del sueldo neto" : r.crits.map(function (cr) {
-      var modo = cr.modo === "auto" ? "auto" : cr.modo === "meses" ? "6m a mano" : "directo";
-      return cr.v.label + " (" + cr.v.pct + "%): " + cr.val.toFixed(1) + " [" + modo + "]";
+      var modo = cr.manual ? "a mano (pocas encuestas)" : cr.modo === "auto" ? "auto" + (cr.enc ? ", " + cr.enc.n + " resp." : "") : cr.modo === "meses" ? "6m a mano" : "directo";
+      if (!cr.cuenta) return cr.v.label + ": no cuenta (" + cr.enc.n + " resp.)";
+      return cr.v.label + " (" + Math.round(cr.pctEf * 10) / 10 + "%): " + cr.val.toFixed(1) + " [" + modo + "]";
     }).join(" | ");
     rows.push([
       r.emp.nombre, r.sueldo, detalle,
@@ -1129,6 +1417,22 @@ function premExportarCSV() {
     rows.push(["Referencia = 100"].concat(det.meses.map(function (m) { return m.cargado ? m.max + (m.maxEmp ? " (" + m.maxEmp.nombre + ")" : "") : ""; })));
     rows.push(["Total del mes (todos)"].concat(det.meses.map(function (m) { return m.cargado ? m.total : ""; })));
   });
+
+  // Respaldo de la encuesta.
+  var ed = premEncDetalle(pk);
+  rows.push([]);
+  rows.push(["Respaldo: Encuesta de pacientes (nota 1 a 5) - puntaje = promedio / 5 x 100; con menos de " + ed.min + " respuestas no cuenta"]);
+  rows.push(["Secretaria"].concat(ed.meses.map(function (ym) { return premYmLabel(ym) + " (resp.)"; })).concat(["Respuestas", "5", "4", "3", "2", "1", "Promedio", "Puntaje"]));
+  premEncFilas(pk, ed).forEach(function (f) {
+    var o = ed.porKey[f.key] || { n: 0, suma: 0, dist: [0, 0, 0, 0, 0, 0], porMes: {} };
+    rows.push([f.label + (f.elig ? "" : " (no se evalúa por encuesta)")]
+      .concat(ed.meses.map(function (ym) { return o.porMes[ym] ? o.porMes[ym].n : 0; }))
+      .concat([o.n, o.dist[5], o.dist[4], o.dist[3], o.dist[2], o.dist[1], o.n ? (o.suma / o.n).toFixed(2) : "", o.n ? (o.suma / o.n / 5 * 100).toFixed(1) : ""]));
+  });
+  if (ed.sinSec.n) rows.push(["Sin secretaria elegida"].concat(ed.meses.map(function () { return ""; })).concat([ed.sinSec.n]));
+  rows.push([]);
+  rows.push(["Respuestas con nota menor a 5", "Fecha", "Secretaria", "Nota", "Comentario"]);
+  ed.bajas.forEach(function (b) { rows.push(["", b.f, premEncKey(b.sec) || "sin secretaria", b.nota, b.obs]); });
 
   var csv = rows.map(function (r) { return r.map(premCsvCelda).join(","); }).join("\n");
   var a = document.createElement("a");
@@ -1168,8 +1472,15 @@ function premImprimirRecibos(empId) {
       h += '<tr><td>Premio fijo</td><td>' + r.fijoPct + '% del sueldo neto</td></tr>';
     } else {
       r.crits.forEach(function (cr) {
-        var modo = cr.modo === "auto" ? "según Estadísticas" : "cargado a mano";
-        h += '<tr><td>' + cr.v.label + ' (pesa ' + cr.v.pct + '%) — ' + modo + '</td><td>' + cr.val.toFixed(1) + ' pts</td></tr>';
+        var pesa = Math.round(cr.pctEf * 10) / 10;
+        if (!cr.cuenta) {
+          h += '<tr><td>' + cr.v.label + ' — ' + cr.enc.n + ' respuesta' + (cr.enc.n === 1 ? '' : 's') + ' (mínimo ' + cr.enc.min + ')</td><td>no cuenta: su peso pasa a los otros criterios</td></tr>';
+          return;
+        }
+        var modo = cr.manual ? "cargado a mano (menos de " + cr.enc.min + " encuestas)"
+          : cr.modo === "auto" ? (cr.enc ? cr.enc.n + " encuestas, promedio " + cr.enc.prom.toFixed(2).replace(".", ",") + "★" : "según Estadísticas")
+          : "cargado a mano";
+        h += '<tr><td>' + cr.v.label + ' (pesa ' + String(pesa).replace(".", ",") + '%) — ' + modo + '</td><td>' + cr.val.toFixed(1) + ' pts</td></tr>';
       });
       h += '<tr><td>Puntaje total</td><td>' + r.score.toFixed(1) + '%</td></tr>'
         + '<tr><td>Nivel</td><td>' + (r.asistOk ? "Nivel " + r.level + " (tope " + Math.round(r.topePct * 100) + "% del sueldo)" : "Sin premio (asistencia / sanción)") + '</td></tr>';
@@ -1177,7 +1488,7 @@ function premImprimirRecibos(empId) {
     }
     h += '<tr class="tot"><td>PREMIO A COBRAR</td><td>' + fmt(r.final) + '</td></tr></table>';
 
-    var autos = r.crits.filter(function (cr) { return cr.modo === "auto"; });
+    var autos = r.crits.filter(function (cr) { return cr.modo === "auto" && !cr.enc; });
     if (autos.length) {
       var dets = autos.map(function (cr) { return { cr: cr, det: premAutoDetalle(pk, cr.v.campo) }; });
       h += '<h2>Detalle mes a mes</h2><table class="det"><tr><th>Mes</th>';
@@ -1215,11 +1526,17 @@ function premAvisoTareas() {
   premEstAsegurar();
   var f = premFaltantes(pk);
   var fn = "renderPremios('" + pk + "')";
+  var partes = [];
   if (f.falta.length) {
     var meses = {};
     f.falta.forEach(function (x) { meses[x.ym] = 1; });
-    return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": falta importar en Estadísticas (turnos/ventanilla) " + Object.keys(meses).sort().map(premYmLabel).join(", "), fn: fn, lbl: "Ver" };
+    partes.push("falta importar en Estadísticas (turnos/ventanilla) " + Object.keys(meses).sort().map(premYmLabel).join(", "));
   }
+  if (premEncLeerCache()) {
+    var ins = premEncInsuficientes(pk);
+    if (ins.length) partes.push("encuestas de pacientes con menos de " + premLoad().config.encMin + " respuestas: " + ins.map(function (x) { return x.emp.nombre + " (" + x.n + ")"; }).join(", "));
+  }
+  if (partes.length) return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": " + partes.join(" · "), fn: fn, lbl: "Ver" };
   if (m === 4 || m === 10) {
     var hay = premLoad().roster.some(function (e) { return (premEmpState(pk, e.id).sueldo || 0) > 0; });
     if (!hay) return { ico: "🏆", txt: "Premios " + premPeriodoLabel(pk) + ": las estadísticas están completas, falta cargar los sueldos y liquidar", fn: fn, lbl: "Ver" };

@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-premios-auto-estadisticas",
+  "version": "2026-12-14-premios-encuesta-planilla",
   "generado": "2026-12-14",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -226,7 +226,7 @@
     },
     {
       "grupo": "Gente",
-      "nombre": "Premios por desempeño (abril/octubre; turnos y ventanilla automáticos desde Estadísticas, con respaldo mes a mes; premio fijo de Marcelo; sincronizado)",
+      "nombre": "Premios por desempeño (abril/octubre; turnos y ventanilla desde Estadísticas y encuesta desde la planilla de pacientes, con respaldo completo; premio fijo de Marcelo; sincronizado)",
       "funcion": "renderPremios()",
       "archivo": "js/presentacion.js"
     },
@@ -395,7 +395,7 @@
     {
       "ruta": "js/presentacion.js",
       "rol": "Presentación mes a mes, Premios por desempeño (puntaje automático desde Estadísticas de secretarias, respaldo, recibos, aviso en Tareas de hoy), CSV de cirugías, gráficos.",
-      "lineas": 1658
+      "lineas": 1975
     },
     {
       "ruta": "js/sueldo-b.js",
@@ -630,6 +630,15 @@
         "embed"
       ],
       "uso": "Agenda de hoy en el home"
+    },
+    {
+      "id": "PREM_ENC_SHEET_ID",
+      "tipo": "Google Sheets (gviz JSONP, compartida por link)",
+      "definido_en": "js/presentacion.js",
+      "acciones": [
+        "gviz select A,C,D,E"
+      ],
+      "uso": "Encuesta de pacientes por secretaria (Google Forms) para el criterio Encuesta de Premios"
     }
   ],
   "librerias_cdn": [
@@ -741,7 +750,8 @@
         "ceot_sb_tarifa_override",
         "ceot_premios",
         "ceot_licencias_hon",
-        "ceot_coberturas"
+        "ceot_coberturas",
+        "ceot_premios_encuestas"
       ]
     },
     {
