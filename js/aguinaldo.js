@@ -352,6 +352,28 @@ function aguCandidatos(sk) {
   return out;
 }
 
+// Profesionales (DOCTORES): el PDF del estudio trae a todo el personal y
+// puede incluirlos; sus recibos se omiten. Se reconocen por apellido + nombre
+// de pila (o solo el apellido si no está cargado el nombre).
+function aguProfesionales() {
+  if (typeof DOCTORES === "undefined") return [];
+  return DOCTORES.map(function (d) {
+    var jk = String(d.junioKey || ""), ape = jk ? jk.split(",")[0] : d.apellido, nom = jk.indexOf(",") !== -1 ? jk.split(",")[1] : "";
+    var toks = premNorm(ape).split(" ").filter(function (t) { return t.length > 2; });
+    var pila = premNorm(nom).split(" ").filter(function (t) { return t.length > 2; })[0];
+    if (pila) toks.push(pila);
+    return { key: "prof:" + d.user, nombre: (nom ? nom.trim() + " " : "") + ape.trim().replace(/\b(\w)(\w*)/g, function (m, a, b) { return a + b.toLowerCase(); }), tokens: toks };
+  }).filter(function (x) { return x.tokens.length; });
+}
+function aguOcurrencias(lineas, cd) {
+  var m = (" " + premNorm(lineas.join(" ")) + " ").split(" " + cd.tokens[0] + " ").length - 1;
+  return m;
+}
+function aguHitsProf(lineas, profs) {
+  var txt = " " + premNorm(lineas.join(" ")) + " ";
+  return profs.filter(function (pf) { return pf.tokens.every(function (t) { return txt.indexOf(" " + t + " ") !== -1; }); });
+}
+
 // Personas cuyo nombre aparece en la página: al menos 2 palabras de su
 // nombre (el nombre de pila incluido), así "FALASCHINI LAURA" encuentra a
 // "Laura Lujan Falaschini".
@@ -367,20 +389,34 @@ function aguHitsNombre(lineas, cands) {
 }
 // empleador: candidatos que aparecen en todas las páginas de un PDF con varias
 // personas (p. ej. el titular como empleador): no cuentan para desempatar.
-function aguDetectarPagina(lineas, cands, empleador) {
+// empleador: personas (del personal o profesionales) que aparecen en todas
+// las páginas de un PDF con varias personas (el titular / empleador): no
+// cuentan para reconocer de quién es el recibo.
+function aguDetectarPagina(lineas, cands, empleador, profs) {
   var digitos = lineas.join(" ").replace(/\D/g, "");
-  var persona = null;
+  var persona = null, grupo = "", prof = null;
   cands.forEach(function (cd) {
     if (!persona && cd.cuil && digitos.indexOf(cd.cuil) !== -1) persona = cd;
   });
   if (!persona) {
     var hits = aguHitsNombre(lineas, cands);
-    if (hits.length > 1 && empleador) hits = hits.filter(function (h) { return !empleador[h.cd.key]; });
-    if (hits.length > 1) {
-      hits.sort(function (a, b) { return b.n - a.n; });
-      if (hits[0].n > hits[1].n) hits = [hits[0]];
+    var profHits = aguHitsProf(lineas, profs || []).filter(function (pf) { return !empleador[pf.key]; });
+    var propios = hits.filter(function (h) { return !empleador[h.cd.key]; });
+    if (propios.length >= 3) grupo = "resumen";            // planilla con todo el personal
+    else if (propios.length) hits = propios;
+    else if (profHits.length) { grupo = "profesional"; prof = profHits[0]; hits = []; }
+    else {
+      // Solo aparece el empleador: es su propio recibo si su nombre figura
+      // más veces que en las demás páginas (encabezado + datos del empleado).
+      hits = hits.filter(function (h) { return aguOcurrencias(lineas, h.cd) > (empleador[h.cd.key] || 0); });
     }
-    if (hits.length === 1) persona = hits[0].cd;
+    if (!grupo) {
+      if (hits.length > 1) {
+        hits.sort(function (a, b) { return b.n - a.n; });
+        if (hits[0].n > hits[1].n) hits = [hits[0]];
+      }
+      if (hits.length === 1) persona = hits[0].cd;
+    }
   }
   var sac = null, neto = null;
   lineas.forEach(function (l, i) {
@@ -395,13 +431,16 @@ function aguDetectarPagina(lineas, cands, empleador) {
       if (mn.length) neto = mn[mn.length - 1];
     }
   });
-  return { persona: persona, sac: sac, neto: neto, muestra: lineas.slice(0, 3).join(" · ") };
+  if (!persona && !grupo) grupo = "sin";
+  // Muestra para revisar: la línea con el nombre del empleado si se encuentra.
+  var lnom = lineas.filter(function (l) { return /APELLIDO|NOMBRE|EMPLEADO(?!R)|AGENTE/i.test(l); })[0];
+  return { persona: persona, grupo: grupo || "ok", prof: prof, sac: sac, neto: neto, muestra: lnom || lineas.slice(0, 3).join(" · ") };
 }
 
 async function aguPdfImportar(files) {
   if (!files || !files.length) return;
   if (!window.pdfjsLib) { alert("pdf.js no está disponible."); return; }
-  var cands = aguCandidatos(aguSemActual);
+  var cands = aguCandidatos(aguSemActual), profs = aguProfesionales();
   var det = [];
   for (var f = 0; f < files.length; f++) {
     var pags;
@@ -410,22 +449,34 @@ async function aguPdfImportar(files) {
     var vistos = {}, cuenta = {}, empleador = {};
     pags.forEach(function (lineas) {
       aguHitsNombre(lineas, cands).forEach(function (h) { cuenta[h.cd.key] = (cuenta[h.cd.key] || 0) + 1; });
+      aguHitsProf(lineas, profs).forEach(function (pf) { cuenta[pf.key] = (cuenta[pf.key] || 0) + 1; });
     });
     if (pags.length > 1 && Object.keys(cuenta).length > 1)
-      Object.keys(cuenta).forEach(function (k) { if (cuenta[k] === pags.length) empleador[k] = 1; });
+      Object.keys(cuenta).forEach(function (k) {
+        if (cuenta[k] !== pags.length) return;
+        // empleador[k] = cuántas veces aparece como mínimo en una página
+        var cd = cands.concat(profs).filter(function (x) { return x.key === k; })[0];
+        empleador[k] = Math.min.apply(null, pags.map(function (l) { return aguOcurrencias(l, cd); }));
+      });
     pags.forEach(function (lineas, i) {
-      var d = aguDetectarPagina(lineas, cands, empleador);
+      var d = aguDetectarPagina(lineas, cands, empleador, profs);
       if (!d.persona && d.neto == null && d.sac == null) return;   // página sin recibo
       // Original y duplicado del mismo recibo en el PDF: se cuenta una vez.
-      var firma = (d.persona ? d.persona.key : "?") + "|" + d.sac + "|" + d.neto;
-      if (d.persona && vistos[firma]) return;
+      var firma = (d.persona ? d.persona.key : (d.prof ? d.prof.key : "?" + i)) + "|" + d.sac + "|" + d.neto;
+      if (vistos[firma]) return;
       vistos[firma] = 1;
-      det.push({ archivo: files[f].name, pagina: i + 1, key: d.persona ? d.persona.key : "", nombre: d.persona ? d.persona.nombre : "", sac: d.sac, neto: d.neto, muestra: d.muestra });
+      det.push({ archivo: files[f].name, pagina: i + 1, grupo: d.grupo, key: d.persona ? d.persona.key : "", nombre: d.persona ? d.persona.nombre : "",
+        prof: d.prof ? d.prof.nombre : "", sac: d.sac, neto: d.neto, muestra: d.muestra });
     });
   }
+  // Dos recibos distintos para la misma persona: se marca para revisar.
+  var porKey = {};
+  det.forEach(function (d) { if (d.key) porKey[d.key] = (porKey[d.key] || 0) + 1; });
+  det.forEach(function (d) { d.doble = d.key && porKey[d.key] > 1; });
   var inp = document.getElementById("aguPdfInput");
   if (inp) inp.value = "";
   if (!det.length) { alert("No se encontró ningún recibo en el PDF."); return; }
+  if (!det.some(function (d) { return d.grupo !== "profesional" && d.grupo !== "resumen"; })) { alert("El PDF solo trae recibos de profesionales: no hay nada para cargar."); return; }
   aguPreview = { det: det, cands: cands };
   aguPreviewAbrir();
 }
@@ -438,22 +489,43 @@ function aguPreviewAbrir() {
     }).join("");
   };
   var thS = "text-align:left;padding:5px 7px;border-bottom:1px solid var(--co-line,#d9d0b8);font-size:0.62rem;text-transform:uppercase;" + AGU_DIM;
-  var rows = p.det.map(function (d, i) {
-    var ok = d.key && d.neto != null;
-    return '<tr style="' + (ok ? "" : "background:rgba(245,166,35,.12)") + '">'
-      + '<td style="padding:5px 7px;font-size:0.7rem">' + premEsc(d.archivo) + ' p.' + d.pagina + '<div style="font-size:0.6rem;' + AGU_DIM + ';max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + premEsc(d.muestra) + '</div></td>'
+  var fila = function (d, i) {
+    var ok = d.key && d.neto != null && !d.doble;
+    var nota = d.doble ? '<div style="font-size:0.6rem;color:#b13a2c">⚠ más de un recibo para esta persona: se suman</div>'
+      : (d.grupo === "profesional" ? '<div style="font-size:0.6rem;' + AGU_DIM + '">profesional: ' + premEsc(d.prof) + '</div>'
+      : (d.grupo === "sin" ? '<div style="font-size:0.6rem;color:#8a5a12">no se reconoció a la persona: elegila o dejala sin asignar</div>' : ''));
+    return '<tr style="' + (ok || d.grupo === "profesional" || d.grupo === "resumen" ? "" : "background:rgba(245,166,35,.12)") + '">'
+      + '<td style="padding:5px 7px;font-size:0.7rem">' + premEsc(d.archivo) + ' p.' + d.pagina + '<div style="font-size:0.6rem;' + AGU_DIM + ';max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + premEsc(d.muestra) + '</div>' + nota + '</td>'
       + '<td style="padding:5px 7px"><select data-i="' + i + '" class="aguPrevKey" style="' + AGU_INP + '">' + opts(d.key) + '</select></td>'
       + '<td style="padding:5px 7px"><input type="number" step="0.01" data-i="' + i + '" class="aguPrevSac" value="' + (d.sac != null ? d.sac : "") + '" style="' + AGU_INP + ';width:110px"></td>'
       + '<td style="padding:5px 7px"><input type="number" step="0.01" data-i="' + i + '" class="aguPrevNeto" value="' + (d.neto != null ? d.neto : "") + '" style="' + AGU_INP + ';width:120px"></td></tr>';
-  }).join("");
+  };
+  var cab = '<tr><th style="' + thS + '">Página</th><th style="' + thS + '">Persona</th><th style="' + thS + '">S.A.C.</th><th style="' + thS + '">Neto a cobrar</th></tr>';
+  var rows = "", rowsOmit = "", nProf = 0, nRes = 0;
+  p.det.forEach(function (d, i) {
+    if (d.grupo === "profesional" || d.grupo === "resumen") {
+      rowsOmit += fila(d, i);
+      if (d.grupo === "profesional") nProf++; else nRes++;
+    } else rows += fila(d, i);
+  });
+  var omit = "";
+  if (rowsOmit) {
+    var profNoms = p.det.filter(function (d) { return d.grupo === "profesional"; }).map(function (d) { return d.prof; });
+    omit = '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:0.74rem;font-weight:600">Omitidas: '
+      + (nProf ? nProf + ' de profesionales (' + premEsc(profNoms.filter(function (x, k) { return profNoms.indexOf(x) === k; }).join(", ")) + ')' : '')
+      + (nProf && nRes ? ' · ' : '') + (nRes ? nRes + ' resumen con todo el personal' : '')
+      + '</summary><div style="font-size:0.66rem;' + AGU_DIM + ';margin:4px 0 6px">No se cargan. Si alguna es del personal, elegí la persona y se guarda.</div>'
+      + '<table style="width:100%;border-collapse:collapse;font-size:0.78rem">' + cab + rowsOmit + '</table></details>';
+  }
   var ov = document.createElement("div");
   ov.id = "aguPrevOverlay";
   ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px";
   ov.innerHTML = '<div style="background:var(--co-bg,#f2ecda);border:1px solid var(--co-line,#d9d0b8);border-radius:12px;padding:18px;max-width:760px;width:100%;max-height:85vh;overflow:auto;color:var(--co-ink,#20241f)">'
     + '<div style="font-weight:700;font-size:0.95rem;margin-bottom:4px">Recibos detectados</div>'
-    + '<div style="font-size:0.72rem;' + AGU_DIM + ';margin-bottom:10px">Revisá persona, S.A.C. y neto contra el PDF y corregí lo que haga falta. Las filas amarillas no tienen persona o neto. '
+    + '<div style="font-size:0.72rem;' + AGU_DIM + ';margin-bottom:10px">Revisá persona, S.A.C. y neto contra el PDF y corregí lo que haga falta. Las filas amarillas no tienen persona o neto, o la persona tiene más de un recibo. Los recibos de los profesionales se omiten. '
     + 'Si una persona ya tenía recibos en ' + aguSemLabel(aguSemActual) + ', se reemplazan por estos.</div>'
-    + '<table style="width:100%;border-collapse:collapse;font-size:0.78rem"><tr><th style="' + thS + '">Página</th><th style="' + thS + '">Persona</th><th style="' + thS + '">S.A.C.</th><th style="' + thS + '">Neto a cobrar</th></tr>' + rows + '</table>'
+    + (rows ? '<table style="width:100%;border-collapse:collapse;font-size:0.78rem">' + cab + rows + '</table>' : '<div style="font-size:0.74rem">No se reconoció ningún recibo del personal.</div>')
+    + omit
     + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">'
     +   '<button style="' + AGU_BTN + '" onclick="document.getElementById(\'aguPrevOverlay\').remove()">Cancelar</button>'
     +   '<button style="' + AGU_BTN + ';background:#16a34a;color:#fff;border-color:#16a34a" onclick="aguPreviewAplicar()">Guardar</button>'
