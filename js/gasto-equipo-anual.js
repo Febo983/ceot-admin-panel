@@ -17,6 +17,10 @@
 //     ("bruni202602.csv") o de todos con la columna Profesional.
 //   · ART ("art<AAAAMM>.csv"): mismo formato plano, cuenta 9008. No dice qué
 //     médico operó: va a una fila "ART" y se reparte 45/45/10 (ART_GASEQ_PCT).
+//   · "DLQ9042P<AAAAMM>.pdf" (Detalle de liquidación de la clínica, cuenta
+//     CEOT): de ahí salen las cuotas de la torre (ver geaDlqParsear).
+// Cada mes se guarda por partes (profesionales / ART) y el PDF aparte, así
+// que se puede subir solo el archivo que faltaba sin borrar lo demás.
 // Reglas de la liquidación (verificadas con los archivos reales):
 //   · La artroscopía (120940 simple / 120941 compleja) aparece SOLO como línea
 //     GAS. EQUIPO (o su DEB. GASTOS); los honorarios van por NUN-COMPLEJIDAD.
@@ -285,15 +289,70 @@ function geaArmarMeses(archivos) {
     }
     var arts = lista.filter(function (a) { return a.art; });
     if (arts.length) { usados.push(arts[0]); arts.slice(1).forEach(function (a) { ignorados.push(a); }); }
-    usados.forEach(function (a) { regs = regs.concat(a.regs); });
-    var res = geaResumir(regs);
-    res.archivos = usados.map(function (a) { return a.nombre; });
-    res.ignorados = ignorados.map(function (a) { return a.nombre; });
-    res.cobertura = completos.length ? "completo" : "por médico";
-    res.conArt = arts.length > 0;
-    out[ym] = res;
+    // Se guarda por partes (profesionales / ART) para que subir después solo
+    // el que faltaba no borre el otro (ver geaPrevConfirmar).
+    var parte = function (arch, ign) {
+      var rr = [];
+      arch.forEach(function (a) { rr = rr.concat(a.regs); });
+      var res = geaResumir(rr);
+      return { ge: res.ge, hon: res.hon, artros: res.artros, archivos: arch.map(function (a) { return a.nombre; }), ignorados: ign.map(function (a) { return a.nombre; }) };
+    };
+    var profUsados = usados.filter(function (a) { return !a.art; }), artUsados = usados.filter(function (a) { return a.art; });
+    var P = profUsados.length ? parte(profUsados, ignorados.filter(function (a) { return !a.art; })) : null;
+    if (P) P.cobertura = completos.length ? "completo" : "por médico";
+    var A = artUsados.length ? parte(artUsados, ignorados.filter(function (a) { return a.art; })) : null;
+    if (A) delete A.hon;
+    out[ym] = { prof: P, art: A };
   });
   return out;
+}
+
+// Partes guardadas de un mes. Los meses cargados antes de guardar por partes
+// (todo junto) se separan acá: lo de ART es la fila "ART".
+function geaPartes(m) {
+  if (!m) return { prof: null, art: null };
+  if ("prof" in m || "art" in m) return { prof: m.prof || null, art: m.art || null };
+  var ge = {}, geArt = null;
+  Object.keys(m.ge || {}).forEach(function (k) { if (k === GEA_ART) geArt = m.ge[k]; else ge[k] = m.ge[k]; });
+  var esArt = function (n) { return /^art/i.test(String(n).replace(/^.*[\\/]/, "")); };
+  var P = { ge: ge, hon: m.hon || {}, artros: (m.artros || []).filter(function (a) { return a.prof !== GEA_ART; }),
+    archivos: (m.archivos || []).filter(function (n) { return !esArt(n); }), ignorados: m.ignorados || [], cobertura: m.cobertura || "completo" };
+  var A = geArt ? { ge: { ART: geArt }, artros: (m.artros || []).filter(function (a) { return a.prof === GEA_ART; }),
+    archivos: (m.archivos || []).filter(esArt), ignorados: [] } : null;
+  return { prof: Object.keys(ge).length || P.archivos.length ? P : null, art: A };
+}
+// Vista combinada de un mes (lo que usan las cuentas).
+function geaMes(ym) {
+  var m = geaLoad().meses[ym];
+  if (!m) return null;
+  var p = geaPartes(m), P = p.prof, A = p.art;
+  return {
+    ge: Object.assign({}, P ? P.ge : {}, A ? A.ge : {}),
+    hon: P ? P.hon || {} : {},
+    artros: (P ? P.artros || [] : []).concat(A ? A.artros || [] : []),
+    archivos: (P ? P.archivos || [] : []).concat(A ? A.archivos || [] : []),
+    ignorados: (P ? P.ignorados || [] : []).concat(A ? A.ignorados || [] : []),
+    cobertura: P ? P.cobertura : "sin profesionales",
+    conProf: !!P, conArt: !!A, cargado: m.cargado
+  };
+}
+// Junta lo nuevo con lo que ya había del mes: el archivo de profesionales
+// completo reemplaza al anterior; uno por médico no pisa a uno completo y, si
+// no hay completo, se suma por médico (reemplaza solo a ese médico).
+function geaUnirProf(viejo, nuevo) {
+  if (!nuevo) return viejo;
+  if (!viejo || nuevo.cobertura === "completo") return nuevo;
+  if (viejo.cobertura === "completo") {
+    viejo.ignorados = (viejo.ignorados || []).concat(nuevo.archivos.filter(function (n) { return (viejo.ignorados || []).indexOf(n) < 0; }));
+    return viejo;
+  }
+  var profs = {};
+  Object.keys(nuevo.ge).concat(Object.keys(nuevo.hon)).forEach(function (k) { profs[k] = 1; });
+  var copia = function (o, n) { var r = {}; Object.keys(o || {}).forEach(function (k) { if (!profs[k]) r[k] = o[k]; }); return Object.assign(r, n); };
+  return { ge: copia(viejo.ge, nuevo.ge), hon: copia(viejo.hon, nuevo.hon),
+    artros: (viejo.artros || []).filter(function (a) { return !profs[a.prof]; }).concat(nuevo.artros),
+    archivos: (viejo.archivos || []).concat(nuevo.archivos.filter(function (n) { return (viejo.archivos || []).indexOf(n) < 0; })),
+    ignorados: (viejo.ignorados || []).concat(nuevo.ignorados || []), cobertura: "por médico" };
 }
 
 // ── Huella del paciente (para cruzar sin guardar nombres) ───────────────
@@ -328,19 +387,21 @@ function geaNeto(x) { return x ? (x.b || 0) - (x.d || 0) : 0; }
 function geaCalcAnio(anio) {
   var d = geaLoad();
   var meses = Object.keys(d.meses).filter(function (ym) { return ym.slice(0, 4) === String(anio); }).sort();
+  var M = {};
+  meses.forEach(function (ym) { M[ym] = geaMes(ym); });
   var profs = {};
-  meses.forEach(function (ym) { Object.keys(d.meses[ym].ge || {}).forEach(function (p) { profs[p] = 1; }); });
+  meses.forEach(function (ym) { Object.keys(M[ym].ge || {}).forEach(function (p) { profs[p] = 1; }); });
   var filas = Object.keys(profs).filter(function (p) { return p !== GEA_ART; }).map(function (p) {
     var porMes = {}, tot = 0, bruto = 0, deb = 0, artros = 0;
     meses.forEach(function (ym) {
-      var x = (d.meses[ym].ge || {})[p];
+      var x = (M[ym].ge || {})[p];
       porMes[ym] = geaNeto(x); tot += porMes[ym]; bruto += x ? x.b : 0; deb += x ? x.d : 0;
-      artros += (d.meses[ym].artros || []).filter(function (a) { return a.prof === p && (a.b - a.d) > 0; }).length;
+      artros += (M[ym].artros || []).filter(function (a) { return a.prof === p && (a.b - a.d) > 0; }).length;
     });
     return { prof: p, dueno: GEA_DUENOS.indexOf(p) >= 0, porMes: porMes, total: tot, bruto: bruto, deb: deb, artros: artros };
   }).sort(function (a, b) { return (a.dueno - b.dueno) || (b.total - a.total); });
   var art = { porMes: {}, total: 0 };
-  meses.forEach(function (ym) { art.porMes[ym] = geaNeto((d.meses[ym].ge || {})[GEA_ART]); art.total += art.porMes[ym]; });
+  meses.forEach(function (ym) { art.porMes[ym] = geaNeto((M[ym].ge || {})[GEA_ART]); art.total += art.porMes[ym]; });
   var tot = { ajenos: 0, propios: 0, art: art.total };
   filas.forEach(function (f) { if (f.dueno) tot.propios += f.total; else tot.ajenos += f.total; });
   tot.total = tot.ajenos + tot.propios + tot.art;
@@ -361,7 +422,7 @@ function geaCalcAnio(anio) {
   var hon = {};
   GEA_DUENOS.forEach(function (k) {
     hon[k] = 0;
-    meses.forEach(function (ym) { hon[k] += geaNeto((d.meses[ym].hon || {})[k]); });
+    meses.forEach(function (ym) { hon[k] += geaNeto((M[ym].hon || {})[k]); });
   });
 
   // Meses del año sin datos o incompletos.
@@ -370,16 +431,25 @@ function geaCalcAnio(anio) {
   var hoy = new Date(), hasta = 12;
   if (Number(anio) === hoy.getFullYear()) hasta = hoy.getMonth() + 1 - (hoy.getDate() >= 20 ? 1 : 2);
   else if (Number(anio) > hoy.getFullYear()) hasta = 0;
-  for (var m = 1; m <= hasta; m++) {
+  // Estado de los archivos de cada mes (para la tabla "Qué falta subir").
+  var estado = [], dlq = d.dlq || {};
+  // Se esperan los meses desde el primero que tiene algo cargado de ese año.
+  var primero = meses.concat(Object.keys(dlq).filter(function (k) { return k.slice(0, 4) === String(anio); })).sort()[0];
+  for (var m = 1; m <= 12; m++) {
     var ym = anio + "-" + ("0" + m).slice(-2);
-    var x = d.meses[ym];
+    var x = M[ym] || null, esperado = m <= hasta && !!primero && ym >= primero;
+    if (!esperado && !x && !dlq[ym]) continue;
+    var e = { ym: ym, esperado: esperado, prof: x && x.conProf ? x.cobertura : null, art: !!(x && x.conArt), dlq: !!dlq[ym] };
+    estado.push(e);
+    if (!esperado) continue;
     if (!x) faltan.push(ym);
     else {
-      if (x.cobertura !== "completo") avisos.push(geaYmNombre(ym) + ": solo archivos por médico (falta el de profesionales)");
-      if (!x.conArt) avisos.push(geaYmNombre(ym) + ": falta el archivo de ART");
+      if (!e.prof) avisos.push(geaYmNombre(ym) + ": falta el archivo de profesionales");
+      else if (e.prof !== "completo") avisos.push(geaYmNombre(ym) + ": solo archivos por médico (falta el de profesionales)");
+      if (!e.art) avisos.push(geaYmNombre(ym) + ": falta el archivo de ART");
     }
   }
-  return { anio: anio, meses: meses, filas: filas, art: art, tot: tot, destino: destino, fondo: fondo, hon: hon, faltan: faltan, avisos: avisos };
+  return { anio: anio, meses: meses, filas: filas, art: art, tot: tot, destino: destino, fondo: fondo, hon: hon, faltan: faltan, avisos: avisos, estado: estado };
 }
 
 // ── Excel de quirófano (TRAUMATO <mes> <año>.xls) ───────────────────────
@@ -433,7 +503,7 @@ function geaCruzar(traumato) {
       var ymCx = geaYmDeFecha(g.fecha) || t.ym;
       var hs = geaHuellas(g.pac), hallado = null, faltanLiq = 0;
       for (var k = 0; k <= 4 && !hallado; k++) {
-        var ym = geaYmMas(ymCx, k), m = d.meses[ym];
+        var ym = geaYmMas(ymCx, k), m = geaMes(ym);
         // Casi todo se liquida en los 2 meses siguientes a la cirugía: si esos
         // están cargados y no aparece, se marca como faltante (se sigue buscando
         // en los posteriores por si entró tarde).
@@ -449,6 +519,123 @@ function geaCruzar(traumato) {
   });
   return out;
 }
+// ── La torre: "Detalle de liquidación" de la clínica (DLQ<cuenta><AAAAMM>.pdf) ──
+// Pedido de Corelich: cuánto se pagó de la última torre y cómo. La clínica la
+// cobra descontándola de la liquidación de la cuenta CEOT (9042P), en el
+// bloque "Cobertura de egresos": "Compra Equipo Laparoscopía" (la cuota),
+// "Gastos Torre Laparoscopía" ($ 30.000/mes) y "Gastos Expensas" (no es de la
+// torre). Las etiquetas de arriba del PDF son imágenes, así que se lee por
+// posición: el saldo del mes aparece dos veces seguidas; después vienen saldo
+// anterior, acreditaciones en tesorería, cobertura de egresos y sus renglones,
+// y el saldo final. En el panel, la cuota y el gasto de la torre se cargan
+// cada mes en "Otros gastos del mes" del importador y se reparten en partes
+// iguales entre los dueños (GASTOS_EXTRA_DEFAULT).
+var GEA_MESES_MIN = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function geaSinTildes(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+// Líneas de una página de pdf.js: agrupa por Y y pega los pedazos contiguos
+// (estos PDF parten las palabras en letras sueltas).
+function geaPdfLineas(items) {
+  var filas = [];
+  items.forEach(function (it) {
+    if (!it.str || !it.str.trim()) return;
+    var y = it.transform[5], x = it.transform[4];
+    var f = filas.filter(function (r) { return Math.abs(r.y - y) < 2.5; })[0];
+    if (!f) { f = { y: y, its: [] }; filas.push(f); }
+    f.its.push({ x: x, w: it.width || 0, s: it.str });
+  });
+  filas.sort(function (a, b) { return b.y - a.y; });
+  return filas.map(function (f) {
+    f.its.sort(function (a, b) { return a.x - b.x; });
+    var out = "", fin = null;
+    f.its.forEach(function (i) { if (fin !== null && i.x - fin > 2.2) out += " "; out += i.s; fin = i.x + i.w; });
+    return out.replace(/\s+/g, " ").trim();
+  });
+}
+function geaPesos(s) {
+  var m = /\$\s*(-?)\s*([\d.\s]+,\s*\d{2})/.exec(s);
+  if (!m) return null;
+  var n = parseFloat(m[2].replace(/[.\s]/g, "").replace(",", "."));
+  return m[1] ? -n : n;
+}
+function geaDlqParsear(lineas, nombre) {
+  var r = { cuenta: null, mes: null, items: [], avisos: [] };
+  var fn = /DLQ\s*(\d{4})\s*([PG])\s*(20\d{2})(0[1-9]|1[0-2])/i.exec(String(nombre || ""));
+  if (fn) { r.cuenta = fn[1] + fn[2].toUpperCase(); r.mes = fn[3] + "-" + fn[4]; }
+  var texto = lineas.join("\n");
+  if (!r.cuenta) r.cuenta = /CEOT\s*TRAUMATOLOG/i.test(texto) ? "9042P" : (/^\s*ART\b/im.test(texto) ? "9008G" : null);
+  lineas.some(function (l) {
+    var m = /^([a-z]+)\s*(20\d{2})$/i.exec(geaSinTildes(l).trim());
+    var i = m ? GEA_MESES_MIN.indexOf(m[1].toLowerCase()) : -1;
+    if (i >= 0) { r.mes = m[2] + "-" + ("0" + (i + 1)).slice(-2); return true; }
+    return false;
+  });
+  // Renglones con importe: { lbl, imp }.
+  var e = [];
+  lineas.forEach(function (l) {
+    var imp = geaPesos(l);
+    if (imp === null) return;
+    e.push({ lbl: l.slice(0, l.indexOf("$")).replace(/[\d.,%\s]+$/, "").trim(), imp: imp });
+  });
+  var desde = 0;
+  e.some(function (x, i) { if (/impuestos/i.test(x.lbl)) { desde = i + 1; return true; } return false; });
+  var i0 = -1;
+  for (var i = desde; i < e.length - 1; i++) if (!e[i].lbl && !e[i + 1].lbl && Math.abs(e[i].imp - e[i + 1].imp) < 0.005) { i0 = i; break; }
+  if (i0 < 0 || i0 + 4 >= e.length) { r.error = "No encontré el detalle del monto final a cobrar."; return r; }
+  r.saldoMes = e[i0].imp;
+  r.saldoAnterior = e[i0 + 2].imp;
+  r.tesoreria = e[i0 + 3].imp;
+  r.cobertura = -e[i0 + 4].imp;
+  var j = i0 + 5;
+  for (; j < e.length && e[j].lbl; j++) r.items.push({ c: e[j].lbl, imp: -e[j].imp });
+  r.saldoFinal = j < e.length ? e[j].imp : null;
+  r.compra = 0; r.torre = 0; r.expensas = 0; r.otros = [];
+  r.items.forEach(function (it) {
+    var k = geaSinTildes(it.c).toLowerCase().replace(/\s+/g, "");
+    if (/compraequipo/.test(k)) r.compra += it.imp;
+    else if (/torre/.test(k)) r.torre += it.imp;
+    else if (/expensa/.test(k)) r.expensas += it.imp;
+    else r.otros.push(it);
+  });
+  var suma = r.items.reduce(function (s, it) { return s + it.imp; }, 0);
+  if (Math.abs(suma - r.cobertura) > 1) r.avisos.push("los renglones suman " + geaFmt(suma) + " y la cobertura de egresos dice " + geaFmt(r.cobertura));
+  return r;
+}
+async function geaDlqLeer(data, nombre) {
+  if (!window.pdfjsLib) throw new Error("pdf.js no está disponible — recargá la página");
+  var pdf = await pdfjsLib.getDocument({ data: data }).promise, lineas = [];
+  for (var p = 1; p <= pdf.numPages; p++) lineas = lineas.concat(geaPdfLineas((await (await pdf.getPage(p)).getTextContent()).items));
+  return geaDlqParsear(lineas, nombre);
+}
+// Item de la vista previa para un PDF de la clínica.
+function geaDlqItem(nombre, r) {
+  var it = { nombre: nombre, mes: r.mes, incluir: true, dlq: r, formato: "Detalle liq. clínica " + (r.cuenta || "?") };
+  if (r.error) { it.error = r.error; it.incluir = false; }
+  else if (r.cuenta !== "9042P") {
+    it.incluir = false;
+    it.error = r.items.length ? "Cuenta " + r.cuenta + ": tiene descuentos (" + r.items.map(function (x) { return x.c; }).join(", ") + ") pero solo se usa la cuenta CEOT 9042." : "Cuenta ART (9008): no tiene descuentos de la torre, no hace falta.";
+  }
+  return it;
+}
+// Qué se cargó en el panel como gasto de la torre (historial "Gasto vs.
+// recuperado"): la liquidación del mes M se reparte en el período M+1.
+function geaPanelTorre(ym) {
+  if (typeof periodoIdDe !== "function") return null;
+  var s = geaYmMas(ym, 1), id = periodoIdDe(parseInt(s.slice(0, 4), 10), parseInt(s.slice(5), 10) - 1);
+  if (!id) return null;
+  var h = null;
+  try { h = JSON.parse(localStorage.getItem("ceot_gasto_equipo_hist") || "null"); } catch (e) {}
+  var x = h && h[id];
+  return x ? { id: id, gasto: x.gasto || 0 } : { id: id, gasto: null };
+}
+// Entre quiénes se reparte la cuota en el panel (plantilla de "Otros gastos").
+function geaTorreSocios() {
+  var lista = null;
+  try { lista = JSON.parse(localStorage.getItem("ceot_gastos_extra_default") || "null"); } catch (e) {}
+  if (!lista && typeof GASTOS_EXTRA_DEFAULT !== "undefined") lista = GASTOS_EXTRA_DEFAULT;
+  var g = (lista || []).filter(function (x) { return /compra/i.test(x.concepto || "") && x.socios && x.socios.length; })[0];
+  return g ? g.socios.slice() : GEA_DUENOS.slice();
+}
+
 var geaTraumato = [];   // en memoria: [{ nombre, ym, grupos }]
 
 // ── Carga de archivos ───────────────────────────────────────────────────
@@ -463,6 +650,12 @@ async function geaElegirArchivos(input) {
   var lista = [];
   for (var i = 0; i < files.length; i++) {
     var f = files[i], it = { nombre: f.name, mes: geaMesDeNombre(f.name), incluir: true };
+    if (/\.pdf$/i.test(f.name)) {
+      try { it = geaDlqItem(f.name, await geaDlqLeer(await f.arrayBuffer(), f.name)); }
+      catch (e) { it.error = "No se pudo leer el PDF: " + e.message; it.incluir = false; }
+      lista.push(it);
+      continue;
+    }
     try {
       var r = geaInterpretar(f.name, await geaLeerUno(f));
       for (var k in r) it[k] = r[k];
@@ -480,16 +673,23 @@ function geaPrevCancelar() { geaPreview = null; renderGastoEquipoAnual(geaAnio);
 function geaPrevConfirmar() {
   if (!geaPreview) return;
   var usar = geaPreview.filter(function (a) { return a.incluir && a.mes && a.regs && a.regs.length; });
-  if (!usar.length) { alert("No hay archivos para cargar (revisá que tengan mes)."); return; }
+  var pdfs = geaPreview.filter(function (a) { return a.incluir && a.mes && a.dlq && !a.error; });
+  if (!usar.length && !pdfs.length) { alert("No hay archivos para cargar (revisá que tengan mes)."); return; }
   var meses = geaArmarMeses(usar), d = geaLoad(), hoy = new Date().toISOString().slice(0, 10);
+  if (!d.dlq) d.dlq = {};
+  pdfs.forEach(function (a) {
+    var r = a.dlq;
+    d.dlq[a.mes] = { compra: r.compra, torre: r.torre, expensas: r.expensas, otros: r.otros, cobertura: r.cobertura,
+      saldoAnterior: r.saldoAnterior, saldoFinal: r.saldoFinal, avisos: r.avisos, archivo: a.nombre, cargado: hoy };
+  });
   Object.keys(meses).forEach(function (ym) {
-    var m = meses[ym];
-    d.meses[ym] = { ge: m.ge, hon: m.hon, artros: m.artros.map(geaArtroGuardable), archivos: m.archivos, ignorados: m.ignorados,
-      cobertura: m.cobertura, conArt: m.conArt, cargado: hoy };
+    var n = meses[ym], o = geaPartes(d.meses[ym]);
+    var guardable = function (x) { if (x) x.artros = (x.artros || []).map(geaArtroGuardable); return x; };
+    d.meses[ym] = { prof: geaUnirProf(o.prof, guardable(n.prof)), art: guardable(n.art) || o.art, cargado: hoy };
   });
   geaSave();
   geaPreview = null;
-  var anios = Object.keys(meses).map(function (ym) { return ym.slice(0, 4); }).sort();
+  var anios = Object.keys(meses).concat(pdfs.map(function (a) { return a.mes; })).map(function (ym) { return ym.slice(0, 4); }).sort();
   renderGastoEquipoAnual(anios.indexOf(String(geaAnio)) >= 0 ? geaAnio : anios[anios.length - 1]);
 }
 function geaBorrarMes(ym) {
@@ -532,6 +732,7 @@ function geaPreviewHtml() {
     var neto = 0, artros = 0;
     (a.regs || []).forEach(function (r) { if (r.tipo === "GE") neto += r.imp; else if (r.tipo === "DEBGE") neto -= r.imp; });
     if (a.regs && a.regs.length) artros = geaResumir(a.regs).artros.length;
+    var impTxt = a.error ? '—' : a.dlq ? 'cuota torre ' + geaFmt(a.dlq.compra) + (a.dlq.torre ? ' + ' + geaFmt(a.dlq.torre) : '') : geaFmt(neto);
     var opts = '<option value="">— elegí el mes —</option>';
     for (var y = 2025; y <= new Date().getFullYear() + 1; y++) for (var m = 1; m <= 12; m++) {
       var ym = y + "-" + ("0" + m).slice(-2);
@@ -542,14 +743,14 @@ function geaPreviewHtml() {
       + '<td style="text-align:left">' + geaEsc(a.nombre) + (a.error ? '<div style="font-size:.64rem;color:#b13a2c">' + geaEsc(a.error) + '</div>' : '') + '</td>'
       + '<td><select onchange="geaPrevMes(' + i + ',this.value)" style="font-size:.7rem">' + opts + '</select></td>'
       + '<td style="text-align:left">' + geaEsc(a.formato || "") + (a.prof && !a.art ? ' · ' + geaEsc(a.prof) : '') + '</td>'
-      + '<td class="ipt-num">' + (a.error ? '—' : geaFmt(neto)) + '</td>'
-      + '<td class="ipt-num">' + (a.error ? '—' : artros) + '</td></tr>';
+      + '<td class="ipt-num">' + impTxt + '</td>'
+      + '<td class="ipt-num">' + (a.error || a.dlq ? '—' : artros) + '</td></tr>';
   }).join("");
   var ok = geaPreview.filter(function (a) { return a.incluir && a.mes; }).length;
   return '<div style="' + GEA_CARD + ';border-color:#1f3a2e">'
     + '<div style="font-weight:800;font-size:.85rem;margin-bottom:4px">Revisá antes de cargar (' + geaPreview.length + ' archivos)</div>'
-    + '<div style="font-size:.7rem;' + GEA_DIM + ';margin-bottom:8px">El mes es el de la liquidación (el del nombre del archivo). Por cada mes se usa el archivo de <b>profesionales</b> más completo; si no hay, se suman los de cada médico. El de ART va aparte. Cargar un mes reemplaza lo que había de ese mes. No toca nada más del panel.</div>'
-    + '<div class="adm-table-wrap" style="max-height:340px;overflow:auto"><table class="adm-table"><thead><tr><th></th><th style="text-align:left">Archivo</th><th>Mes</th><th style="text-align:left">Tipo</th><th>Gasto de equipo neto</th><th>Artroscopías</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
+    + '<div style="font-size:.7rem;' + GEA_DIM + ';margin-bottom:8px">El mes es el de la liquidación (el del nombre del archivo). Por cada mes se usa el archivo de <b>profesionales</b> más completo; si no hay, se suman los de cada médico. El de ART va aparte. Un archivo de profesionales completo reemplaza al que había de ese mes; el de ART, el de un médico o el PDF de la clínica se suman sin borrar lo demás. No toca nada más del panel.</div>'
+    + '<div class="adm-table-wrap" style="max-height:340px;overflow:auto"><table class="adm-table"><thead><tr><th></th><th style="text-align:left">Archivo</th><th>Mes</th><th style="text-align:left">Tipo</th><th>Importe</th><th>Artroscopías</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
     + '<div style="display:flex;gap:8px;margin-top:10px"><button onclick="geaPrevConfirmar()" style="' + GEA_BTN + ';background:#1f3a2e;color:#fff;border-color:#1f3a2e">Cargar ' + ok + ' archivo' + (ok === 1 ? '' : 's') + '</button>'
     + '<button onclick="geaPrevCancelar()" style="' + GEA_BTN + '">Cancelar</button></div></div>';
 }
@@ -570,25 +771,21 @@ function renderGastoEquipoAnual(anio) {
     + '<div class="adm-sec-title" style="margin:0;border:none;padding:0;color:var(--co-ink,#20241f);opacity:.9">⚙ Gastos de equipo — informe anual</div>'
     + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
     + '<select onchange="renderGastoEquipoAnual(this.value)" style="' + GEA_BTN + '">' + listaAnios.map(function (a) { return '<option value="' + a + '"' + (String(a) === String(anio) ? " selected" : "") + '>' + a + '</option>'; }).join("") + '</select>'
-    + '<label style="' + GEA_BTN + '">⬆ Cargar liquidaciones<input type="file" multiple accept=".txt,.csv,.xlsx,.xls" style="display:none" onchange="geaElegirArchivos(this)"></label>'
+    + '<label style="' + GEA_BTN + ';background:#1f3a2e;color:#fff;border-color:#1f3a2e">⬆ Subir archivos<input type="file" multiple accept=".txt,.csv,.xlsx,.xls,.pdf" style="display:none" onchange="geaElegirArchivos(this)"></label>'
     + '<button onclick="abrirSdVista(\'gastoequipo\')" style="' + GEA_BTN + '">Gasto vs. recuperado (Storz)</button>'
     + '</div></div>'
     + '<div style="font-size:.72rem;' + GEA_DIM + ';margin-bottom:10px">Lo que entró por <b>gastos de equipo</b> (GAS. EQUIPO menos DEB. GASTOS) según las liquidaciones de Colón, por mes de liquidación. '
-    + 'Dueños de equipo: Trivellini, Corelich y Deganutti. Subí los archivos de liquidación de cualquier mes (txt, xlsx o csv, varios a la vez).</div>';
+    + 'Dueños de equipo: Trivellini, Corelich y Deganutti. Con <b>⬆ Subir archivos</b> podés subir, de cualquier mes y varios a la vez: la liquidación de profesionales (txt, xlsx o csv), los de cada médico, el de ART y el Detalle de liquidación de la clínica (PDF DLQ9042P…, para la torre). Subir un archivo suelto completa el mes sin borrar lo que ya estaba.</div>';
 
   if (geaPreview) h += geaPreviewHtml();
 
   var c = geaCalcAnio(anio);
+  h += geaFaltantesHtml(c);
   if (!c.meses.length) {
-    h += '<div style="' + GEA_CARD + ';font-size:.8rem">Todavía no hay liquidaciones de ' + anio + ' cargadas. Tocá <b>⬆ Cargar liquidaciones</b> y elegí los archivos (profesionales, ART o los de cada médico).</div></div>';
+    h += '<div style="' + GEA_CARD + ';font-size:.8rem">Todavía no hay liquidaciones de ' + anio + ' cargadas. Tocá <b>⬆ Subir archivos</b> y elegí los archivos (profesionales, ART o los de cada médico).</div>'
+      + geaTorreHtml(c) + '</div>';
     document.getElementById("adm-content").innerHTML = h;
     return;
-  }
-
-  if (c.faltan.length || c.avisos.length) {
-    h += '<div style="margin-top:4px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.12);font-size:.72rem;color:#92610f">⚠ '
-      + (c.faltan.length ? 'Faltan liquidaciones: <b>' + c.faltan.map(geaYmCorto).join(", ") + '</b>. ' : '')
-      + c.avisos.map(geaEsc).join(" · ") + '</div>';
   }
 
   var rango = geaYmCorto(c.meses[0]) + (c.meses.length > 1 ? " a " + geaYmCorto(c.meses[c.meses.length - 1]) : "");
@@ -643,6 +840,8 @@ function renderGastoEquipoAnual(anio) {
     + '</tbody></table></div>'
     + '<div style="font-size:.68rem;' + GEA_DIM + ';margin-top:6px">Promedio mensual de lo que aportan los que no son dueños: <b>' + geaFmt(c.tot.ajenos / c.meses.length) + '</b> por mes.</div></div>';
 
+  h += geaTorreHtml(c);
+
   // Facturación de los dueños
   h += '<div style="' + GEA_CARD + '"><div style="font-weight:800;font-size:.82rem;margin-bottom:6px">Facturación de los dueños de equipo en ' + anio + '</div>'
     + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th style="text-align:left">Dueño</th><th>Honorarios (neto de débitos)</th><th>Gasto de equipo propio</th><th>Total facturado</th></tr></thead><tbody>'
@@ -657,7 +856,7 @@ function renderGastoEquipoAnual(anio) {
   // Meses cargados
   h += '<details style="' + GEA_CARD + '"><summary style="cursor:pointer;font-weight:800;font-size:.8rem">Meses cargados (' + Object.keys(d.meses).length + ')</summary>'
     + '<div style="margin-top:6px">' + Object.keys(d.meses).sort().reverse().map(function (ym) {
-        var m = d.meses[ym];
+        var m = geaMes(ym);
         return '<div style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--co-line,#d9d0b8);font-size:.7rem">'
           + '<b style="min-width:64px">' + geaYmCorto(ym) + '</b><span style="flex:1">' + (m.archivos || []).map(geaEsc).join(", ")
           + (m.cobertura !== "completo" ? ' <span style="color:#92610f">(solo por médico)</span>' : '')
@@ -667,6 +866,86 @@ function renderGastoEquipoAnual(anio) {
 
   h += '</div>';
   document.getElementById("adm-content").innerHTML = h;
+}
+
+// Tabla "Qué falta subir": por mes, qué archivos están cargados.
+function geaFaltantesHtml(c) {
+  if (!c.estado.length) return "";
+  var ok = '<span style="color:#16a34a;font-weight:800">✓</span>';
+  var no = function (esperado) { return esperado ? '<b style="color:#b13a2c">falta</b>' : '<span style="' + GEA_DIM + '">—</span>'; };
+  var pend = c.estado.filter(function (e) { return e.esperado && (e.prof !== "completo" || !e.art || !e.dlq); }).length;
+  var filas = c.estado.map(function (e) {
+    var prof = e.prof === "completo" ? ok : e.prof ? '<span style="color:#92610f;font-weight:700">solo por médico</span>' : no(e.esperado);
+    return '<tr><td style="text-align:left;white-space:nowrap">' + geaYmNombre(e.ym) + (e.esperado ? '' : ' <span style="' + GEA_DIM + ';font-size:.62rem">(todavía no sale)</span>') + '</td>'
+      + '<td>' + prof + '</td><td>' + (e.art ? ok : no(e.esperado)) + '</td><td>' + (e.dlq ? ok : no(e.esperado)) + '</td></tr>';
+  }).join("");
+  return '<details style="' + GEA_CARD + (pend ? ';border-color:#d9a441' : '') + '"' + (pend ? ' open' : '') + '><summary style="cursor:pointer;font-weight:800;font-size:.8rem">'
+    + (pend ? '⚠ Qué falta subir de ' + c.anio + ' (' + pend + ' mes' + (pend === 1 ? '' : 'es') + ' incompleto' + (pend === 1 ? '' : 's') + ')' : '✓ Archivos de ' + c.anio + ' completos') + '</summary>'
+    + '<div style="font-size:.68rem;' + GEA_DIM + ';margin:6px 0">Mes de la liquidación (sale ~el 20 del mes siguiente). Para completar un mes, subí solo el archivo que falta con <b>⬆ Subir archivos</b>: se suma a lo que ya está. '
+    + 'Profesionales = "profesionales&lt;AAAAMM&gt;.txt" (o el xlsx/csv con todos); ART = "art&lt;AAAAMM&gt;.csv"; Clínica = "DLQ9042P&lt;AAAAMM&gt;.pdf" (Buzón → Liquidación Clínica → Detalle de liquidación).</div>'
+    + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th style="text-align:left">Liquidación</th><th>Profesionales</th><th>ART</th><th>Detalle clínica (torre)</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
+    + '<label style="' + GEA_BTN + ';display:inline-block;margin-top:8px;background:#1f3a2e;color:#fff;border-color:#1f3a2e">⬆ Subir lo que falta<input type="file" multiple accept=".txt,.csv,.xlsx,.xls,.pdf" style="display:none" onchange="geaElegirArchivos(this)"></label>'
+    + '</details>';
+}
+
+// Sección "La torre": cuotas que descontó la clínica y quién las puso.
+function geaTorreHtml(c) {
+  var d = geaLoad(), dlq = d.dlq || {};
+  var meses = Object.keys(dlq).sort();
+  var h = '<div style="' + GEA_CARD + '"><div style="font-weight:800;font-size:.82rem;margin-bottom:4px">La torre (compra equipo de laparoscopía, Storz)</div>';
+  if (!meses.length) return h + '<div style="font-size:.72rem;' + GEA_DIM + '">Subí los PDF "Detalle de liquidación" de la cuenta CEOT (DLQ9042P&lt;AAAAMM&gt;.pdf, del Buzón → Liquidación Clínica) con <b>⬆ Subir archivos</b>: de ahí salen las cuotas que descontó la clínica.</div></div>';
+  var socios = geaTorreSocios(), n = socios.length || 1;
+  var tot = { compra: 0, torre: 0, exp: 0 }, cuotas = [];
+  meses.forEach(function (ym) { var x = dlq[ym]; tot.compra += x.compra || 0; tot.torre += x.torre || 0; tot.exp += x.expensas || 0; if (x.compra > 0) cuotas.push(ym); });
+  var pagado = tot.compra + tot.torre;
+  var primera = cuotas[0], ultima = cuotas[cuotas.length - 1];
+  // Meses sin cuota entre la primera y la última que hay cargadas.
+  var huecos = [];
+  if (primera) for (var ym = primera; ym < ultima; ym = geaYmMas(ym, 1)) if (!dlq[ym] || !(dlq[ym].compra > 0)) huecos.push(ym);
+  var filas = meses.map(function (ym) {
+    var x = dlq[ym], t = (x.compra || 0) + (x.torre || 0), pan = geaPanelTorre(ym), panTxt;
+    if (!pan) panTxt = '<span style="' + GEA_DIM + '">—</span>';
+    else if (pan.gasto === null) panTxt = '<span style="' + GEA_DIM + '" title="' + geaEsc(periodoNombre(pan.id)) + '">no cargado</span>';
+    else panTxt = '<span title="período ' + geaEsc(periodoNombre(pan.id)) + '" style="' + (Math.abs(pan.gasto - t) < 1 ? 'color:#16a34a' : 'color:#b13a2c;font-weight:700') + '">' + geaFmt(pan.gasto) + (Math.abs(pan.gasto - t) < 1 ? ' ✓' : '') + '</span>';
+    var notas = [];
+    if (!(x.compra > 0)) notas.push(!primera || ym < primera ? "antes de la primera cuota" : ym > ultima ? "sin cuota" : "la clínica no descontó cuota este mes");
+    (x.otros || []).forEach(function (o) { notas.push(o.c + " " + geaFmt(o.imp)); });
+    (x.avisos || []).forEach(function (a) { notas.push("⚠ " + a); });
+    return '<tr><td style="text-align:left;white-space:nowrap" title="' + geaEsc(x.archivo || "") + '">' + geaYmCorto(ym) + '</td>'
+      + '<td class="ipt-num">' + (x.compra ? geaFmt(x.compra) : '—') + '</td><td class="ipt-num">' + (x.torre ? geaFmt(x.torre) : '—') + '</td>'
+      + '<td class="ipt-num" style="font-weight:800">' + (t ? geaFmt(t) : '—') + '</td><td class="ipt-num">' + (t ? geaFmt(t / n) : '—') + '</td>'
+      + '<td class="ipt-num">' + panTxt + '</td><td class="ipt-num" style="' + GEA_DIM + '">' + (x.expensas ? geaFmt(x.expensas) : '—') + '</td>'
+      + '<td style="text-align:left;font-size:.64rem;' + GEA_DIM + '">' + geaEsc(notas.join(" · ")) + '</td>'
+      + '<td><a href="javascript:void(0)" onclick="geaBorrarDlq(\'' + ym + '\')" style="color:#b13a2c;font-size:.64rem">borrar</a></td></tr>';
+  }).join("");
+  // ¿Alcanza lo de los que no son dueños para la cuota? (contra la última cuota)
+  var promCuota = ultima ? dlq[ultima].compra + (dlq[ultima].torre || 0) : 0;
+  var promAjenos = c.meses.length ? c.tot.ajenos / c.meses.length : 0;
+  var cubre = promCuota ? promAjenos / promCuota : 0;
+  h += '<div style="font-size:.68rem;' + GEA_DIM + ';margin-bottom:8px">La Clínica Colón la cobra <b>descontándola de la liquidación de la cuenta CEOT (9042)</b>, en "Cobertura de egresos" del Detalle de liquidación: '
+    + '"Compra Equipo Laparoscopía" es la cuota y "Gastos Torre Laparoscopía" un gasto fijo. En el panel, esos dos importes se cargan cada mes en "Otros gastos del mes" del importador y se descuentan '
+    + '<b>en partes iguales a ' + socios.map(geaNombre).join(", ") + '</b> de sus cheques Colón. Como cada uno pone lo mismo, entre ellos no hay nada que devolverse; '
+    + 'si más adelante la torre se paga con el fondo de lo que aportan los que no son dueños, a cada uno le corresponde recuperar lo que puso.</div>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
+    + geaKpi("Pagado de la torre", geaFmt(pagado), cuotas.length + " cuota" + (cuotas.length === 1 ? "" : "s") + (primera ? " · " + geaYmCorto(primera) + " a " + geaYmCorto(ultima) : ""), "#1f3a2e")
+    + geaKpi("Puso cada dueño", geaFmt(pagado / n), "1/" + n + " cada uno")
+    + (promCuota ? geaKpi("Última cuota (" + geaYmCorto(ultima) + ")", geaFmt(promCuota), "cuota + gasto torre") : "")
+    + (promCuota && promAjenos ? geaKpi("Lo de los no dueños cubre", Math.round(cubre * 100) + "% de la cuota", "aportan " + geaFmt(promAjenos) + " por mes en " + c.anio, cubre >= 1 ? "#16a34a" : "#92610f") : "")
+    + '</div>'
+    + (huecos.length ? '<div style="font-size:.68rem;color:#92610f;margin-bottom:6px">⚠ Sin cuota descontada en ' + huecos.map(geaYmCorto).join(", ") + ' (o falta subir ese PDF). Conviene preguntarle a la clínica si esa cuota se cobra más adelante.</div>' : '')
+    + '<div class="adm-table-wrap" style="overflow:auto"><table class="adm-table"><thead><tr><th style="text-align:left">Liquidación</th><th>Cuota (compra equipo)</th><th>Gasto torre</th><th>Total torre</th><th>Cada dueño (÷' + n + ')</th>'
+    + '<th title="Gasto cargado en el historial Gasto vs. recuperado (Storz), en el período en que se reparte esa liquidación">Cargado en el panel</th><th title="También lo descuenta la clínica, pero no es de la torre">Expensas (no es torre)</th><th style="text-align:left">Notas</th><th></th></tr></thead><tbody>'
+    + filas
+    + '<tr style="border-top:2px solid #1f3a2e;font-weight:800"><td style="text-align:left">TOTAL</td><td class="ipt-num">' + geaFmt(tot.compra) + '</td><td class="ipt-num">' + geaFmt(tot.torre) + '</td><td class="ipt-num">' + geaFmt(pagado) + '</td><td class="ipt-num">' + geaFmt(pagado / n) + '</td><td></td><td class="ipt-num" style="' + GEA_DIM + '">' + geaFmt(tot.exp) + '</td><td></td><td></td></tr>'
+    + '</tbody></table></div>'
+    + '<div style="font-size:.64rem;' + GEA_DIM + ';margin-top:5px">El precio total de la torre, la cantidad de cuotas y si hubo un anticipo no figuran en estos PDF: con esos datos se puede calcular cuánto falta.</div></div>';
+  return h;
+}
+function geaBorrarDlq(ym) {
+  if (!confirm("¿Borrar el Detalle de liquidación de " + geaYmNombre(ym) + "?")) return;
+  delete (geaLoad().dlq || {})[ym];
+  geaSave();
+  renderGastoEquipoAnual(geaAnio);
 }
 
 function geaControlHtml() {
