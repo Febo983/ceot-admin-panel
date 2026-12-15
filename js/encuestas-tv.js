@@ -538,7 +538,7 @@ function abrirEncuestasTv() {
     + '<button id="encTvBtnSala" onclick="encTvToggle(\'sala\')">🛋 Sala de espera</button>'
     + '<button id="encTvBtnSonido" onclick="encTvToggle(\'sonido\')">🔕 Sonido</button>'
     + '<button onclick="encTvPantallaCompleta()" title="Pantalla completa">⛶</button>'
-    + (window.ENC_TV_APARTE ? "" : '<button onclick="abrirEncuestasTvAparte()" title="Abrir como módulo aparte (en otra pestaña, para dejar en la TV)">↗</button>'
+    + (window.ENC_TV_APARTE ? "" : '<button onclick="abrirEncuestasTvAparte()" title="Abrir aparte en otra pestaña, para dejar en la TV">📺 Abrir en la TV ↗</button>'
       + '<button onclick="cerrarEncuestasTv()" title="Cerrar (Esc)">✕</button>')
     + "</div></div>"
     + '<div class="enc-tv-main">'
