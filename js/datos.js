@@ -929,6 +929,18 @@ function prestamoPeriodoParse(pid, anio) {
 // Plan = { desde: período de la cuota 1, cuotas, paga: {APELLIDO: total},
 //          recibe: {APELLIDO: total}, creado }.
 var REINTEGRO_TORRE_KEY = "ceot_reintegro_torre";
+// Plan acordado (Marcelo, 15/12/2026): 3 cuotas desde enero 2027. A cada uno
+// de los 7 socios se le devuelve $1.958.509 y a Garmendia $269.621 (lo que
+// puso cada uno de las cuotas de dic/2025 a oct/2026); el total lo pagan los
+// 3 dueños en partes iguales. Rige mientras no se guarde otro plan desde la
+// pantalla (lo guardado, incluso "Borrar plan", manda sobre esto).
+var REINTEGRO_TORRE_BASE = {
+  desde: "enero2027", cuotas: 3,
+  paga: { CORELICH: 4659728, TRIVELLINI: 4659728, DEGANUTTI: 4659728 },
+  recibe: { BRUNI: 1958509, "DE LA COLINA": 1958509, LABAYEN: 1958509, LEON: 1958509, MAZZOLA: 1958509,
+            PERLASCO: 1958509, SOULE: 1958509, GARMENDIA: 269621 },
+  creado: "2026-12-15"
+};
 var REINTEGRO_TORRE = null;
 function reintegroTorreNormalizar(p) {
   if (!p || !p.desde || !(Number(p.cuotas) >= 1) || !p.paga || !p.recibe) return null;
@@ -938,7 +950,10 @@ function reintegroTorreNormalizar(p) {
   return out;
 }
 function reintegroTorreLeerLocal() {
-  try { REINTEGRO_TORRE = reintegroTorreNormalizar(JSON.parse(localStorage.getItem(REINTEGRO_TORRE_KEY) || "null")); } catch (e) { REINTEGRO_TORRE = null; }
+  var raw = null;
+  try { raw = localStorage.getItem(REINTEGRO_TORRE_KEY); } catch (e) {}
+  if (raw === null) { REINTEGRO_TORRE = reintegroTorreNormalizar(REINTEGRO_TORRE_BASE); return; }
+  try { REINTEGRO_TORRE = reintegroTorreNormalizar(JSON.parse(raw)); } catch (e) { REINTEGRO_TORRE = null; }
 }
 // plan = null borra el plan (se guarda vacío para que se borre en todos lados).
 function reintegroTorreGuardar(plan) {
