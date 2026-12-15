@@ -33,6 +33,9 @@ function impIrPaso(n) {
     if (el) el.style.display = (k === n) ? '' : 'none';
   });
   var enGD = n === 'GD';
+  if (!enGD) gdDesdeMenu = false;
+  var vb = document.getElementById('gdVolverBtn');
+  if (vb) vb.textContent = gdDesdeMenu ? '◂ Cerrar' : '◂ Volver a la importación';
   ['impPasos', 'impCargaBar', 'impGdLink'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el) el.style.display = enGD ? 'none' : '';
@@ -40,6 +43,23 @@ function impIrPaso(n) {
   impPasosActualizar();
   var ov = document.getElementById('importModal');
   if (ov) ov.scrollTop = 0;
+}
+
+// Gasto a destiempo desde el menú lateral (pedido de Marcelo, 15/12/2026:
+// "me sirve que sea más visual"). Abre el importador directo en esa pantalla;
+// como no se vino de la importación, "Volver" cierra en vez de ir al paso 1.
+var gdDesdeMenu = false;
+
+function abrirGastoDestiempo() {
+  if (typeof cerrarAdmSidenav === 'function') cerrarAdmSidenav();
+  abrirImportModal();
+  gdDesdeMenu = true;
+  impIrPaso('GD');
+}
+
+function gdVolver() {
+  if (gdDesdeMenu) { cerrarImportModal(); return; }
+  impIrPaso(impPasoPrevio);
 }
 
 // ── Estado de cada paso ──────────────────────────────────────────────
