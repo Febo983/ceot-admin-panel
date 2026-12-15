@@ -364,7 +364,10 @@ function bzLiqMesLargo(per) { return bzMesLargo(String(per).slice(0, 4) + "-" + 
 // Lo leído se guarda en este navegador con la "firma" de cada archivo (fecha de
 // proceso + tamaño): si la clínica reemplaza el PDF de un mes, se vuelve a leer.
 var BZ_RES_KEY = "ceot_bz_resumen_liq";
-var bzResCorriendo = false, bzResEstado = "", bzResAbierto = "";
+var bzResCorriendo = false, bzResEstado = "", bzResAbierto = "", bzResDlaSync = false;
+// El detalle ampliado (DLA) NO se guarda acá: va al registro del CPSM (ceot_dla, de dla.js),
+// que se sincroniza entre dispositivos. Este caché solo guarda los DLQ y los errores de lectura.
+function bzResDla() { return typeof dlaCargar === "function" ? dlaCargar() : {}; }
 function bzResCache() { try { return JSON.parse(localStorage.getItem(BZ_RES_KEY) || "{}") || {}; } catch (e) { return {}; } }
 function bzResGuardar(o) { try { localStorage.setItem(BZ_RES_KEY, JSON.stringify(o)); } catch (e) {} }
 // Al corregir un lector se sube su versión acá: lo leído con el anterior se vuelve a leer.
@@ -392,19 +395,33 @@ async function bzResLeer(l) {
 // Lee los PDF que falten o hayan cambiado; va repintando la tabla a medida que avanza.
 async function bzResActualizar() {
   if (bzResCorriendo || !buzonDatos) return;
-  var arch = bzResArchivos(), cache = bzResCache(), pend = [];
-  Object.keys(arch).forEach(function (per) {
-    ["dla", "dlq"].forEach(function (t) {
-      var l = arch[per][t], c = cache[per] && cache[per][t];
-      if (l && (!c || c.firma !== bzResFirma(l))) pend.push(l);
+  var compartido = typeof dlaDesactualizado === "function" && typeof dlaGuardar === "function";
+  if (compartido && !bzResDlaSync && typeof syncPull === "function") {
+    // Primero lo que ya tienen guardado los otros dispositivos, para no pisarlo ni volver a bajarlo.
+    bzResCorriendo = true; bzResEstado = "Buscando los honorarios ya guardados…"; bzResRepintar();
+    await new Promise(function (ok) {
+      var listo = false, fin = function () { if (!listo) { listo = true; ok(); } };
+      syncPull(DLA_K, null, null, fin);
+      setTimeout(fin, 6000);
     });
+    bzResDlaSync = true; bzResCorriendo = false; bzResEstado = "";
+  }
+  var arch = bzResArchivos(), cache = bzResCache(), pend = [];
+  if (compartido) bzResMigrarDla(arch, cache);
+  var R = bzResDla();
+  Object.keys(arch).forEach(function (per) {
+    var l = arch[per].dla, c = cache[per] && cache[per].dla;
+    // Un ampliado que no se pudo leer no se reintenta hasta que la clínica lo cambie.
+    if (l && compartido && dlaDesactualizado(R[per], l) && !(c && c.error && c.firma === bzResFirma(l))) pend.push(l);
+    l = arch[per].dlq; c = cache[per] && cache[per].dlq;
+    if (l && (!c || c.firma !== bzResFirma(l))) pend.push(l);
   });
   if (!pend.length) return;
   if (!window.pdfjsLib || typeof dlaLeerPdf !== "function" || typeof geaDlqLeer !== "function") {
     bzResEstado = "No se pueden leer los PDF (falta pdf.js): recargá la página."; bzResRepintar(); return;
   }
   bzResCorriendo = true;
-  var cortado = "";
+  var cortado = "", dlaCambio = false;
   pend.sort(function (a, b) { return a.per < b.per ? 1 : -1; });   // los meses más nuevos primero
   for (var i = 0; i < pend.length; i++) {
     var l = pend[i], t = l.tipo.toLowerCase();
@@ -415,9 +432,15 @@ async function bzResActualizar() {
       var f = await bzResLeer(l);
       if (t === "dla") {
         var d = await dlaLeerPdf(f.u8, f.name);
-        reg.campos = d.campos; reg.avisos = d.avisos.slice();
-        if (d.periodo && d.periodo !== l.per) reg.avisos.push("el PDF dice " + bzLiqMesLargo(d.periodo));
-        if (d.campos.honorarios === undefined && d.campos.bruta === undefined) reg.error = "no se pudo leer";
+        if (d.periodo && d.periodo !== l.per) d.avisos.push("el PDF dice " + bzLiqMesLargo(d.periodo));
+        if (d.campos.honorarios === undefined) reg.error = "no se pudo leer";
+        else {
+          var R2 = dlaCargar();   // releído recién: puede haber cambiado mientras se bajaba el PDF
+          R2[l.per] = dlaRegistroDeBuzon(d, f.name, l);
+          dlaGuardar(R2);
+          dlaCambio = true;
+          reg = null;   // guardado en el registro del CPSM; acá no queda nada
+        }
       } else {
         var r = await geaDlqLeer(f.u8, f.name);
         if (r.error) reg.error = r.error;
@@ -433,8 +456,10 @@ async function bzResActualizar() {
     }
     cache = bzResCache();
     var prev = cache[l.per] && cache[l.per][t];
-    // Un error de red no pisa lo que ya estaba leído; se reintenta en la próxima pasada.
-    if (!(reg.reintentar && prev && !prev.error)) {
+    if (!reg) {
+      if (prev) { delete cache[l.per][t]; bzResGuardar(cache); }
+    } else if (!(reg.reintentar && prev && !prev.error)) {
+      // Un error de red no pisa lo que ya estaba leído; se reintenta en la próxima pasada.
       if (reg.reintentar) reg.firma = "";
       (cache[l.per] = cache[l.per] || {})[t] = reg;
       bzResGuardar(cache);
@@ -442,7 +467,23 @@ async function bzResActualizar() {
   }
   bzResCorriendo = false;
   bzResEstado = cortado;
+  if (dlaCambio && typeof dlaAvisarCambios === "function") dlaAvisarCambios();
   bzResRepintar();
+}
+function bzResMigrarDla(arch, cache) {
+  var R = dlaCargar(), cambio = false, cambioCache = false;
+  Object.keys(cache).forEach(function (per) {
+    var c = cache[per].dla;
+    if (!c) return;
+    var l = arch[per] && arch[per].dla;
+    if (c.campos && !c.error && c.campos.honorarios !== undefined && l && c.firma === bzResFirma(l) && dlaDesactualizado(R[per], l)) {
+      R[per] = dlaRegistroDeBuzon({ campos: c.campos, avisos: c.avisos || [] }, l.tipo + l.cta + l.per + ".pdf", l);
+      cambio = true;
+    }
+    if (!c.error) { delete cache[per].dla; cambioCache = true; }
+  });
+  if (cambio) { dlaGuardar(R); if (typeof dlaAvisarCambios === "function") dlaAvisarCambios(); }
+  if (cambioCache) bzResGuardar(cache);
 }
 function bzResRepintar() {
   var box = document.getElementById("bzLiqResumen");
@@ -480,21 +521,22 @@ var BZ_RES_COLS = [
 
 function bzHtmlResumen() {
   var fmt = typeof dlaFmt === "function" ? dlaFmt : function (n) { return n == null ? "—" : String(n); };
-  var arch = bzResArchivos(), cache = bzResCache();
+  var arch = bzResArchivos(), cache = bzResCache(), R = bzResDla();
   var pers = Object.keys(arch).sort().reverse();
   var dim = "color:var(--co-ink-dim,#6b6a5a)", linea = "1px solid var(--co-line,#d9d0b8)";
   var h = '<div style="background:var(--co-card,#fbf8f0);border:' + linea + ';border-radius:10px;padding:10px 12px;margin-bottom:14px">'
     + '<div style="font-size:.9rem;font-weight:800">Resumen mes por mes · Individual CEOT (9042P)</div>'
-    + '<div style="font-size:.68rem;' + dim + ';margin:2px 0 8px">Del detalle ampliado: bruto, descuentos, honorarios y gastos de equipo. Del detalle de liquidación: cobertura de egresos (torre, expensas…) y saldo final a cobrar. Tocá un mes para ver el detalle.</div>';
+    + '<div style="font-size:.68rem;' + dim + ';margin:2px 0 8px">Del detalle ampliado: bruto, descuentos, honorarios y gastos de equipo (los mismos honorarios que usa el CPSM). Del detalle de liquidación: cobertura de egresos (torre, expensas…) y saldo final a cobrar. Tocá un mes para ver el detalle.</div>';
   if (bzResEstado) h += '<div style="font-size:.72rem;' + dim + ';margin-bottom:6px">' + bzEsc(bzResEstado) + '</div>';
   if (!pers.length) return h + '<div style="font-size:.76rem;' + dim + '">Todavía no hay detalles de liquidación de la cuenta CEOT en el buzón.</div></div>';
 
   // Datos de cada mes, ya combinados
   var filas = pers.map(function (per) {
     var c = cache[per] || {}, a = arch[per];
-    var dla = c.dla && c.dla.firma === bzResFirma(a.dla) ? c.dla : null;
+    var dla = R[per] || null;   // registro compartido con el CPSM (puede venir de un PDF cargado a mano)
+    var dlaErr = !dla && a.dla && c.dla && c.dla.error && c.dla.firma === bzResFirma(a.dla) ? c.dla.error : "";
     var dlq = c.dlq && c.dlq.firma === bzResFirma(a.dlq) ? c.dlq : null;
-    var C = dla && !dla.error ? dla.campos || {} : {};
+    var C = dla || {};
     var Q = dlq && !dlq.error ? dlq : {};
     var E = bzResEgresos(Q);
     var val = {};
@@ -504,13 +546,13 @@ function bzHtmlResumen() {
       if (typeof val[k] !== "number") val[k] = null;
     });
     var avisos = [];
-    if (!a.dla) avisos.push("falta el detalle ampliado"); else if (!dla) avisos.push("detalle ampliado sin leer todavía"); else if (dla.error) avisos.push("detalle ampliado: " + dla.error);
+    if (!dla) avisos.push(!a.dla ? "falta el detalle ampliado" : dlaErr ? "detalle ampliado: " + dlaErr : "detalle ampliado sin leer todavía");
     if (!a.dlq) avisos.push("falta el detalle de liquidación"); else if (!dlq) avisos.push("detalle de liquidación sin leer todavía"); else if (dlq.error) avisos.push("detalle de liquidación: " + dlq.error);
     [dla, dlq].forEach(function (x) { if (x && x.avisos) avisos = avisos.concat(x.avisos); });
     var vacio = Object.keys(val).every(function (k) { return val[k] == null; });
     var motivo = "";
     if (vacio) {
-      var sinLeer = (a.dla && !dla) || (a.dlq && !dlq);
+      var sinLeer = (a.dla && !dla && !dlaErr) || (a.dlq && !dlq);
       motivo = sinLeer && bzResCorriendo ? "Leyendo…" : avisos.join(" · ");
     }
     return { per: per, C: C, Q: Q, val: val, avisos: avisos, vacio: vacio, motivo: motivo };
