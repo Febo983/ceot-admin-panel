@@ -355,6 +355,161 @@ var BZ_LIQ_TIPOS = { FAC: "Factura al profesional", MCC: "Movimientos de cuenta 
 var BZ_LIQ_ORDEN = ["FAC", "DLQ", "DLA", "DPR", "MCC"];
 function bzLiqMesLargo(per) { return bzMesLargo(String(per).slice(0, 4) + "-" + String(per).slice(4)); }
 
+// ── Resumen mes por mes de la cuenta CEOT (9042P) ──────────────────
+// Pedido de Marcelo, 15/12/2026. Junta en una tabla los dos PDF de cada mes:
+//   · Detalle ampliado (DLA): bruto, descuentos, honorarios y gastos de equipo
+//     (lo lee dlaLeerPdf, de dla.js).
+//   · Detalle de liquidación (DLQ): cobertura de egresos (torre, expensas…) y el
+//     saldo final a cobrar (lo lee geaDlqLeer, de gasto-equipo-anual.js).
+// Lo leído se guarda en este navegador con la "firma" de cada archivo (fecha de
+// proceso + tamaño): si la clínica reemplaza el PDF de un mes, se vuelve a leer.
+var BZ_RES_KEY = "ceot_bz_resumen_liq";
+var bzResCorriendo = false, bzResEstado = "", bzResAbierto = "";
+function bzResCache() { try { return JSON.parse(localStorage.getItem(BZ_RES_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function bzResGuardar(o) { try { localStorage.setItem(BZ_RES_KEY, JSON.stringify(o)); } catch (e) {} }
+function bzResFirma(l) { return l ? (l.proc || "") + "|" + (l.bytes || "") : ""; }
+// { AAAAMM: { dla: item del buzón, dlq: item del buzón } } de la cuenta 9042P
+function bzResArchivos() {
+  var out = {};
+  (buzonDatos && buzonDatos.liq || []).forEach(function (l) {
+    if (l.cta !== "9042P" || (l.tipo !== "DLA" && l.tipo !== "DLQ")) return;
+    (out[l.per] = out[l.per] || {})[l.tipo.toLowerCase()] = l;
+  });
+  return out;
+}
+async function bzResLeer(l) {
+  var j = await bzPedir({ accion: "bzliq", id: l.per + "|" + l.cta + "|" + l.tipo });
+  var bin = atob(j.b64), u8 = new Uint8Array(bin.length);
+  for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  return { u8: u8, name: j.name || (l.tipo + l.cta + l.per + ".pdf") };
+}
+// Lee los PDF que falten o hayan cambiado; va repintando la tabla a medida que avanza.
+async function bzResActualizar() {
+  if (bzResCorriendo || !buzonDatos) return;
+  var arch = bzResArchivos(), cache = bzResCache(), pend = [];
+  Object.keys(arch).forEach(function (per) {
+    ["dla", "dlq"].forEach(function (t) {
+      var l = arch[per][t], c = cache[per] && cache[per][t];
+      if (l && (!c || c.firma !== bzResFirma(l))) pend.push(l);
+    });
+  });
+  if (!pend.length) return;
+  if (!window.pdfjsLib || typeof dlaLeerPdf !== "function" || typeof geaDlqLeer !== "function") {
+    bzResEstado = "No se pueden leer los PDF (falta pdf.js): recargá la página."; bzResRepintar(); return;
+  }
+  bzResCorriendo = true;
+  pend.sort(function (a, b) { return a.per < b.per ? 1 : -1; });   // los meses más nuevos primero
+  for (var i = 0; i < pend.length; i++) {
+    var l = pend[i], t = l.tipo.toLowerCase();
+    bzResEstado = "Leyendo " + (i + 1) + " de " + pend.length + ": " + (t === "dla" ? "detalle ampliado" : "detalle de liquidación") + " de " + bzLiqMesLargo(l.per) + "…";
+    bzResRepintar();
+    var reg = { firma: bzResFirma(l) };
+    try {
+      var f = await bzResLeer(l);
+      if (t === "dla") {
+        var d = await dlaLeerPdf(f.u8, f.name);
+        reg.campos = d.campos; reg.avisos = d.avisos.slice();
+        if (d.periodo && d.periodo !== l.per) reg.avisos.push("el PDF dice " + bzLiqMesLargo(d.periodo));
+        if (d.campos.honorarios === undefined && d.campos.bruta === undefined) reg.error = "no se pudo leer";
+      } else {
+        var r = await geaDlqLeer(f.u8, f.name);
+        if (r.error) reg.error = r.error;
+        reg.saldoMes = r.saldoMes; reg.saldoAnterior = r.saldoAnterior; reg.tesoreria = r.tesoreria;
+        reg.cobertura = r.cobertura; reg.items = r.items; reg.saldoFinal = r.saldoFinal; reg.avisos = r.avisos || [];
+      }
+    } catch (e) { reg.error = e.message; reg.reintentar = true; }
+    cache = bzResCache();
+    var prev = cache[l.per] && cache[l.per][t];
+    // Un error de red no pisa lo que ya estaba leído; se reintenta en la próxima pasada.
+    if (!(reg.reintentar && prev && !prev.error)) {
+      if (reg.reintentar) reg.firma = "";
+      (cache[l.per] = cache[l.per] || {})[t] = reg;
+      bzResGuardar(cache);
+    }
+  }
+  bzResCorriendo = false;
+  bzResEstado = "";
+  bzResRepintar();
+}
+function bzResRepintar() {
+  var box = document.getElementById("bzLiqResumen");
+  if (box) box.innerHTML = bzHtmlResumen();
+}
+function bzResToggle(per) { bzResAbierto = bzResAbierto === per ? "" : per; bzResRepintar(); }
+
+function bzHtmlResumen() {
+  var fmt = typeof dlaFmt === "function" ? dlaFmt : function (n) { return n == null ? "—" : String(n); };
+  var arch = bzResArchivos(), cache = bzResCache();
+  var pers = Object.keys(arch).sort().reverse();
+  var dim = "color:var(--co-ink-dim,#6b6a5a)";
+  var h = '<div style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:14px">'
+    + '<div style="font-size:.9rem;font-weight:800">Resumen mes por mes · Individual CEOT (9042P)</div>'
+    + '<div style="font-size:.68rem;' + dim + ';margin:2px 0 8px">Del detalle ampliado: bruto, descuentos, honorarios y gastos de equipo. Del detalle de liquidación: cobertura de egresos (torre, expensas…) y saldo final a cobrar. Tocá un mes para ver el detalle.</div>';
+  if (bzResEstado) h += '<div style="font-size:.72rem;' + dim + ';margin-bottom:6px">' + bzEsc(bzResEstado) + '</div>';
+  if (!pers.length) return h + '<div style="font-size:.76rem;' + dim + '">Todavía no hay detalles de liquidación de la cuenta CEOT en el buzón.</div></div>';
+  var th = function (t, izq) { return '<th style="padding:5px 6px;text-align:' + (izq ? 'left' : 'right') + ';font-size:.66rem;text-transform:uppercase;letter-spacing:.3px;' + dim + ';border-bottom:1px solid var(--co-line,#d9d0b8);white-space:nowrap">' + t + '</th>'; };
+  var td = function (n, extra) { return '<td style="padding:5px 6px;text-align:right;white-space:nowrap;' + (extra || '') + '">' + (n == null ? '<span style="' + dim + '">—</span>' : fmt(n)) + '</td>'; };
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.76rem;font-variant-numeric:tabular-nums">'
+    + '<thead><tr>' + th("Mes", true) + th("Bruto") + th("Descuentos") + th("Honorarios") + th("Gastos de equipo") + th("Cobertura egresos") + th("Saldo final a cobrar") + '</tr></thead><tbody>';
+  var anioAct = "", tot = null;
+  var filaTotal = function () {
+    if (!tot) return "";
+    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px">Total ' + anioAct + ' <span style="font-weight:400;font-size:.66rem;' + dim + '">(' + tot.n + (tot.n === 1 ? ' mes' : ' meses') + ')</span></td>'
+      + td(tot.bruta) + td(tot.descuentos) + td(tot.honorarios) + td(tot.gastosEquipo) + td(tot.cobertura) + '<td></td></tr>';
+  };
+  var sumar = function (k, v) { if (typeof v === "number") tot[k] = (tot[k] || 0) + v; };
+  pers.forEach(function (per) {
+    var anio = per.slice(0, 4);
+    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0 }; }
+    var c = cache[per] || {}, a = arch[per];
+    var dla = c.dla && c.dla.firma === bzResFirma(a.dla) ? c.dla : null;
+    var dlq = c.dlq && c.dlq.firma === bzResFirma(a.dlq) ? c.dlq : null;
+    var C = dla && !dla.error ? dla.campos || {} : {};
+    var Q = dlq && !dlq.error ? dlq : {};
+    var saldo = Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes;
+    var avisos = [];
+    if (!a.dla) avisos.push("falta el detalle ampliado"); else if (!dla) avisos.push("detalle ampliado sin leer todavía"); else if (dla.error) avisos.push("detalle ampliado: " + dla.error);
+    if (!a.dlq) avisos.push("falta el detalle de liquidación"); else if (!dlq) avisos.push("detalle de liquidación sin leer todavía"); else if (dlq.error) avisos.push("detalle de liquidación: " + dlq.error);
+    [dla, dlq].forEach(function (x) { if (x && x.avisos) avisos = avisos.concat(x.avisos); });
+    tot.n++;
+    ["bruta", "descuentos", "honorarios", "gastosEquipo"].forEach(function (k) { sumar(k, C[k]); });
+    sumar("cobertura", Q.cobertura);
+    var abierto = bzResAbierto === per;
+    h += '<tr onclick="bzResToggle(\'' + per + '\')" style="cursor:pointer;border-top:1px solid var(--co-line,#d9d0b8)' + (abierto ? ';background:rgba(31,58,46,.05)' : '') + '">'
+      + '<td style="padding:5px 6px;font-weight:700;white-space:nowrap">' + (abierto ? '▾ ' : '▸ ') + bzLiqMesLargo(per)
+      + (avisos.length ? ' <span title="' + bzEsc(avisos.join(" · ")) + '" style="color:#b45309">⚠</span>' : '') + '</td>'
+      + td(C.bruta) + td(C.descuentos) + td(C.honorarios, 'font-weight:700') + td(C.gastosEquipo) + td(Q.cobertura) + td(saldo, 'font-weight:700') + '</tr>';
+    if (abierto) h += '<tr><td colspan="7" style="padding:6px 8px 10px;background:rgba(31,58,46,.03)">' + bzHtmlResumenDetalle(C, Q, avisos, fmt) + '</td></tr>';
+  });
+  h += filaTotal() + '</tbody></table></div>';
+  return h + '</div>';
+}
+function bzHtmlResumenDetalle(C, Q, avisos, fmt) {
+  var fila = function (txt, n, niv, fuerte) {
+    return '<tr><td style="padding:2px 6px 2px ' + (6 + niv * 16) + 'px;' + (fuerte ? 'font-weight:700' : '') + '">' + bzEsc(txt) + '</td><td style="padding:2px 6px;text-align:right;white-space:nowrap;' + (fuerte ? 'font-weight:700' : '') + '">' + fmt(n) + '</td></tr>';
+  };
+  var tit = function (t) { return '<div style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--co-ink-dim,#6b6a5a);margin-bottom:3px">' + t + '</div>'; };
+  var izq = tit("Detalle ampliado"), filas = "";
+  (typeof DLA_DETALLE !== "undefined" ? DLA_DETALLE : []).forEach(function (d) {
+    if (C[d[0]] !== undefined) filas += fila(d[1], C[d[0]], d[2], d[2] === 0);
+  });
+  izq += filas ? '<table style="width:100%;border-collapse:collapse;font-size:.72rem">' + filas + '</table>' : '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a)">Sin datos.</div>';
+  var der = tit("Detalle de liquidación");
+  if (Q.cobertura == null && Q.saldoFinal == null && Q.saldoMes == null) der += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a)">Sin datos.</div>';
+  else {
+    filas = "";
+    if (Q.saldoAnterior != null) filas += fila("Saldo anterior", Q.saldoAnterior, 0);
+    if (Q.tesoreria != null) filas += fila("Acreditaciones en tesorería", Q.tesoreria, 0);
+    if (Q.cobertura != null) filas += fila("Cobertura de egresos", Q.cobertura, 0, true);
+    (Q.items || []).forEach(function (it) { filas += fila(it.c, it.imp, 1); });
+    var saldo = Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes;
+    if (saldo != null) filas += fila("Saldo final a cobrar", saldo, 0, true);
+    der += '<table style="width:100%;border-collapse:collapse;font-size:.72rem">' + filas + '</table>';
+  }
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">' + '<div>' + izq + '</div><div>' + der + '</div></div>'
+    + (avisos.length ? '<div style="font-size:.68rem;color:#b45309;margin-top:6px">⚠ ' + bzEsc(avisos.join(" · ")) + '</div>' : '');
+}
+
 function bzHtmlLiq(v) {
   var items = buzonDatos.liq || [];
   if (!items.length) return '<div style="font-size:.8rem;color:var(--co-ink-dim,#6b6a5a)">Todavía no hay archivos de liquidación cargados.</div>';
@@ -444,6 +599,7 @@ function bzPintar() {
       + '<div id="bzLista">' + bzHtmlSini(v) + '</div>';
   } else if (buzonVista === "liq") {
     html += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">Archivos de "Liquidación actual" de coloncc.com.ar, individual (CEOT) y grupal, por mes. Se actualizan solos cuando la clínica los sube.</div>'
+      + '<div id="bzLiqResumen">' + bzHtmlResumen() + '</div>'
       + '<div id="bzLista">' + bzHtmlLiq(v) + '</div>';
   } else {
     html += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">PDFs que manda la contadora, ordenados por el período del asunto (o por el mes en que llegaron si el asunto no lo dice).</div>'
@@ -451,6 +607,7 @@ function bzPintar() {
   }
   html += '</div>';
   cont.innerHTML = html;
+  if (buzonVista === "liq") bzResActualizar();   // lee los PDF nuevos o cambiados, si hay
 }
 function bzBuscar(q) {
   buzonBusca = q || "";
