@@ -101,6 +101,7 @@ function geaTorreDeudaHtml() {
     + '<tr style="border-top:2px solid #1f3a2e;font-weight:800"><td style="text-align:left">Total</td><td class="ipt-num">' + geaFmt(R.tot) + '</td><td></td><td class="ipt-num">' + geaFmt(R.pago[R.socios[0]] || 0) + '</td><td class="ipt-num">' + geaFmt(R.tot / R.n) + '</td><td class="ipt-num">' + geaFmt(R.deuda[R.socios[0]]) + '</td><td class="ipt-num">' + geaFmt(R.totAjenos) + '</td></tr>'
     + '</tbody></table></div></details>'
     + '<div style="font-size:.64rem;' + GEA_DIM + ';margin-top:6px">No resta lo que los no dueños les pagan a los dueños en gastos de equipo (GAS. EQUIPO): eso es el uso del equipo, no su compra.</div>'
+    + geaRtHtml(R)
     + '</div>';
   return h;
 }
@@ -108,13 +109,138 @@ function geaTorreDeudaHtml() {
 // Cuánto le devuelve cada dueño a cada uno de los demás: la deuda de cada dueño
 // se reparte en proporción a lo que puso cada uno (si los dueños deben lo
 // mismo, cada dueño le devuelve a cada uno un tercio de lo que puso).
-function geaTdDevolucion(R) {
-  var m = {};
-  R.ajenos.forEach(function (k) {
+// src = { paga: {dueño: total}, recibe: {socio: total} } (el plan, o lo calculado).
+function geaTdDevolucion(src) {
+  var m = {}, totPaga = 0;
+  Object.keys(src.paga).forEach(function (d) { totPaga += src.paga[d]; });
+  Object.keys(src.recibe).forEach(function (k) {
     m[k] = {};
-    R.socios.forEach(function (d) { m[k][d] = R.totAjenos ? R.deuda[d] * R.pago[k] / R.totAjenos : 0; });
+    Object.keys(src.paga).forEach(function (d) { m[k][d] = totPaga ? src.recibe[k] * src.paga[d] / totPaga : 0; });
   });
   return m;
+}
+// Lo que hay que devolver según el panel (sin plan armado).
+function geaTdCalculado(R) {
+  var src = { paga: {}, recibe: {} };
+  R.socios.forEach(function (d) { src.paga[d] = R.deuda[d]; });
+  R.ajenos.forEach(function (k) { src.recibe[k] = R.pago[k]; });
+  return src;
+}
+
+// ── Plan de reintegro (se guarda en datos.js: REINTEGRO_TORRE) ───────────
+// Pedido de Marcelo, 15/12/2026: devolverles a los socios en cuotas, que se
+// descuentan del neto de los dueños y se suman al de los demás (como un
+// Préstamo Casa). Los montos a devolver se pueden corregir a mano antes de
+// guardar (por ejemplo, si la planilla de la sociedad da otros números).
+var geaRtForm = null;   // { recibe: {k: monto}, cuotas, desde } mientras se edita
+function geaTorreRepintar() { if (document.getElementById("geaRoot")) renderGastoEquipoAnual(geaAnio); }
+function geaRtNum(v) { return parseFloat(String(v == null ? "" : v).replace(/\$\s*/g, "").replace(/\./g, "").replace(",", ".").trim()) || 0; }
+function geaRtDesdeDefault() {
+  var ult = null;
+  try { ult = localStorage.getItem("ceot_imp_ultimo_mes"); } catch (e) {}
+  var sig = ult && typeof periodoSiguiente === "function" ? periodoSiguiente(ult) : null;
+  return sig || (typeof periodoDeFecha === "function" ? periodoDeFecha() : PERIODOS_TODOS[0]);
+}
+function geaRtNuevo() {
+  var R = geaTorreDeuda(), P = REINTEGRO_TORRE;
+  geaRtForm = { recibe: {}, cuotas: P ? P.cuotas : 3, desde: P ? P.desde : geaRtDesdeDefault(), duenos: R ? R.socios.slice() : GEA_DUENOS.slice() };
+  if (P) Object.keys(P.recibe).forEach(function (k) { geaRtForm.recibe[k] = P.recibe[k]; });
+  else if (R) R.ajenos.forEach(function (k) { geaRtForm.recibe[k] = Math.round(R.pago[k]); });
+  if (P) geaRtForm.duenos = Object.keys(P.paga);
+  geaTorreRepintar();
+}
+function geaRtCampo(k, v) { if (!geaRtForm) return; geaRtForm.recibe[k] = geaRtNum(v); geaTorreRepintar(); }
+function geaRtSet(campo, v) { if (!geaRtForm) return; geaRtForm[campo] = campo === "cuotas" ? Math.max(1, Math.min(24, parseInt(v, 10) || 1)) : v; geaTorreRepintar(); }
+function geaRtCancelar() { geaRtForm = null; geaTorreRepintar(); }
+// Los dueños pagan en partes iguales el total a devolver.
+function geaRtPlanDe(f) {
+  var tot = 0, recibe = {}, paga = {};
+  Object.keys(f.recibe).forEach(function (k) { if (f.recibe[k] > 0) { recibe[k] = f.recibe[k]; tot += f.recibe[k]; } });
+  var n = f.duenos.length, base = Math.round(tot / n * 100) / 100;
+  f.duenos.forEach(function (d, i) { paga[d] = i < n - 1 ? base : Math.round((tot - base * (n - 1)) * 100) / 100; });
+  return { desde: f.desde, cuotas: f.cuotas, paga: paga, recibe: recibe, creado: new Date().toISOString() };
+}
+function geaRtGuardar() {
+  if (!geaRtForm) return;
+  var plan = geaRtPlanDe(geaRtForm);
+  if (!Object.keys(plan.recibe).length) { alert("Cargá cuánto hay que devolverle al menos a un socio."); return; }
+  if (!confirm("¿Guardar el plan? Desde " + periodoNombre(plan.desde) + ", en " + plan.cuotas + " cuota" + (plan.cuotas === 1 ? "" : "s")
+    + ", se descuenta del neto de " + Object.keys(plan.paga).map(geaNombre).join(", ") + " y se suma al neto de los demás.")) return;
+  reintegroTorreGuardar(plan);
+  geaRtForm = null;
+  geaTorreRepintar();
+}
+function geaRtBorrar() {
+  if (!confirm("¿Borrar el plan de reintegro? Deja de descontarse y de sumarse en los netos de todos los meses del plan.")) return;
+  reintegroTorreGuardar(null);
+  geaTorreRepintar();
+}
+// Tabla de cuotas del plan: una fila por socio, una columna por cuota.
+// Devuelve { cols: [{t, pid}], filas: [{k, paga, celdas:[n], total}] }.
+function geaRtTabla(plan) {
+  var cuotas = reintegroTorreCuotas(plan);
+  var filas = Object.keys(plan.paga).map(function (k) { return { k: k, paga: true }; })
+    .concat(Object.keys(plan.recibe).sort().map(function (k) { return { k: k, paga: false }; }));
+  filas.forEach(function (f) {
+    f.celdas = cuotas.map(function (c) { return Math.abs(c.montos[f.k] || 0); });
+    f.total = f.paga ? plan.paga[f.k] : plan.recibe[f.k];
+  });
+  return { cuotas: cuotas, filas: filas };
+}
+function geaRtEstado(pid) {
+  var hoy = typeof periodoDeFecha === "function" ? periodoDeFecha() : null;
+  var a = PERIODOS_TODOS.indexOf(pid), b = PERIODOS_TODOS.indexOf(hoy);
+  return a < 0 || b < 0 ? "" : a < b ? "pasada" : a === b ? "este mes" : "";
+}
+function geaRtHtml(R) {
+  var P = REINTEGRO_TORRE, f = geaRtForm, h = '<div id="geaRtBox" style="margin-top:12px;border:1px solid #1f3a2e;border-radius:10px;padding:10px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div style="font-weight:800;font-size:.82rem">Plan de reintegro</div>';
+  if (!f && P) h += '<div style="display:flex;gap:6px"><button onclick="geaRtNuevo()" style="' + GEA_BTN + '">Editar</button><button onclick="geaRtBorrar()" style="' + GEA_BTN + ';color:#b13a2c">Borrar plan</button></div>';
+  h += '</div>';
+  if (!f && !P) {
+    return h + '<div style="font-size:.7rem;' + GEA_DIM + ';margin:4px 0 8px">Los dueños les devuelven a los demás socios en cuotas mensuales: se descuenta del neto de cada dueño y se suma al neto de cada socio (como el Préstamo Casa: después de IIBB, CPSM y retención). Sale en el portal de cada uno como «Reintegro torre».</div>'
+      + '<button onclick="geaRtNuevo()" style="' + GEA_BTN + ';background:#1f3a2e;color:#fff;border-color:#1f3a2e">Armar plan de reintegro</button></div>';
+  }
+  if (f) {
+    var plan = geaRtPlanDe(f), tot = 0;
+    Object.keys(plan.recibe).forEach(function (k) { tot += plan.recibe[k]; });
+    var calc = R ? R.totAjenos : 0;
+    h += '<div style="font-size:.7rem;' + GEA_DIM + ';margin:4px 0 8px">Cuánto se le devuelve a cada socio en total. Viene con lo que calculó el panel; si la cuenta de la sociedad da otros números, corregilos acá. '
+      + 'El total lo pagan ' + f.duenos.map(geaNombre).join(", ") + ' en partes iguales.</div>'
+      + '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">'
+      + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th style="text-align:left">Se le devuelve a</th><th>Total</th></tr></thead><tbody>'
+      + Object.keys(f.recibe).sort().map(function (k) {
+          return '<tr><td style="text-align:left">' + geaNombre(k) + '</td><td><input type="text" inputmode="decimal" value="' + geaMil(f.recibe[k]) + '" onchange="geaRtCampo(\'' + k + '\', this.value)" style="width:120px;text-align:right;padding:4px 6px;border:1px solid #d1d5db;border-radius:6px;font-family:inherit"></td></tr>';
+        }).join("")
+      + '<tr style="border-top:2px solid #1f3a2e;font-weight:800"><td style="text-align:left">Total</td><td class="ipt-num">' + geaFmt(tot) + '</td></tr></tbody></table></div>'
+      + '<div style="font-size:.72rem;display:flex;flex-direction:column;gap:8px">'
+      + '<label>Cuotas <input type="number" min="1" max="24" value="' + f.cuotas + '" onchange="geaRtSet(\'cuotas\', this.value)" style="width:60px;padding:4px 6px;border:1px solid #d1d5db;border-radius:6px;font-family:inherit"></label>'
+      + '<label>Primera cuota en el mes de <select onchange="geaRtSet(\'desde\', this.value)" style="' + GEA_BTN + '">'
+      + PERIODOS_TODOS.map(function (p) { return '<option value="' + p + '"' + (p === f.desde ? " selected" : "") + '>' + geaEsc(periodoNombre(p)) + '</option>'; }).join("") + '</select></label>'
+      + '<div>Cada dueño paga <b>' + geaFmt(tot / f.duenos.length) + '</b> en total, <b>' + geaFmt(tot / f.duenos.length / f.cuotas) + '</b> por mes.</div>'
+      + (calc && Math.abs(calc - tot) > 1 ? '<div style="color:#92610f">⚠ El panel calcula ' + geaFmt(calc) + ' para devolver (diferencia ' + geaFmt(tot - calc) + ').</div>' : '')
+      + '<div style="display:flex;gap:6px"><button onclick="geaRtGuardar()" style="' + GEA_BTN + ';background:#1f3a2e;color:#fff;border-color:#1f3a2e">Guardar plan</button><button onclick="geaRtCancelar()" style="' + GEA_BTN + '">Cancelar</button></div>'
+      + '</div></div>';
+    return h + '</div>';
+  }
+  // Plan guardado
+  var T = geaRtTabla(P), totR = 0;
+  Object.keys(P.recibe).forEach(function (k) { totR += P.recibe[k]; });
+  var ult = T.cuotas[T.cuotas.length - 1];
+  h += '<div style="font-size:.7rem;' + GEA_DIM + ';margin:4px 0 8px">' + geaFmt(totR) + ' en ' + P.cuotas + ' cuota' + (P.cuotas === 1 ? '' : 's') + ', de ' + periodoNombre(P.desde)
+    + (ult && ult.pid && P.cuotas > 1 ? ' a ' + periodoNombre(ult.pid) : '') + '. Se descuenta del neto de los dueños y se suma al de los demás: en el portal de cada uno sale como «Reintegro torre».'
+    + (R && Math.abs(R.totAjenos - totR) > 1 ? ' <span style="color:#92610f">⚠ El panel hoy calcula ' + geaFmt(R.totAjenos) + ' para devolver.</span>' : '') + '</div>'
+    + '<div class="adm-table-wrap" style="overflow:auto"><table class="adm-table"><thead><tr><th style="text-align:left">Socio</th>'
+    + T.cuotas.map(function (c) { var e = c.pid ? geaRtEstado(c.pid) : ""; return '<th>Cuota ' + c.n + '<div style="font-weight:400;font-size:.6rem">' + (c.pid ? geaEsc(periodoNombre(c.pid)) : '—') + (e ? ' · ' + e : '') + '</div></th>'; }).join("")
+    + '<th>Total</th></tr></thead><tbody>'
+    + T.filas.map(function (r) {
+        var col = r.paga ? '#b13a2c' : '#16a34a', sg = r.paga ? '− ' : '+ ';
+        return '<tr' + (r.paga ? ' style="background:rgba(177,58,44,.05)"' : '') + '><td style="text-align:left">' + geaNombre(r.k) + ' <span style="font-size:.6rem;' + GEA_DIM + '">' + (r.paga ? 'paga' : 'recibe') + '</span></td>'
+          + r.celdas.map(function (v) { return '<td class="ipt-num" style="color:' + col + '">' + sg + geaFmt(v) + '</td>'; }).join("")
+          + '<td class="ipt-num" style="font-weight:800;color:' + col + '">' + sg + geaFmt(r.total) + '</td></tr>';
+      }).join("")
+    + '</tbody></table></div></div>';
+  return h;
 }
 
 // ── PDF de la torre ──────────────────────────────────────────────────────
@@ -235,28 +361,45 @@ function geaPdfTorre() {
       .concat([{ c: ["Total", M(R.tot), M(R.tot / R.n), M(R.pago[R.socios[0]] || 0), M(R.deuda[R.socios[0]]), M(R.totAjenos)], b: true, linea: true }]), 40);
 
   // ── 3. Cómo se va a devolver ──
-  var dev = geaTdDevolucion(R);
+  var P = REINTEGRO_TORRE, src = P ? { paga: P.paga, recibe: P.recibe } : geaTdCalculado(R);
+  var dev = geaTdDevolucion(src), duenosP = Object.keys(src.paga), recibenP = Object.keys(src.recibe).sort();
+  var totRec = 0; recibenP.forEach(function (k) { totRec += src.recibe[k]; });
+  var totPag = 0; duenosP.forEach(function (d) { totPag += src.paga[d]; });
+  var igualesP = duenosP.every(function (d) { return Math.abs(src.paga[d] - src.paga[duenosP[0]]) < 1; });
   titulo("3. Cómo se va a devolver", 70);
-  parrafo("Cada uno de los demás socios recupera todo lo que puso, y lo pagan los dueños: "
-    + (iguales ? "cada dueño le devuelve a cada uno un tercio de lo que puso." : "cada dueño, en proporción a lo que le falta pagar.")
-    + " Así, al final, cada dueño termina pagando 1/" + R.n + " de la torre ($ " + M(R.tot / R.n) + ") y los demás, nada.");
-  var colsD = [{ t: "Le devuelven a", w: 44, al: "l" }, { t: "Puso", w: 28 }]
-    .concat(R.socios.map(function (d) { return { t: "Paga " + geaNombre(d), w: 33 }; })).concat([{ t: "Recibe", w: 28 }]);
-  var totD = {}; R.socios.forEach(function (d) { totD[d] = 0; });
-  var filasD = R.ajenos.map(function (k) {
-    var rec = 0;
-    var celdas = R.socios.map(function (d) { var v = dev[k][d]; totD[d] += v; rec += v; return M(v); });
-    return { c: [geaNombre(k), M(R.pago[k])].concat(celdas).concat([M(rec)]) };
+  parrafo("Cada uno de los demás socios recupera lo que puso, y lo pagan los dueños: "
+    + (igualesP ? "cada dueño le devuelve a cada uno un tercio." : "cada dueño, en proporción a lo que le falta pagar.")
+    + " Así, al final, cada dueño termina pagando su parte de la torre y los demás, nada.");
+  if (P && Math.abs(totRec - R.totAjenos) > 1) parrafo("! El plan se armó con $ " + M(totRec) + " para devolver; con los Detalle de liquidación cargados en el panel da $ " + M(R.totAjenos) + " (diferencia $ " + M(totRec - R.totAjenos) + ").", 7.6, OCRE);
+  var colsD = [{ t: "Le devuelven a", w: 44, al: "l" }, { t: "Total", w: 28 }]
+    .concat(duenosP.map(function (d) { return { t: "Paga " + geaNombre(d), w: 33 }; }));
+  var totD = {}; duenosP.forEach(function (d) { totD[d] = 0; });
+  var filasD = recibenP.map(function (k) {
+    return { c: [geaNombre(k), M(src.recibe[k])].concat(duenosP.map(function (d) { totD[d] += dev[k][d]; return M(dev[k][d]); })) };
   });
-  filasD.push({ c: ["Total", M(R.totAjenos)].concat(R.socios.map(function (d) { return M(totD[d]); })).concat([M(R.totDeuda)]), b: true, linea: true });
+  filasD.push({ c: ["Total", M(totRec)].concat(duenosP.map(function (d) { return M(totD[d]); })), b: true, linea: true });
   tabla(colsD, filasD, 60);
-  sub("Lo que paga cada dueño", 30);
-  tabla([{ t: "Dueño", w: 50, al: "l" }, { t: "Paga en total", w: 40 }, { t: "A cuántos socios", w: 34 }],
-    R.socios.map(function (d) { return { c: [geaNombre(d), M(R.deuda[d]), String(R.ajenos.length)], col: [null, ROJO, null] }; })
-      .concat([{ c: ["Total", M(R.totDeuda), ""], b: true, linea: true }]), 26);
+  if (P) {
+    var TP = geaRtTabla(P), ultP = TP.cuotas[TP.cuotas.length - 1];
+    sub("Plan de cuotas: " + P.cuotas + " cuota" + (P.cuotas === 1 ? "" : "s") + ", de " + periodoNombre(P.desde) + (P.cuotas > 1 && ultP.pid ? " a " + periodoNombre(ultP.pid) : ""), 26 + (TP.filas.length + 1) * 5.6);
+    parrafo("Cada mes se descuenta del neto de cada dueño y se suma al neto de cada socio, después de IIBB, CPSM y retención (como el Préstamo Casa). En el portal de cada uno sale como \"Reintegro torre\".", 7.4);
+    var wN = 44, wT = 28, wC = Math.min(30, (AW - wN - wT) / TP.cuotas.length);
+    tabla([{ t: "Socio", w: wN, al: "l" }].concat(TP.cuotas.map(function (c) { return { t: c.pid ? periodoNombre(c.pid) : "Cuota " + c.n, w: wC }; })).concat([{ t: "Total", w: wT }]),
+      TP.filas.map(function (r) {
+        var sg = r.paga ? "- " : "+ ", col = r.paga ? ROJO : VERDE, cc = [null];
+        TP.cuotas.forEach(function () { cc.push(col); }); cc.push(col);
+        return { c: [geaNombre(r.k) + (r.paga ? " (paga)" : "")].concat(r.celdas.map(function (v) { return sg + M(v); })).concat([sg + M(r.total)]), col: cc, fill: r.paga ? [246, 232, 228] : null };
+      }), 50);
+  } else {
+    sub("Lo que paga cada dueño", 30);
+    tabla([{ t: "Dueño", w: 50, al: "l" }, { t: "Paga en total", w: 40 }, { t: "A cuántos socios", w: 34 }],
+      duenosP.map(function (d) { return { c: [geaNombre(d), M(src.paga[d]), String(recibenP.length)], col: [null, ROJO, null] }; })
+        .concat([{ c: ["Total", M(totPag), ""], b: true, linea: true }]), 26);
+    parrafo("Todavía no se armó el plan de cuotas (Gasto de Equipos > informe anual > la torre > Plan de reintegro).", 7.4, OCRE);
+  }
   sub("De acá en adelante", 20);
   parrafo("Para que la sociedad no siga pagando la torre, cada mes la cuota se carga en \"Otros gastos del mes\" del importador, repartida solo entre " + duenosTxt + ". "
-    + "Mientras tanto, cada liquidación nueva con cuota que la clínica descuente a la sociedad suma a lo que hay que devolver: este PDF se actualiza con cada Detalle de liquidación que se sube.");
+    + "Mientras tanto, cada liquidación nueva con cuota que la clínica descuente a la sociedad suma a lo que hay que devolver.");
   if (R.yaCargados.length) parrafo("! En " + R.yaCargados.map(geaYmCorto).join(", ") + " la torre también se cargó en \"Otros gastos del mes\" del importador: esos meses ya se les descontó a los dueños. Revisar antes de devolver, para no cobrarla dos veces.", 7.6, OCRE);
 
   // ── A tener en cuenta ──
