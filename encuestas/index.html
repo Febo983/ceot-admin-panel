@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CEOT · Encuestas en vivo</title>
+<meta name="robots" content="noindex, nofollow">
+<style>html,body{margin:0;background:#15130f;height:100%}</style>
+</head>
+<body>
+<!-- Módulo aparte de "Encuestas en vivo" (pedido de Marcelo, 15/12/2026):
+     la misma pantalla TV del panel admin (js/encuestas-tv.js), en su propia
+     dirección para dejarla abierta en un monitor sin entrar al panel.
+     Se refresca sola: datos cada 2 min y, si se publica una versión nueva
+     del panel, recarga la página (chequeo cada 15 min). -->
+<script>window.ENC_TV_APARTE = true;</script>
+<script src="../js/encuestas-tv.js?v=2026-12-15-encuestas-modulo-aparte"></script>
+<script>
+abrirEncuestasTv();
+(function () {
+  var cargada = null;
+  function chequear() {
+    fetch("../version.txt?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (v) {
+      v = (v || "").trim();
+      if (!v) return;
+      if (cargada === null) cargada = v;
+      else if (v !== cargada) location.reload();
+    }).catch(function () {});
+  }
+  chequear();
+  setInterval(chequear, 15 * 60 * 1000);
+})();
+</script>
+</body>
+</html>

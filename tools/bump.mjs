@@ -48,7 +48,7 @@ let out = html.replace(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi, (tag, src
 });
 
 // Sub-apps (páginas aparte que cargan js/ del panel): mismo ?v= en sus <script src> locales
-const SUBAPPS = ['protocolo/index.html'];
+const SUBAPPS = ['protocolo/index.html', 'encuestas/index.html'];
 const subOut = SUBAPPS.map((rel) => {
   const src0 = readFileSync(ROOT + rel, 'utf8');
   let n = 0;
