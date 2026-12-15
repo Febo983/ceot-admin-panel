@@ -3567,10 +3567,10 @@ function renderAdminPanel(periodo) {
     html += '<div class="adm-br-row" style="background:rgba(202,138,4,.1)"><span class="adm-br-lbl">Gastos A (÷ 13)<span style="font-size:.68rem;color:rgba(32,36,31,.4);font-weight:400">' + gaLabelMesAdm + '</span></span><span class="adm-br-val" style="color:#92610f">− ' + fmt(totGA) + '</span></div>';
   }
   if (tienePrestamo && totPrestamo > 0) {
-    html += '<div class="adm-br-row" style="background:rgba(177,58,44,.14)"><span class="adm-br-lbl">Préstamo Casa</span><span class="adm-br-val" style="color:#b13a2c">− ' + fmt(totPrestamo) + '</span></div>';
+    html += '<div class="adm-br-row" style="background:rgba(177,58,44,.14)"><span class="adm-br-lbl">' + prestamoTituloPeriodo(periodo) + '</span><span class="adm-br-val" style="color:#b13a2c">− ' + fmt(totPrestamo) + '</span></div>';
   }
   if (tienePrestamo && totPrestamoCredito > 0) {
-    html += '<div class="adm-br-row" style="background:rgba(22,163,74,.12)"><span class="adm-br-lbl">Préstamo Casa (reintegro)</span><span class="adm-br-val" style="color:#16a34a">+ ' + fmt(totPrestamoCredito) + '</span></div>';
+    html += '<div class="adm-br-row" style="background:rgba(22,163,74,.12)"><span class="adm-br-lbl">' + prestamoTituloPeriodo(periodo) + ' (a favor)</span><span class="adm-br-val" style="color:#16a34a">+ ' + fmt(totPrestamoCredito) + '</span></div>';
   }
   if (tieneAporte && totAporte > 0) {
     html += '<div class="adm-br-row" style="background:rgba(124,58,237,.14)"><span class="adm-br-lbl">Retención Ganancias</span><span class="adm-br-val" style="color:#6d28d9">− ' + fmt(totAporte) + '</span></div>';
@@ -3627,10 +3627,15 @@ function renderAdminPanel(periodo) {
     html += '<tr data-doc="' + r.doc.apellido + '">';
     html += '<td>' + r.doc.apellido + (c.pendiente ? ' <span class="adm-est-badge">est</span>' : '') + '</td>';
     var prestamoAnot = '';
-    if (tienePrestamo && c.prestamoCasa > 0) {
+    if (tienePrestamo && !c.prestamoCasaTorre && c.prestamoCasa > 0) {
       prestamoAnot = ' <span style="font-size:.58rem;color:#b13a2c">(-' + fmt(c.prestamoCasa) + ' · cuota ' + c.prestamoCasaCuota + ')</span>';
-    } else if (tienePrestamo && c.prestamoCasa < 0) {
+    } else if (tienePrestamo && !c.prestamoCasaTorre && c.prestamoCasa < 0) {
       prestamoAnot = ' <span style="font-size:.58rem;color:#16a34a">(+' + fmt(-c.prestamoCasa) + ' · reintegro ' + c.prestamoCasaCuota + ')</span>';
+    } else if (tienePrestamo) {
+      // Con reintegro de la torre: una anotación por línea (préstamo / torre).
+      prestamoAnot = prestamoLineas(c.prestamoCasa, c.prestamoCasaCuota, c.prestamoCasaTorre).map(function(l) {
+        return ' <span style="font-size:.58rem;color:' + (l.monto > 0 ? '#b13a2c' : '#16a34a') + '">(' + (l.monto > 0 ? '-' : '+') + fmt(Math.abs(l.monto)) + ' · ' + l.txt + ')</span>';
+      }).join('');
     }
     html += '<td>' + fmt(c.colonBruto) + prestamoAnot + '</td>';
     html += '<td>' + (c.osdePendiente
@@ -8468,8 +8473,9 @@ function transfIndivTexto(periodo, doc) {
   if (c.esLab) L.push('  ' + pad('CPSM (5%)', 38) + padL('EXENTO', 18));
   else fila('CPSM (5%)', c.cpsm, '- ');
   if (c.ga) fila('Gastos A', c.ga, '- ');
-  if (c.prestamoCasa > 0) fila('Prestamo Casa (' + c.prestamoCasaCuota + ')', c.prestamoCasa, '- ');
-  if (c.prestamoCasa < 0) fila('Prestamo Casa reintegro (' + c.prestamoCasaCuota + ')', -c.prestamoCasa, '+ ');
+  prestamoLineas(c.prestamoCasa, c.prestamoCasaCuota, c.prestamoCasaTorre).forEach(function(l) {
+    fila(l.txt.replace(/é/g, 'e').replace(' · ', ' '), Math.abs(l.monto), l.monto > 0 ? '- ' : '+ ');
+  });
   if (c.aporteCeot > 0) fila('Retencion Ganancias (' + pctRetTxt(c.pctAporte) + ')', c.aporteCeot, '- ');
   if (c.cm > 0) fila('Centro Medico', c.cm, '+ ');
   else if (c.cmPendiente) L.push('  ' + pad('Centro Medico', 38) + padL('pendiente', 18) + (c.cmFecha ? '  (' + c.cmFecha + ')' : ''));
@@ -8489,8 +8495,10 @@ function transfIndivTexto(periodo, doc) {
       if (d.retencion) notas.push('Ret.Gan ' + money(d.retencion));
       if (d.iibb) notas.push('IIBB ' + money(d.iibb));
       if (d.cpsm) notas.push('CPSM ' + money(d.cpsm));
-      if (d.prestamo > 0) notas.push('Prestamo ' + money(d.prestamo));
-      if (d.prestamo < 0) notas.push('Reintegro ' + money(-d.prestamo));
+      // Con reintegro de la torre, el monto del cheque 1 es préstamo + torre juntos.
+      var _pTorre = !!prestamoCasaCalc(periodo, doc.apellido).torre;
+      if (d.prestamo > 0) notas.push((_pTorre ? 'Prestamo + torre ' : 'Prestamo ') + money(d.prestamo));
+      if (d.prestamo < 0) notas.push((_pTorre ? 'Prestamo + torre a favor ' : 'Reintegro ') + money(-d.prestamo));
       L.push('  ' + pad(d.fecha, 42) + padL(money(d.bruto), 16) + padL(desc ? '-' + money(desc) : '', 16)
         + padL(money(d.neto), 16) + padL(money(d.acumulado), 16) + (notas.length ? '   ' + notas.join(' / ') : ''));
     });

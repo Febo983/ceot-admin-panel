@@ -410,6 +410,8 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   var _prestamoCalcCheq = prestamoCasaCalc(periodo, doctor.apellido);
   var prestamoCuotaCheq = _prestamoCalcCheq.cuotaLabel;
   var prestamoIndCheq = _prestamoCalcCheq.monto;
+  // Préstamo Casa y reintegro de la torre, cada uno en su línea (salen juntos del cheque 1).
+  var prestamoLineasCheq = prestamoLineas(_prestamoCalcCheq.monto, _prestamoCalcCheq.cuotaLabel, _prestamoCalcCheq.torre);
 
   // Neto de un cheque puntual (bruto − préstamo del 1ro − retención −
   // IIBB del 4to − CPSM del 5to) — extraído a función para poder calcular
@@ -514,11 +516,12 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     var acred = chequeAcreditado(fecha);
     // Debajo del neto, chico: bruto y cada descuento/crédito de este cheque.
     var descPartes = [];
-    if (idx === 0 && prestamoIndCheq) {
-      descPartes.push(prestamoIndCheq > 0
-        ? '<span style="color:#b13a2c">préstamo casa −' + fmt(prestamoIndCheq) + '</span>'
-        : '<span style="color:#16a34a">reintegro préstamo casa +' + fmt(-prestamoIndCheq) + '</span>');
-    }
+    if (idx === 0) prestamoLineasCheq.forEach(function(l) {
+      var nom = /^Reintegro torre/.test(l.txt) ? 'reintegro torre' : 'préstamo casa';
+      descPartes.push(l.monto > 0
+        ? '<span style="color:#b13a2c">' + nom + ' −' + fmt(l.monto) + '</span>'
+        : '<span style="color:#16a34a">' + (nom === 'préstamo casa' ? 'reintegro préstamo casa' : nom) + ' +' + fmt(-l.monto) + '</span>');
+    });
     if (idx === 3 && iibbAmt) descPartes.push('<span style="color:#b13a2c">IIBB −' + fmt(iibbAmt) + '</span>');
     if (idx === 4) {
       if (esLab2) descPartes.push('<span style="color:#16a34a">CPSM exento</span>');
@@ -580,8 +583,11 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   }
   if (retTotal) filaResumen('Retención Ganancias (' + pctRetTxt(pctApCheq) + ')', '−' + fmt(retTotal), '#b13a2c');
   else if (retPendiente) filaResumen('Retención Ganancias', 'pendiente', 'rgba(32,36,31,.4)');
-  if (prestamoIndCheq > 0) filaResumen('Préstamo Casa · cuota <span class="cl-det-inline">(cheque 1) ' + prestamoCuotaCheq + '</span>', '−' + fmt(prestamoIndCheq), '#b13a2c');
-  else if (prestamoIndCheq < 0) filaResumen('Préstamo Casa · reintegro <span class="cl-det-inline">(cheque 1) ' + prestamoCuotaCheq + '</span>', '+' + fmt(-prestamoIndCheq), '#16a34a');
+  prestamoLineasCheq.forEach(function(l) {
+    var esTorre = /^Reintegro torre/.test(l.txt), cuota = esTorre ? _prestamoCalcCheq.torre.cuota : prestamoCuotaCheq;
+    var nom = esTorre ? 'Reintegro torre' + (l.monto > 0 ? ' · a los socios' : '') : 'Préstamo Casa · ' + (l.monto > 0 ? 'cuota' : 'reintegro');
+    filaResumen(nom + ' <span class="cl-det-inline">(cheque 1) ' + cuota + '</span>', (l.monto > 0 ? '−' : '+') + fmt(Math.abs(l.monto)), l.monto > 0 ? '#b13a2c' : '#16a34a');
+  });
   if (iibbAmt) filaResumen('IIBB (3,5%) <span class="cl-det-inline">(cheque 4)</span>', '−' + fmt(iibbAmt), '#b13a2c');
   if (esLab2) filaResumen('CPSM (5%)', 'exento', '#16a34a');
   else if (cpsmAmt) filaResumen('CPSM (5%) <span class="cl-det-inline">(cheque 5)</span>', '−' + fmt(cpsmAmt), '#b13a2c');
@@ -685,7 +691,7 @@ function calcularNetoLocal(pid, doc, opts) {
     bruto: bruto, colonBruto: colonBruto, colonCheques: colonCheques, osde: osdeVal,
     iibb: iibb, cpsm: cpsm,
     ga: ga, cm: cmVal, aporteCeot: aporteCeot, pctAporte: pctAporte,
-    prestamoCasa: prestamoCasa, prestamoCasaCuota: prestamoCasaCuota,
+    prestamoCasa: prestamoCasa, prestamoCasaCuota: prestamoCasaCuota, prestamoCasaTorre: _prestamoCalcNeto.torre,
     neto: neto, pendiente: hayPendiente, osdePendiente: osdeExt.pendiente, cmPendiente: cmExt.pendiente,
     osdeFecha: osdeExt.fecha, cmFecha: cmExt.fecha, esLab: esLab,
     cmAlFinal: !!cmExt.alFinal, cmFechaFin: cmExt.fechaFin || "", cmLiq: cmExt.liq || ""
@@ -1005,10 +1011,12 @@ function renderHistorial(doctor) {
       descLineas.push('<div class="hist-dline"><span class="hist-dline-lbl">Gastos A</span><span class="hist-dline-val neg">−' + fmt(c.ga) + '</span></div>');
       totalDesc += c.ga;
     }
-    if (c.prestamoCasa > 0) {
-      descLineas.push('<div class="hist-dline"><span class="hist-dline-lbl">Préstamo Casa (' + c.prestamoCasaCuota + ')</span><span class="hist-dline-val neg">−' + fmt(c.prestamoCasa) + '</span></div>');
-      totalDesc += c.prestamoCasa;
-    }
+    var _prestLineas = prestamoLineas(c.prestamoCasa, c.prestamoCasaCuota, c.prestamoCasaTorre);
+    _prestLineas.forEach(function(l) {
+      if (l.monto <= 0) return;
+      descLineas.push('<div class="hist-dline"><span class="hist-dline-lbl">' + l.txt + '</span><span class="hist-dline-val neg">−' + fmt(l.monto) + '</span></div>');
+      totalDesc += l.monto;
+    });
     if (c.aporteCeot > 0) {
       descLineas.push('<div class="hist-dline"><span class="hist-dline-lbl">Retención Ganancias (' + pctRetTxt(c.pctAporte) + ')</span><span class="hist-dline-val neg">−' + fmt(c.aporteCeot) + '</span></div>');
       totalDesc += c.aporteCeot;
@@ -1039,9 +1047,11 @@ function renderHistorial(doctor) {
     }
 
     var creditosHtml = '';
-    if (c.prestamoCasa < 0) {
-      creditosHtml += '<div class="hist-dline"><span class="hist-dline-lbl">Préstamo Casa (reintegro ' + c.prestamoCasaCuota + ')</span><span class="hist-dline-val" style="color:#16a34a">+' + fmt(-c.prestamoCasa) + '</span></div>';
-    }
+    _prestLineas.forEach(function(l) {
+      if (l.monto >= 0) return;
+      var lbl = /^Reintegro torre/.test(l.txt) ? l.txt : 'Préstamo Casa (reintegro ' + c.prestamoCasaCuota + ')';
+      creditosHtml += '<div class="hist-dline"><span class="hist-dline-lbl">' + lbl + '</span><span class="hist-dline-val" style="color:#16a34a">+' + fmt(-l.monto) + '</span></div>';
+    });
     if (c.cm > 0) {
       creditosHtml += '<div class="hist-dline"><span class="hist-dline-lbl">Centro Médico' + (c.cmAlFinal ? ' <span style="font-size:.68rem;opacity:.6">· liquid. ' + c.cmLiq + ' (' + c.cmFechaFin + ')</span>' : '') + '</span><span class="hist-dline-val cm">+' + fmt(c.cm) + '</span></div>';
     }
