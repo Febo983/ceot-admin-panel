@@ -3,6 +3,9 @@
 // equipo (gasto-equipo-anual.js) a PDF y tener un instructivo de cómo se lee.
 // El instructivo es uno solo (GEA_INSTRUCTIVO): se ve en la pantalla con el
 // botón "Cómo se lee" y va como última hoja del PDF.
+// 15/12/2026: el informe se baja en DOS PDF. Este (geaPdf) es lo liquidado en
+// gastos de equipo, de dueños y no dueños; la torre tiene el suyo
+// (geaPdfTorre, en gasto-equipo-torre-deuda.js).
 // PDF con jsPDF dibujado a mano (sin autotable), como el resto del panel:
 // A4 apaisado para que entren los 12 meses de la tabla por profesional.
 
@@ -37,6 +40,7 @@ var GEA_INSTRUCTIVO = [
     "Un mes alto o bajo no siempre es actividad de ese mes: la clínica a veces liquida juntas prestaciones de varios meses."
   ] },
   { t: "A dónde va", p: [
+    "En el PDF, \"Lo que se le liquidó a cada dueño, mes a mes\" es la misma cuenta separada por mes de liquidación: lo propio + su parte de ART + su tercio de lo de los que no son dueños.",
     "Lo propio de cada dueño es suyo. Lo de ART se reparte 45 / 45 / 10. Lo de los que no son dueños se reparte en 3 partes iguales entre los dueños (así se hace hoy).",
     "Desde el mes en que se active el Fondo de gastos laparoscópicos, lo de los que no son dueños deja de repartirse y va al fondo: la tabla lo muestra en la fila del fondo y dice desde qué mes.",
     "El botón \"Simular: todo el año al fondo\" muestra cómo quedaría si todo el año hubiera ido al fondo. Cambia solo esta cuenta, no la liquidación.",
@@ -129,10 +133,31 @@ function geaPdfTabla(doc, x0, y, cols, filas, o) {
   return y;
 }
 
+// Lo liquidado a cada dueño por mes (misma cuenta que "A dónde va", pero mes a
+// mes): propio + parte de ART + tercio de los no dueños (o al fondo).
+function geaLiquidadoPorMes(c) {
+  var pctArt = (typeof ART_GASEQ_PCT !== "undefined") ? ART_GASEQ_PCT : { DEGANUTTI: 0.45, TRIVELLINI: 0.45, CORELICH: 0.10 };
+  var r = { duenos: {}, fondo: {}, total: {} };
+  GEA_DUENOS.forEach(function (k) { r.duenos[k] = {}; });
+  c.meses.forEach(function (ym) {
+    var aj = 0;
+    c.filas.forEach(function (f) { if (!f.dueno) aj += f.porMes[ym] || 0; });
+    var alFondo = c.fondoMeses.indexOf(ym) >= 0;
+    r.fondo[ym] = alFondo ? aj : 0;
+    r.total[ym] = r.fondo[ym];
+    GEA_DUENOS.forEach(function (k) {
+      var f = c.filas.filter(function (x) { return x.prof === k; })[0];
+      var v = (f ? f.porMes[ym] || 0 : 0) + (c.art.porMes[ym] || 0) * (pctArt[k] || 0) + (alFondo ? 0 : aj / GEA_DUENOS.length);
+      r.duenos[k][ym] = v; r.total[ym] += v;
+    });
+  });
+  return r;
+}
+
 function geaPdf() {
   if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
   var anio = geaAnio || new Date().getFullYear();
-  var c = geaCalcAnio(anio), d = geaLoad(), T = geaTorreDatos(c);
+  var c = geaCalcAnio(anio);
   var doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   var PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight();
   var LM = 10, RM = PW - 10, AW = RM - LM, y;
@@ -177,13 +202,13 @@ function geaPdf() {
   // ── Encabezado ──
   doc.setFillColor(31, 58, 46); doc.rect(0, 0, PW, 13, "F");
   doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(12);
-  doc.text("CEOT  ·  Gastos de equipo — informe anual " + anio, LM, 8.6);
+  doc.text(geaPdfTxt("CEOT  ·  Gastos de equipo liquidados " + anio + " — dueños y no dueños"), LM, 8.6);
   doc.setFont("helvetica", "normal"); doc.setFontSize(8);
   doc.text("Generado el " + fechaTxt, RM, 8.6, { align: "right" });
   doc.setTextColor(0, 0, 0);
   y = 19;
   var rango = c.meses.length ? geaYmNombre(c.meses[0]) + (c.meses.length > 1 ? " a " + geaYmNombre(c.meses[c.meses.length - 1]) : "") : "sin liquidaciones cargadas";
-  parrafo("Liquidaciones de la Clínica Colón: " + rango + " (" + c.meses.length + " liquidaciones). Importes netos de débitos (GAS. EQUIPO - DEB. GASTOS), por mes de liquidación. Dueños de equipo: Trivellini, Corelich y Deganutti. La última hoja explica cómo se lee el informe.", 7.8);
+  parrafo("Liquidaciones de la Clínica Colón: " + rango + " (" + c.meses.length + " liquidaciones). Importes netos de débitos (GAS. EQUIPO - DEB. GASTOS), por mes de liquidación. Dueños de equipo: Trivellini, Corelich y Deganutti. La torre va en un PDF aparte. La última hoja explica cómo se lee el informe.", 7.8);
 
   var incompletos = c.estado.filter(function (e) { return e.esperado && (e.prof !== "completo" || !e.art); });
   if (incompletos.length) {
@@ -247,6 +272,24 @@ function geaPdf() {
     if (c.fondo) filasD.push({ c: ["Fondo gastos laparoscópicos" + (c.simular ? " (sim.)" : ""), "", "", geaMil(c.fondo), geaMil(c.fondo)], b: true, fill: [228, 240, 230] });
     y = geaPdfTabla(doc, LM, y, colsD, filasD) + 6;
 
+    // ── Lo liquidado a cada dueño, mes a mes ──
+    var L = geaLiquidadoPorMes(c);
+    titulo("Lo que se le liquidó a cada dueño, mes a mes (en $)", 40);
+    parrafo("Por cada mes de liquidación: lo propio del dueño + su parte de ART + su tercio de lo de los que no son dueños"
+      + (c.fondoMeses.length ? " (en los meses en que fue al fondo, ese tercio va en la fila del fondo)" : "") + ".");
+    var wNomL = 44, wTotL = 26, wMesL = (AW - wNomL - wTotL) / c.meses.length;
+    var colsL = [{ t: "Dueño", w: wNomL, al: "l" }].concat(c.meses.map(function (ym) { return { t: geaYmCorto(ym), w: wMesL }; })).concat([{ t: "Total", w: wTotL }]);
+    var filaL = function (nom, pm, extra) {
+      var t = 0; c.meses.forEach(function (ym) { t += pm[ym] || 0; });
+      var f = { c: [nom].concat(c.meses.map(function (ym) { return pm[ym] ? geaMil(pm[ym]) : "-"; })).concat([geaMil(t)]) };
+      for (var k in extra) f[k] = extra[k];
+      return f;
+    };
+    var filasL = GEA_DUENOS.map(function (k) { return filaL(geaNombre(k), L.duenos[k]); });
+    if (c.fondo) filasL.push(filaL("Fondo gastos laparosc." + (c.simular ? " (sim.)" : ""), L.fondo, { fill: [228, 240, 230] }));
+    filasL.push(filaL("TOTAL", L.total, { b: true, linea: true }));
+    y = geaPdfTabla(doc, LM, y, colsL, filasL, { fs: c.meses.length > 10 ? 6.4 : 6.9 }) + 6;
+
     // ── Fondo de gastos laparoscópicos (lo que entró de verdad) ──
     if (typeof flapCargar === "function") {
       var F = flapCargar(), fp = Object.keys(F.periodos).filter(function (p) { var e = F.periodos[p]; return (e.osde || 0) || (e.colon || 0); })
@@ -269,43 +312,6 @@ function geaPdf() {
         }
         y += 2;
       }
-    }
-
-    // ── Facturación de los dueños ──
-    titulo("Facturación de los dueños de equipo en " + anio + " (cuenta CEOT 9042)", 32);
-    y = geaPdfTabla(doc, LM, y, [{ t: "Dueño", w: 50, al: "l" }, { t: "Honorarios (neto de débitos)", w: 60 }, { t: "Gasto de equipo propio", w: 55 }, { t: "Total facturado", w: 55 }],
-      GEA_DUENOS.map(function (k) { var x = c.destino[k]; return { c: [geaNombre(k), geaMil(c.hon[k]), geaMil(x.propio), geaMil(c.hon[k] + x.propio)] }; })) + 6;
-  }
-
-  // ── La torre ──
-  if (T) {
-    if (y > PH - 70) { doc.addPage(); y = 14; }
-    titulo("La torre (compra equipo de laparoscopía, Storz)");
-    parrafo(GEA_TORRE_COMO.replace("{SOCIOS}", T.socios.map(geaNombre).join(", ")));
-    var kt = [
-      ["Pagado de la torre", "$ " + geaMil(T.pagado), T.cuotas.length + " cuotas" + (T.primera ? " · " + geaYmCorto(T.primera) + " a " + geaYmCorto(T.ultima) : "")],
-      ["Le toca a cada dueño", "$ " + geaMil(T.pagado / T.n), "1/" + T.n + " cada uno"]
-    ];
-    if (T.cuotaUlt) kt.push(["Última cuota (" + geaYmCorto(T.ultima) + ")", "$ " + geaMil(T.cuotaUlt), "cuota + gasto torre"]);
-    if (T.cuotaUlt && T.promAjenos) kt.push(["Lo de los no dueños cubre", Math.round(T.cubre * 100) + "% de la cuota", "aportan $ " + geaMil(T.promAjenos) + " por mes en " + anio, T.cubre >= 1 ? VERDE : OCRE]);
-    kpis(kt);
-    if (T.huecos.length) parrafo("! Sin cuota descontada en " + T.huecos.map(geaYmCorto).join(", ") + ". Conviene preguntarle a la clínica si esa cuota se cobra más adelante.", 7.6, OCRE);
-    var colsT = [{ t: "Liquidación", w: 22, al: "l" }, { t: "Cuota (compra equipo)", w: 34 }, { t: "Gasto torre", w: 24 }, { t: "Total torre", w: 28 }, { t: "Cada dueño (/" + T.n + ")", w: 28 },
-      { t: "Cargado en el panel", w: 32 }, { t: "Expensas (no es torre)", w: 32 }, { t: "Notas", w: AW - 200, al: "l" }];
-    var filasT = T.filas.map(function (f) {
-      var pan = !f.pan ? "-" : f.pan.gasto === null ? "no cargado" : geaMil(f.pan.gasto) + (f.panOk ? " OK" : "");
-      var col = []; col[5] = f.panOk ? VERDE : (f.pan && f.pan.gasto !== null ? ROJO : GRIS); col[6] = GRIS; col[7] = GRIS;
-      return { c: [geaYmCorto(f.ym), f.x.compra ? geaMil(f.x.compra) : "-", f.x.torre ? geaMil(f.x.torre) : "-", f.t ? geaMil(f.t) : "-", f.t ? geaMil(f.t / T.n) : "-", pan,
-        f.x.expensas ? geaMil(f.x.expensas) : "-", f.notas.join(" · ")], col: col };
-    });
-    filasT.push({ c: ["TOTAL", geaMil(T.tot.compra), geaMil(T.tot.torre), geaMil(T.pagado), geaMil(T.pagado / T.n), "", geaMil(T.tot.exp), ""], b: true, linea: true });
-    y = geaPdfTabla(doc, LM, y, colsT, filasT) + 3;
-    parrafo("El precio total de la torre, la cantidad de cuotas y si hubo un anticipo no figuran en los PDF de la clínica: con esos datos se puede calcular cuánto falta.", 7);
-    y += 3;
-    // Lo que deben los dueños (gasto-equipo-torre-deuda.js)
-    if (typeof geaPdfTorreDeuda === "function") {
-      geaPdfTorreDeuda({ titulo: titulo, parrafo: parrafo, kpis: kpis, AW: AW, OCRE: OCRE, ROJO: ROJO,
-        tabla: function (cols, filas, need) { if (y + (need || 30) > PH - 12) { doc.addPage(); y = 14; } y = geaPdfTabla(doc, LM, y, cols, filas) + 4; } });
     }
   }
 
@@ -333,7 +339,8 @@ function geaPdf() {
   // ── Instructivo ──
   doc.addPage(); y = 14;
   titulo("Cómo se lee este informe");
-  GEA_INSTRUCTIVO.forEach(function (s, i) {
+  // La torre y la facturación de los dueños no van en este PDF.
+  GEA_INSTRUCTIVO.filter(function (s) { return s.t !== "La torre" && s.t !== "Facturación de los dueños"; }).forEach(function (s, i) {
     if (y > PH - 24) { doc.addPage(); y = 14; }
     doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); doc.setTextColor(31, 58, 46);
     doc.text(geaPdfTxt((i + 1) + ". " + s.t), LM, y); y += 4.2;
@@ -354,8 +361,8 @@ function geaPdf() {
   for (var pg = 1; pg <= np; pg++) {
     doc.setPage(pg);
     doc.setFont("helvetica", "normal"); doc.setFontSize(6.8); doc.setTextColor(130, 130, 120);
-    doc.text("CEOT · Gastos de equipo " + anio + " · informe administrativo interno", LM, PH - 5);
+    doc.text(geaPdfTxt("CEOT · Gastos de equipo liquidados " + anio + " · informe administrativo interno"), LM, PH - 5);
     doc.text("Página " + pg + " de " + np, RM, PH - 5, { align: "right" });
   }
-  doc.save("Gastos de equipo " + anio + ".pdf");
+  doc.save("Gastos de equipo liquidados " + anio + ".pdf");
 }
