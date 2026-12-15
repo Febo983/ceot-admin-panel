@@ -79,9 +79,13 @@ function bzNuevos() {
   (buzonDatos.liq || []).forEach(function (l) { if (bzEsNuevo(l, v, "liq")) out.liq++; });
   return out;
 }
-function bzMarcarVisto(clave) {
+// "hasta" = el ts de la respuesta que se mostró (hora del servidor), no la hora de esta PC:
+// así un mail que entra mientras se mira la pantalla, o un reloj adelantado, no lo marcan como visto.
+function bzMarcarVisto(clave, hasta) {
+  if (!hasta) return;
   var v = bzVisto() || {};
-  v[clave] = new Date().toISOString();
+  if (v[clave] && v[clave] >= hasta) return;   // nunca se retrocede
+  v[clave] = hasta;
   bzGuardarVisto(v);
   bzActualizarAvisos();
 }
@@ -192,7 +196,7 @@ function bzHtmlDocs(v) {
         + '<button style="' + BZ_BTN + '" onclick="bzBajarDoc(\'' + bzEsc(d.id) + '\', this)">⬇</button>'
         + '</div>';
     }).join("");
-    var res = '<details ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var res = '<details data-bz-key="docs:' + bzEsc(p) + '" ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none">'
       +   '<span style="font-size:.9rem;font-weight:800">' + bzMesLargo(p) + '</span>'
       +   '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>'
@@ -329,7 +333,7 @@ function bzHtmlSini(v) {
         + '</div>';
     }).join("");
     var mio = c.mios.length > 0;
-    return '<details ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    return '<details data-bz-key="sini:' + bzEsc(c.key) + '" ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
       +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto || '(sin asunto)') + '</span>'
       +   (c.dni ? '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">DNI ' + bzEsc(c.dni) + '</span>' : '')
@@ -350,6 +354,220 @@ function bzHtmlSini(v) {
 var BZ_LIQ_TIPOS = { FAC: "Factura al profesional", MCC: "Movimientos de cuenta corriente", DPR: "Detalle de prestaciones", DLQ: "Detalle de liquidación", DLA: "Detalle de liquidación ampliada" };
 var BZ_LIQ_ORDEN = ["FAC", "DLQ", "DLA", "DPR", "MCC"];
 function bzLiqMesLargo(per) { return bzMesLargo(String(per).slice(0, 4) + "-" + String(per).slice(4)); }
+
+// ── Resumen mes por mes de la cuenta CEOT (9042P) ──────────────────
+// Pedido de Marcelo, 15/12/2026. Junta en una tabla los dos PDF de cada mes:
+//   · Detalle ampliado (DLA): bruto, descuentos, honorarios y gastos de equipo
+//     (lo lee dlaLeerPdf, de dla.js).
+//   · Detalle de liquidación (DLQ): cobertura de egresos (torre, expensas…) y el
+//     saldo final a cobrar (lo lee geaDlqLeer, de gasto-equipo-anual.js).
+// Lo leído se guarda en este navegador con la "firma" de cada archivo (fecha de
+// proceso + tamaño): si la clínica reemplaza el PDF de un mes, se vuelve a leer.
+var BZ_RES_KEY = "ceot_bz_resumen_liq";
+var bzResCorriendo = false, bzResEstado = "", bzResAbierto = "";
+function bzResCache() { try { return JSON.parse(localStorage.getItem(BZ_RES_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function bzResGuardar(o) { try { localStorage.setItem(BZ_RES_KEY, JSON.stringify(o)); } catch (e) {} }
+function bzResFirma(l) { return l ? (l.proc || "") + "|" + (l.bytes || "") : ""; }
+// { AAAAMM: { dla: item del buzón, dlq: item del buzón } } de la cuenta 9042P
+function bzResArchivos() {
+  var out = {};
+  (buzonDatos && buzonDatos.liq || []).forEach(function (l) {
+    if (l.cta !== "9042P" || (l.tipo !== "DLA" && l.tipo !== "DLQ")) return;
+    (out[l.per] = out[l.per] || {})[l.tipo.toLowerCase()] = l;
+  });
+  return out;
+}
+async function bzResLeer(l) {
+  var j = await bzPedir({ accion: "bzliq", id: l.per + "|" + l.cta + "|" + l.tipo });
+  var bin = atob(j.b64), u8 = new Uint8Array(bin.length);
+  for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  return { u8: u8, name: j.name || (l.tipo + l.cta + l.per + ".pdf") };
+}
+// Lee los PDF que falten o hayan cambiado; va repintando la tabla a medida que avanza.
+async function bzResActualizar() {
+  if (bzResCorriendo || !buzonDatos) return;
+  var arch = bzResArchivos(), cache = bzResCache(), pend = [];
+  Object.keys(arch).forEach(function (per) {
+    ["dla", "dlq"].forEach(function (t) {
+      var l = arch[per][t], c = cache[per] && cache[per][t];
+      if (l && (!c || c.firma !== bzResFirma(l))) pend.push(l);
+    });
+  });
+  if (!pend.length) return;
+  if (!window.pdfjsLib || typeof dlaLeerPdf !== "function" || typeof geaDlqLeer !== "function") {
+    bzResEstado = "No se pueden leer los PDF (falta pdf.js): recargá la página."; bzResRepintar(); return;
+  }
+  bzResCorriendo = true;
+  pend.sort(function (a, b) { return a.per < b.per ? 1 : -1; });   // los meses más nuevos primero
+  for (var i = 0; i < pend.length; i++) {
+    var l = pend[i], t = l.tipo.toLowerCase();
+    bzResEstado = "Leyendo " + (i + 1) + " de " + pend.length + ": " + (t === "dla" ? "detalle ampliado" : "detalle de liquidación") + " de " + bzLiqMesLargo(l.per) + "…";
+    bzResRepintar();
+    var reg = { firma: bzResFirma(l) };
+    try {
+      var f = await bzResLeer(l);
+      if (t === "dla") {
+        var d = await dlaLeerPdf(f.u8, f.name);
+        reg.campos = d.campos; reg.avisos = d.avisos.slice();
+        if (d.periodo && d.periodo !== l.per) reg.avisos.push("el PDF dice " + bzLiqMesLargo(d.periodo));
+        if (d.campos.honorarios === undefined && d.campos.bruta === undefined) reg.error = "no se pudo leer";
+      } else {
+        var r = await geaDlqLeer(f.u8, f.name);
+        if (r.error) reg.error = r.error;
+        reg.saldoMes = r.saldoMes; reg.saldoAnterior = r.saldoAnterior; reg.tesoreria = r.tesoreria;
+        reg.cobertura = r.cobertura; reg.items = r.items; reg.saldoFinal = r.saldoFinal; reg.avisos = r.avisos || [];
+      }
+    } catch (e) { reg.error = e.message; reg.reintentar = true; }
+    cache = bzResCache();
+    var prev = cache[l.per] && cache[l.per][t];
+    // Un error de red no pisa lo que ya estaba leído; se reintenta en la próxima pasada.
+    if (!(reg.reintentar && prev && !prev.error)) {
+      if (reg.reintentar) reg.firma = "";
+      (cache[l.per] = cache[l.per] || {})[t] = reg;
+      bzResGuardar(cache);
+    }
+  }
+  bzResCorriendo = false;
+  bzResEstado = "";
+  bzResRepintar();
+}
+function bzResRepintar() {
+  var box = document.getElementById("bzLiqResumen");
+  if (box) box.innerHTML = bzHtmlResumen();
+}
+function bzResToggle(per) { bzResAbierto = bzResAbierto === per ? "" : per; bzResRepintar(); }
+
+// Cobertura de egresos del DLQ por concepto (mismo criterio que geaDlqParsear).
+function bzResEgresos(Q) {
+  if (Q.cobertura == null) return {};
+  var o = { compra: 0, torre: 0, expensas: 0, otros: 0 };
+  (Q.items || []).forEach(function (it) {
+    var k = String(it.c || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, "");
+    o[/compraequipo/.test(k) ? "compra" : /torre/.test(k) ? "torre" : /expensa/.test(k) ? "expensas" : "otros"] += it.imp;
+  });
+  return o;
+}
+// Columnas de la tabla: [clave, título, grupo, de dónde sale, tooltip]
+var BZ_RES_COLS = [
+  ["bruta", "Bruto", "", "dla"],
+  ["gastosGenerales", "Gastos generales", "Descuentos", "dla"],
+  ["contribExtra", "↳ Contrib. extraord.", "Descuentos", "dla", "Ya está incluida en los gastos generales"],
+  ["recupero", "Recupero gastos propios", "Descuentos", "dla"],
+  ["impuestos", "Impuestos", "Descuentos", "dla"],
+  ["descuentos", "Total", "Descuentos", "dla"],
+  ["honorarios", "Honorarios", "", "dla"],
+  ["gastosEquipo", "Gastos de equipo", "", "dla"],
+  ["compra", "Cuota torre", "Cobertura de egresos", "egr", "Compra Equipo Laparoscopía"],
+  ["torre", "Gasto torre", "Cobertura de egresos", "egr", "Gastos Torre Laparoscopía"],
+  ["expensas", "Expensas", "Cobertura de egresos", "egr"],
+  ["otros", "Otros", "Cobertura de egresos", "egr", "Otros renglones de la cobertura de egresos"],
+  ["cobertura", "Total", "Cobertura de egresos", "dlq"],
+  ["saldo", "Saldo final a cobrar", "", "dlq"]
+];
+
+function bzHtmlResumen() {
+  var fmt = typeof dlaFmt === "function" ? dlaFmt : function (n) { return n == null ? "—" : String(n); };
+  var arch = bzResArchivos(), cache = bzResCache();
+  var pers = Object.keys(arch).sort().reverse();
+  var dim = "color:var(--co-ink-dim,#6b6a5a)", linea = "1px solid var(--co-line,#d9d0b8)";
+  var h = '<div style="background:var(--co-card,#fbf8f0);border:' + linea + ';border-radius:10px;padding:10px 12px;margin-bottom:14px">'
+    + '<div style="font-size:.9rem;font-weight:800">Resumen mes por mes · Individual CEOT (9042P)</div>'
+    + '<div style="font-size:.68rem;' + dim + ';margin:2px 0 8px">Del detalle ampliado: bruto, descuentos, honorarios y gastos de equipo. Del detalle de liquidación: cobertura de egresos (torre, expensas…) y saldo final a cobrar. Tocá un mes para ver el detalle.</div>';
+  if (bzResEstado) h += '<div style="font-size:.72rem;' + dim + ';margin-bottom:6px">' + bzEsc(bzResEstado) + '</div>';
+  if (!pers.length) return h + '<div style="font-size:.76rem;' + dim + '">Todavía no hay detalles de liquidación de la cuenta CEOT en el buzón.</div></div>';
+
+  // Datos de cada mes, ya combinados
+  var filas = pers.map(function (per) {
+    var c = cache[per] || {}, a = arch[per];
+    var dla = c.dla && c.dla.firma === bzResFirma(a.dla) ? c.dla : null;
+    var dlq = c.dlq && c.dlq.firma === bzResFirma(a.dlq) ? c.dlq : null;
+    var C = dla && !dla.error ? dla.campos || {} : {};
+    var Q = dlq && !dlq.error ? dlq : {};
+    var E = bzResEgresos(Q);
+    var val = {};
+    BZ_RES_COLS.forEach(function (col) {
+      var k = col[0];
+      val[k] = col[3] === "dla" ? C[k] : col[3] === "egr" ? E[k] : (k === "saldo" ? (Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes) : Q[k]);
+      if (typeof val[k] !== "number") val[k] = null;
+    });
+    var avisos = [];
+    if (!a.dla) avisos.push("falta el detalle ampliado"); else if (!dla) avisos.push("detalle ampliado sin leer todavía"); else if (dla.error) avisos.push("detalle ampliado: " + dla.error);
+    if (!a.dlq) avisos.push("falta el detalle de liquidación"); else if (!dlq) avisos.push("detalle de liquidación sin leer todavía"); else if (dlq.error) avisos.push("detalle de liquidación: " + dlq.error);
+    [dla, dlq].forEach(function (x) { if (x && x.avisos) avisos = avisos.concat(x.avisos); });
+    return { per: per, C: C, Q: Q, val: val, avisos: avisos };
+  });
+  // "Otros" egresos solo si algún mes tiene
+  var cols = BZ_RES_COLS.filter(function (col) { return col[0] !== "otros" || filas.some(function (f) { return Math.abs(f.val.otros || 0) >= 0.005; }); });
+
+  var fijo = "position:sticky;left:0;z-index:1;background:var(--co-card,#fbf8f0);";
+  var thBase = "padding:5px 6px;font-size:.62rem;text-transform:uppercase;letter-spacing:.3px;" + dim + ";white-space:nowrap;";
+  var grupos = [], g;
+  cols.forEach(function (col) {
+    if (g && g.t === col[2]) g.n++; else grupos.push(g = { t: col[2], n: 1 });
+  });
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums"><thead>'
+    + '<tr><th rowspan="2" style="' + thBase + fijo + 'text-align:left;vertical-align:bottom;border-bottom:' + linea + '">Mes</th>'
+    + grupos.map(function (x) {
+        return x.t ? '<th colspan="' + x.n + '" style="' + thBase + 'text-align:center;border-bottom:' + linea + ';border-left:' + linea + ';border-right:' + linea + '">' + x.t + '</th>'
+                   : '<th colspan="' + x.n + '"></th>';
+      }).join("") + '</tr><tr>'
+    + cols.map(function (col, i) {
+        var borde = col[2] && (i === 0 || cols[i - 1][2] !== col[2]) ? 'border-left:' + linea + ';' : '';
+        if (col[2] && (i === cols.length - 1 || cols[i + 1][2] !== col[2])) borde += 'border-right:' + linea + ';';
+        return '<th style="' + thBase + 'text-align:right;border-bottom:' + linea + ';' + borde + '"' + (col[4] ? ' title="' + bzEsc(col[4]) + '"' : '') + '>' + col[1] + '</th>';
+      }).join("") + '</tr></thead><tbody>';
+
+  var celda = function (n, col, extra) {
+    var fuerte = col[0] === "honorarios" || col[0] === "saldo" || col[1] === "Total";
+    return '<td style="padding:5px 6px;text-align:right;white-space:nowrap;' + (fuerte ? 'font-weight:700;' : '') + (col[0] === "contribExtra" ? dim + ';font-style:italic;' : '') + (extra || '') + '">'
+      + (n == null ? '<span style="' + dim + '">—</span>' : fmt(n)) + '</td>';
+  };
+  var anioAct = "", tot = null;
+  var filaTotal = function () {
+    if (!tot) return "";
+    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px;white-space:nowrap;' + fijo + 'background:#ecebe0">Total ' + anioAct + ' <span style="font-weight:400;font-size:.64rem;' + dim + '">(' + tot.n + (tot.n === 1 ? ' mes' : ' meses') + ')</span></td>'
+      + cols.map(function (col) { return col[0] === "saldo" ? '<td></td>' : celda(tot[col[0]], col); }).join("") + '</tr>';
+  };
+  filas.forEach(function (f) {
+    var anio = f.per.slice(0, 4);
+    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0 }; }
+    tot.n++;
+    cols.forEach(function (col) { if (f.val[col[0]] != null) tot[col[0]] = (tot[col[0]] || 0) + f.val[col[0]]; });
+    var abierto = bzResAbierto === f.per;
+    h += '<tr onclick="bzResToggle(\'' + f.per + '\')" style="cursor:pointer;border-top:' + linea + (abierto ? ';background:rgba(31,58,46,.05)' : '') + '">'
+      + '<td style="padding:5px 6px;font-weight:700;white-space:nowrap;' + fijo + '">' + (abierto ? '▾ ' : '▸ ') + bzLiqMesLargo(f.per)
+      + (f.avisos.length ? ' <span title="' + bzEsc(f.avisos.join(" · ")) + '" style="color:#b45309">⚠</span>' : '') + '</td>'
+      + cols.map(function (col) { return celda(f.val[col[0]], col); }).join("") + '</tr>';
+    if (abierto) h += '<tr><td colspan="' + (cols.length + 1) + '" style="padding:6px 8px 10px;background:rgba(31,58,46,.03)"><div style="position:sticky;left:8px;width:min(900px,calc(100vw - 90px))">' + bzHtmlResumenDetalle(f.C, f.Q, f.avisos, fmt) + '</div></td></tr>';
+  });
+  h += filaTotal() + '</tbody></table></div>';
+  return h + '</div>';
+}
+function bzHtmlResumenDetalle(C, Q, avisos, fmt) {
+  var fila = function (txt, n, niv, fuerte) {
+    return '<tr><td style="padding:2px 6px 2px ' + (6 + niv * 16) + 'px;' + (fuerte ? 'font-weight:700' : '') + '">' + bzEsc(txt) + '</td><td style="padding:2px 6px;text-align:right;white-space:nowrap;' + (fuerte ? 'font-weight:700' : '') + '">' + fmt(n) + '</td></tr>';
+  };
+  var tit = function (t) { return '<div style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--co-ink-dim,#6b6a5a);margin-bottom:3px">' + t + '</div>'; };
+  var izq = tit("Detalle ampliado"), filas = "";
+  (typeof DLA_DETALLE !== "undefined" ? DLA_DETALLE : []).forEach(function (d) {
+    if (C[d[0]] !== undefined) filas += fila(d[1], C[d[0]], d[2], d[2] === 0);
+  });
+  izq += filas ? '<table style="width:100%;border-collapse:collapse;font-size:.72rem">' + filas + '</table>' : '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a)">Sin datos.</div>';
+  var der = tit("Detalle de liquidación");
+  if (Q.cobertura == null && Q.saldoFinal == null && Q.saldoMes == null) der += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a)">Sin datos.</div>';
+  else {
+    filas = "";
+    if (Q.saldoAnterior != null) filas += fila("Saldo anterior", Q.saldoAnterior, 0);
+    if (Q.tesoreria != null) filas += fila("Acreditaciones en tesorería", Q.tesoreria, 0);
+    if (Q.cobertura != null) filas += fila("Cobertura de egresos", Q.cobertura, 0, true);
+    (Q.items || []).forEach(function (it) { filas += fila(it.c, it.imp, 1); });
+    var saldo = Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes;
+    if (saldo != null) filas += fila("Saldo final a cobrar", saldo, 0, true);
+    der += '<table style="width:100%;border-collapse:collapse;font-size:.72rem">' + filas + '</table>';
+  }
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">' + '<div>' + izq + '</div><div>' + der + '</div></div>'
+    + (avisos.length ? '<div style="font-size:.68rem;color:#b45309;margin-top:6px">⚠ ' + bzEsc(avisos.join(" · ")) + '</div>' : '');
+}
 
 function bzHtmlLiq(v) {
   var items = buzonDatos.liq || [];
@@ -374,7 +592,7 @@ function bzHtmlLiq(v) {
           + '<button style="' + BZ_BTN + '" onclick="bzBajarLiq(\'' + bzEsc(id) + '\', this)">⬇</button></div>';
       }).join("") + '</div>';
     };
-    var res = '<details ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var res = '<details data-bz-key="liq:' + bzEsc(per) + '" ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none">'
       +   '<span style="font-size:.9rem;font-weight:800">' + bzLiqMesLargo(per) + '</span>'
       +   '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>'
@@ -440,6 +658,7 @@ function bzPintar() {
       + '<div id="bzLista">' + bzHtmlSini(v) + '</div>';
   } else if (buzonVista === "liq") {
     html += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">Archivos de "Liquidación actual" de coloncc.com.ar, individual (CEOT) y grupal, por mes. Se actualizan solos cuando la clínica los sube.</div>'
+      + '<div id="bzLiqResumen">' + bzHtmlResumen() + '</div>'
       + '<div id="bzLista">' + bzHtmlLiq(v) + '</div>';
   } else {
     html += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">PDFs que manda la contadora, ordenados por el período del asunto (o por el mes en que llegaron si el asunto no lo dice).</div>'
@@ -447,6 +666,7 @@ function bzPintar() {
   }
   html += '</div>';
   cont.innerHTML = html;
+  if (buzonVista === "liq") bzResActualizar();   // lee los PDF nuevos o cambiados, si hay
 }
 function bzBuscar(q) {
   buzonBusca = q || "";
@@ -461,7 +681,17 @@ function bzCambiarVista(v) {
   bzMarcarVistoLuego(v);
 }
 // Se marca como visto lo que ya se mostró; los "NUEVO" de esta pantalla quedan resaltados hasta que salga de ella.
-function bzMarcarVistoLuego(clave) { setTimeout(function () { bzMarcarVisto(clave); }, 4000); }
+// Si en esos 4 segundos cambia de pestaña o se va del buzón, la sección que dejó no se marca.
+var buzonVistoTimer = null;
+function bzMarcarVistoLuego(clave) {
+  clearTimeout(buzonVistoTimer);
+  var hasta = buzonDatos && buzonDatos.ts;
+  buzonVistoTimer = setTimeout(function () {
+    buzonVistoTimer = null;
+    if (buzonVista !== clave || !document.getElementById("bzLista")) return;
+    bzMarcarVisto(clave, hasta);
+  }, 4000);
+}
 
 async function renderBuzon(forzar) {
   if (forzar === undefined) buzonSolo = "";   // entrar desde el mosaico = módulo completo; los links directos y los botones internos pasan true
@@ -547,12 +777,19 @@ async function bzSondear() {
   if (document.hidden) return;
   try { await bzCargar(); } catch (e) { return; }
   bzActualizarAvisos();
-  // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos.
+  // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos
+  // (por paciente o mes, no por posición: un caso nuevo arriba corre a todos los demás).
+  // Los que aparecen por primera vez quedan como los pinta bzPintar (abiertos si traen novedades).
   if (document.getElementById("bzLista")) {
     var abiertos = {};
-    document.querySelectorAll("#bzLista details").forEach(function (d, i) { abiertos[i] = d.open; });
+    document.querySelectorAll("#bzLista details[data-bz-key]").forEach(function (d) { abiertos[d.getAttribute("data-bz-key")] = d.open; });
+    var busca = document.getElementById("bzBusca"), conFoco = busca && document.activeElement === busca;
     bzPintar();
-    document.querySelectorAll("#bzLista details").forEach(function (d, i) { if (abiertos[i] != null) d.open = abiertos[i]; });
+    document.querySelectorAll("#bzLista details[data-bz-key]").forEach(function (d) {
+      var k = d.getAttribute("data-bz-key");
+      if (abiertos.hasOwnProperty(k)) d.open = abiertos[k];
+    });
+    if (conFoco && (busca = document.getElementById("bzBusca"))) { busca.focus(); busca.setSelectionRange(busca.value.length, busca.value.length); }
   }
 }
 function bzIniciar() {
