@@ -34,12 +34,19 @@ function encTvColor(sec) {
   var i = ENC_TV_SECS.indexOf(sec);
   return i === -1 ? ENC_TV_GRIS : ENC_TV_COL[i];
 }
+// La página aparte de la TV (encuestas/) guarda sus preferencias por separado
+// y arranca en "Sala de espera" (pedido de Marcelo, 15/12/2026: "activá sala de
+// espera por defecto en la TV"). Dentro del panel sigue apagada por defecto.
+function encTvPrefsKey() { return ENC_TV_PREFS + (window.ENC_TV_APARTE ? "_tv" : ""); }
 function encTvPrefs() {
-  try { return JSON.parse(localStorage.getItem(ENC_TV_PREFS) || "{}") || {}; } catch (e) { return {}; }
+  var p;
+  try { p = JSON.parse(localStorage.getItem(encTvPrefsKey()) || "{}") || {}; } catch (e) { p = {}; }
+  if (window.ENC_TV_APARTE && p.sala === undefined) p.sala = true;
+  return p;
 }
 function encTvPrefsSet(k, v) {
   var p = encTvPrefs(); p[k] = v;
-  try { localStorage.setItem(ENC_TV_PREFS, JSON.stringify(p)); } catch (e) {}
+  try { localStorage.setItem(encTvPrefsKey(), JSON.stringify(p)); } catch (e) {}
 }
 var ENC_TV_MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 function encTvYmLabel(ym) { return ENC_TV_MESES[parseInt(ym.slice(5), 10) - 1] + " " + ym.slice(2, 4); }
