@@ -136,7 +136,12 @@ function encTvSemestre() {
   return { meses: out, label: (desde === 1 ? "Ene–Jun " : "Jul–Dic ") + y };
 }
 function encTvMin() {
-  try { return (typeof premLoad === "function" && premLoad().config.encMin) || 5; } catch (e) { return 5; }
+  try {
+    if (typeof premLoad === "function") return premLoad().config.encMin || 5;
+    // Módulo aparte (sin presentacion.js): la config de Premios guardada en este navegador.
+    var raw = JSON.parse(localStorage.getItem(typeof PREM_LS_KEY !== "undefined" ? PREM_LS_KEY : "ceot_premios") || "null");
+    return (raw && raw.config && raw.config.encMin) || 5;
+  } catch (e) { return 5; }
 }
 
 function encTvCalc() {
@@ -471,7 +476,7 @@ function encTvReloj() {
 
 function encTvTecla(ev) {
   if (!encTv) return;
-  if (ev.key === "Escape" && !document.fullscreenElement) cerrarEncuestasTv();
+  if (ev.key === "Escape" && !document.fullscreenElement && !window.ENC_TV_APARTE) cerrarEncuestasTv();
   else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
     var n = Math.max(1, Math.min(60, encTvComentarios().length));
     encTv.idx = (encTv.idx + (ev.key === "ArrowRight" ? 1 : n - 1)) % n;
@@ -510,6 +515,14 @@ function encTvResize() {
   encTv.resT = setTimeout(encTvPintarGrafico, 150);
 }
 
+// Módulo aparte: la misma pantalla en su propia dirección (encuestas/), para
+// dejarla abierta en una TV sin entrar al panel.
+function abrirEncuestasTvAparte() {
+  if (typeof cerrarAdmSidenav === "function") cerrarAdmSidenav();
+  var w = window.open("encuestas/", "ceotEncuestasTv");
+  if (!w) location.href = "encuestas/";
+}
+
 function abrirEncuestasTv() {
   if (typeof cerrarAdmSidenav === "function") cerrarAdmSidenav();
   if (document.getElementById("encTv")) return;
@@ -525,7 +538,8 @@ function abrirEncuestasTv() {
     + '<button id="encTvBtnSala" onclick="encTvToggle(\'sala\')">🛋 Sala de espera</button>'
     + '<button id="encTvBtnSonido" onclick="encTvToggle(\'sonido\')">🔕 Sonido</button>'
     + '<button onclick="encTvPantallaCompleta()" title="Pantalla completa">⛶</button>'
-    + '<button onclick="cerrarEncuestasTv()" title="Cerrar (Esc)">✕</button>'
+    + (window.ENC_TV_APARTE ? "" : '<button onclick="abrirEncuestasTvAparte()" title="Abrir como módulo aparte (en otra pestaña, para dejar en la TV)">↗</button>'
+      + '<button onclick="cerrarEncuestasTv()" title="Cerrar (Esc)">✕</button>')
     + "</div></div>"
     + '<div class="enc-tv-main">'
     + '<section class="enc-tv-card enc-tv-dest" id="encTvDestacado"></section>'

@@ -83,7 +83,7 @@ const html = rd('index.html');
 // 2c. sub-apps (protocolo/index.html): sus <script src> locales existen, parsean y tienen el ?v= al día
 {
   const ver = rd('version.txt').trim();
-  for (const rel of ['protocolo/index.html']) {
+  for (const rel of ['protocolo/index.html', 'encuestas/index.html']) {
     const page = rd(rel);
     const dir = rel.replace(/[^/]*$/, '');
     const re = /<script\b[^>]*\bsrc=["']([^"']+?)["'][^>]*>/gi;
