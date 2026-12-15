@@ -79,9 +79,13 @@ function bzNuevos() {
   (buzonDatos.liq || []).forEach(function (l) { if (bzEsNuevo(l, v, "liq")) out.liq++; });
   return out;
 }
-function bzMarcarVisto(clave) {
+// "hasta" = el ts de la respuesta que se mostró (hora del servidor), no la hora de esta PC:
+// así un mail que entra mientras se mira la pantalla, o un reloj adelantado, no lo marcan como visto.
+function bzMarcarVisto(clave, hasta) {
+  if (!hasta) return;
   var v = bzVisto() || {};
-  v[clave] = new Date().toISOString();
+  if (v[clave] && v[clave] >= hasta) return;   // nunca se retrocede
+  v[clave] = hasta;
   bzGuardarVisto(v);
   bzActualizarAvisos();
 }
@@ -192,7 +196,7 @@ function bzHtmlDocs(v) {
         + '<button style="' + BZ_BTN + '" onclick="bzBajarDoc(\'' + bzEsc(d.id) + '\', this)">⬇</button>'
         + '</div>';
     }).join("");
-    var res = '<details ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var res = '<details data-bz-key="docs:' + bzEsc(p) + '" ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none">'
       +   '<span style="font-size:.9rem;font-weight:800">' + bzMesLargo(p) + '</span>'
       +   '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>'
@@ -329,7 +333,7 @@ function bzHtmlSini(v) {
         + '</div>';
     }).join("");
     var mio = c.mios.length > 0;
-    return '<details ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    return '<details data-bz-key="sini:' + bzEsc(c.key) + '" ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
       +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto || '(sin asunto)') + '</span>'
       +   (c.dni ? '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">DNI ' + bzEsc(c.dni) + '</span>' : '')
@@ -374,7 +378,7 @@ function bzHtmlLiq(v) {
           + '<button style="' + BZ_BTN + '" onclick="bzBajarLiq(\'' + bzEsc(id) + '\', this)">⬇</button></div>';
       }).join("") + '</div>';
     };
-    var res = '<details ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var res = '<details data-bz-key="liq:' + bzEsc(per) + '" ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none">'
       +   '<span style="font-size:.9rem;font-weight:800">' + bzLiqMesLargo(per) + '</span>'
       +   '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>'
@@ -461,7 +465,17 @@ function bzCambiarVista(v) {
   bzMarcarVistoLuego(v);
 }
 // Se marca como visto lo que ya se mostró; los "NUEVO" de esta pantalla quedan resaltados hasta que salga de ella.
-function bzMarcarVistoLuego(clave) { setTimeout(function () { bzMarcarVisto(clave); }, 4000); }
+// Si en esos 4 segundos cambia de pestaña o se va del buzón, la sección que dejó no se marca.
+var buzonVistoTimer = null;
+function bzMarcarVistoLuego(clave) {
+  clearTimeout(buzonVistoTimer);
+  var hasta = buzonDatos && buzonDatos.ts;
+  buzonVistoTimer = setTimeout(function () {
+    buzonVistoTimer = null;
+    if (buzonVista !== clave || !document.getElementById("bzLista")) return;
+    bzMarcarVisto(clave, hasta);
+  }, 4000);
+}
 
 async function renderBuzon(forzar) {
   if (forzar === undefined) buzonSolo = "";   // entrar desde el mosaico = módulo completo; los links directos y los botones internos pasan true
@@ -547,12 +561,19 @@ async function bzSondear() {
   if (document.hidden) return;
   try { await bzCargar(); } catch (e) { return; }
   bzActualizarAvisos();
-  // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos.
+  // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos
+  // (por paciente o mes, no por posición: un caso nuevo arriba corre a todos los demás).
+  // Los que aparecen por primera vez quedan como los pinta bzPintar (abiertos si traen novedades).
   if (document.getElementById("bzLista")) {
     var abiertos = {};
-    document.querySelectorAll("#bzLista details").forEach(function (d, i) { abiertos[i] = d.open; });
+    document.querySelectorAll("#bzLista details[data-bz-key]").forEach(function (d) { abiertos[d.getAttribute("data-bz-key")] = d.open; });
+    var busca = document.getElementById("bzBusca"), conFoco = busca && document.activeElement === busca;
     bzPintar();
-    document.querySelectorAll("#bzLista details").forEach(function (d, i) { if (abiertos[i] != null) d.open = abiertos[i]; });
+    document.querySelectorAll("#bzLista details[data-bz-key]").forEach(function (d) {
+      var k = d.getAttribute("data-bz-key");
+      if (abiertos.hasOwnProperty(k)) d.open = abiertos[k];
+    });
+    if (conFoco && (busca = document.getElementById("bzBusca"))) { busca.focus(); busca.setSelectionRange(busca.value.length, busca.value.length); }
   }
 }
 function bzIniciar() {
