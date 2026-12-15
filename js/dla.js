@@ -155,6 +155,27 @@ async function dlaLeerPdf(data, nombre) {
   return dlaParsearLineas(lineas, nombre);
 }
 
+// ── Registro compartido con el resumen del Buzón ──
+// El Buzón (Liquidación Clínica → resumen mes por mes) y el CPSM usan este mismo
+// registro: lo que lee uno lo ve el otro, así nunca muestran honorarios distintos.
+// Cada mes recuerda qué archivo del Buzón se leyó (buzonFirma). Hay que releerlo si
+// falta, si la clínica lo reemplazó (otra firma) o, en los cargados antes de que
+// existiera la firma, si la clínica lo procesó después de que se importó.
+function dlaFirmaBuzon(l) { return (l.proc || "") + "|" + (l.bytes || ""); }
+function dlaDesactualizado(reg, l) {
+  if (!reg) return true;
+  if (reg.buzonFirma) return reg.buzonFirma !== dlaFirmaBuzon(l);
+  return !!(l.proc && reg.importado && reg.importado < l.proc);
+}
+function dlaRegistroDeBuzon(d, nombre, l) {
+  return Object.assign({}, d.campos, { importado: new Date().toISOString(), archivo: nombre + " (Buzón)", avisos: d.avisos, buzonFirma: dlaFirmaBuzon(l) });
+}
+// Refresca la pantalla del CPSM si está abierta.
+function dlaAvisarCambios() {
+  dlaRenderSeccion();
+  if (document.getElementById("cpsm-total-in") && typeof cpsmActualizarResultados === "function") { cpsmTotalRefrescarInput(); cpsmActualizarResultados(); }
+}
+
 // ── Traer los DLA9042P directo del Buzón (sección Liquidación Clínica) ──
 // El Buzón ya baja solo los archivos de "Liquidación actual" de coloncc.com.ar.
 // Al abrir CPSM se importan los meses individuales (9042P) que falten acá, sin
@@ -169,7 +190,7 @@ async function dlaTraerDelBuzon(manual) {
     var lista = (await bzPedir({ accion: "bzlista" })).liq || [];
     var guardados = dlaCargar(), nuevos = [], errores = [];
     var dla = lista.filter(function(l) { return l.tipo === "DLA" && l.cta === "9042P"; });
-    var faltan = dla.filter(function(l) { return !guardados[l.per]; });
+    var faltan = dla.filter(function(l) { return dlaDesactualizado(guardados[l.per], l); });
     for (var i = 0; i < faltan.length; i++) {
       var l = faltan[i];
       try {
@@ -179,7 +200,7 @@ async function dlaTraerDelBuzon(manual) {
         for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
         var d = await dlaLeerPdf(u8, j.name || l.archivo);
         if (!d.periodo || d.campos.honorarios === undefined) { errores.push(dlaEtiquetaPeriodo(l.per) + ": no se pudo leer"); continue; }
-        guardados[d.periodo] = Object.assign({}, d.campos, { importado: new Date().toISOString(), archivo: (j.name || l.archivo) + " (Buzón)", avisos: d.avisos });
+        guardados[d.periodo] = dlaRegistroDeBuzon(d, j.name || l.archivo, l);
         nuevos.push(dlaEtiquetaPeriodo(d.periodo));
       } catch (e) { errores.push(dlaEtiquetaPeriodo(l.per) + ": " + e.message); }
     }
