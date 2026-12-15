@@ -367,7 +367,13 @@ var BZ_RES_KEY = "ceot_bz_resumen_liq";
 var bzResCorriendo = false, bzResEstado = "", bzResAbierto = "";
 function bzResCache() { try { return JSON.parse(localStorage.getItem(BZ_RES_KEY) || "{}") || {}; } catch (e) { return {}; } }
 function bzResGuardar(o) { try { localStorage.setItem(BZ_RES_KEY, JSON.stringify(o)); } catch (e) {} }
-function bzResFirma(l) { return l ? (l.proc || "") + "|" + (l.bytes || "") : ""; }
+// Al corregir un lector se sube su versión acá: lo leído con el anterior se vuelve a leer.
+var BZ_RES_LECTOR = { DLQ: "2" };   // DLQ 2: no se confunde con renglones en cero (15/12/2026)
+function bzResFirma(l) {
+  if (!l) return "";
+  var f = (l.proc || "") + "|" + (l.bytes || "");
+  return BZ_RES_LECTOR[l.tipo] ? BZ_RES_LECTOR[l.tipo] + "|" + f : f;
+}
 // { AAAAMM: { dla: item del buzón, dlq: item del buzón } } de la cuenta 9042P
 function bzResArchivos() {
   var out = {};
