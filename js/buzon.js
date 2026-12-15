@@ -398,6 +398,7 @@ async function bzResActualizar() {
     bzResEstado = "No se pueden leer los PDF (falta pdf.js): recargá la página."; bzResRepintar(); return;
   }
   bzResCorriendo = true;
+  var cortado = "";
   pend.sort(function (a, b) { return a.per < b.per ? 1 : -1; });   // los meses más nuevos primero
   for (var i = 0; i < pend.length; i++) {
     var l = pend[i], t = l.tipo.toLowerCase();
@@ -417,7 +418,13 @@ async function bzResActualizar() {
         reg.saldoMes = r.saldoMes; reg.saldoAnterior = r.saldoAnterior; reg.tesoreria = r.tesoreria;
         reg.cobertura = r.cobertura; reg.items = r.items; reg.saldoFinal = r.saldoFinal; reg.avisos = r.avisos || [];
       }
-    } catch (e) { reg.error = e.message; reg.reintentar = true; }
+    } catch (e) {
+      if (/sesi[oó]n venci|unauthorized|permiso/i.test(e.message)) {   // sin sesión fallan todos: se corta acá
+        cortado = "No se pudieron leer los PDF: la sesión venció. Volvé a entrar y abrí de nuevo esta pestaña.";
+        break;
+      }
+      reg.error = e.message; reg.reintentar = true;
+    }
     cache = bzResCache();
     var prev = cache[l.per] && cache[l.per][t];
     // Un error de red no pisa lo que ya estaba leído; se reintenta en la próxima pasada.
@@ -428,7 +435,7 @@ async function bzResActualizar() {
     }
   }
   bzResCorriendo = false;
-  bzResEstado = "";
+  bzResEstado = cortado;
   bzResRepintar();
 }
 function bzResRepintar() {
@@ -494,7 +501,13 @@ function bzHtmlResumen() {
     if (!a.dla) avisos.push("falta el detalle ampliado"); else if (!dla) avisos.push("detalle ampliado sin leer todavía"); else if (dla.error) avisos.push("detalle ampliado: " + dla.error);
     if (!a.dlq) avisos.push("falta el detalle de liquidación"); else if (!dlq) avisos.push("detalle de liquidación sin leer todavía"); else if (dlq.error) avisos.push("detalle de liquidación: " + dlq.error);
     [dla, dlq].forEach(function (x) { if (x && x.avisos) avisos = avisos.concat(x.avisos); });
-    return { per: per, C: C, Q: Q, val: val, avisos: avisos };
+    var vacio = Object.keys(val).every(function (k) { return val[k] == null; });
+    var motivo = "";
+    if (vacio) {
+      var sinLeer = (a.dla && !dla) || (a.dlq && !dlq);
+      motivo = sinLeer && bzResCorriendo ? "Leyendo…" : avisos.join(" · ");
+    }
+    return { per: per, C: C, Q: Q, val: val, avisos: avisos, vacio: vacio, motivo: motivo };
   });
   // "Otros" egresos solo si algún mes tiene
   var cols = BZ_RES_COLS.filter(function (col) { return col[0] !== "otros" || filas.some(function (f) { return Math.abs(f.val.otros || 0) >= 0.005; }); });
@@ -525,19 +538,24 @@ function bzHtmlResumen() {
   var anioAct = "", tot = null;
   var filaTotal = function () {
     if (!tot) return "";
-    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px;white-space:nowrap;' + fijo + 'background:#ecebe0">Total ' + anioAct + ' <span style="font-weight:400;font-size:.64rem;' + dim + '">(' + tot.n + (tot.n === 1 ? ' mes' : ' meses') + ')</span></td>'
-      + cols.map(function (col) { return col[0] === "saldo" ? '<td></td>' : celda(tot[col[0]], col); }).join("") + '</tr>';
+    var cuantos = (tot.n === tot.meses || !tot.n) ? tot.meses + (tot.meses === 1 ? ' mes' : ' meses') : tot.n + ' de ' + tot.meses + ' meses con datos';
+    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px;white-space:nowrap;' + fijo + 'background:#ecebe0">Total ' + anioAct + ' <span style="font-weight:400;font-size:.64rem;' + dim + '">(' + cuantos + ')</span></td>'
+      + (tot.n ? cols.map(function (col) { return col[0] === "saldo" ? '<td></td>' : celda(tot[col[0]], col); }).join("")
+               : '<td colspan="' + cols.length + '" style="padding:5px 6px;font-weight:400;font-size:.7rem;font-style:italic;' + dim + '">Sin datos leídos todavía.</td>') + '</tr>';
   };
   filas.forEach(function (f) {
     var anio = f.per.slice(0, 4);
-    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0 }; }
-    tot.n++;
+    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0, meses: 0 }; }
+    tot.meses++;
+    if (!f.vacio) tot.n++;
     cols.forEach(function (col) { if (f.val[col[0]] != null) tot[col[0]] = (tot[col[0]] || 0) + f.val[col[0]]; });
     var abierto = bzResAbierto === f.per;
     h += '<tr onclick="bzResToggle(\'' + f.per + '\')" style="cursor:pointer;border-top:' + linea + (abierto ? ';background:rgba(31,58,46,.05)' : '') + '">'
       + '<td style="padding:5px 6px;font-weight:700;white-space:nowrap;' + fijo + '">' + (abierto ? '▾ ' : '▸ ') + bzLiqMesLargo(f.per)
       + (f.avisos.length ? ' <span title="' + bzEsc(f.avisos.join(" · ")) + '" style="color:#b45309">⚠</span>' : '') + '</td>'
-      + cols.map(function (col) { return celda(f.val[col[0]], col); }).join("") + '</tr>';
+      + (f.vacio
+          ? '<td colspan="' + cols.length + '" style="padding:5px 6px;font-size:.7rem;font-style:italic;' + dim + '">' + bzEsc(f.motivo) + '</td>'
+          : cols.map(function (col) { return celda(f.val[col[0]], col); }).join("")) + '</tr>';
     if (abierto) h += '<tr><td colspan="' + (cols.length + 1) + '" style="padding:6px 8px 10px;background:rgba(31,58,46,.03)"><div style="position:sticky;left:8px;width:min(900px,calc(100vw - 90px))">' + bzHtmlResumenDetalle(f.C, f.Q, f.avisos, fmt) + '</div></td></tr>';
   });
   h += filaTotal() + '</tbody></table></div>';
