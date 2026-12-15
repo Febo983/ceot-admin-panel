@@ -592,16 +592,33 @@ function geaDlqParsear(lineas, nombre) {
   });
   var desde = 0;
   e.some(function (x, i) { if (/impuestos/i.test(x.lbl)) { desde = i + 1; return true; } return false; });
-  var i0 = -1;
-  for (var i = desde; i < e.length - 1; i++) if (!e[i].lbl && !e[i + 1].lbl && Math.abs(e[i].imp - e[i + 1].imp) < 0.005) { i0 = i; break; }
-  if (i0 < 0 || i0 + 4 >= e.length) { r.error = "No encontré el detalle del monto final a cobrar."; return r; }
-  r.saldoMes = e[i0].imp;
-  r.saldoAnterior = e[i0 + 2].imp;
-  r.tesoreria = e[i0 + 3].imp;
-  r.cobertura = -e[i0 + 4].imp;
-  var j = i0 + 5;
-  for (; j < e.length && e[j].lbl; j++) r.items.push({ c: e[j].lbl, imp: -e[j].imp });
-  r.saldoFinal = j < e.length ? e[j].imp : null;
+  // El comienzo del bloque es un importe sin etiqueta repetido dos veces. Puede haber
+  // otros pares antes (p. ej. dos renglones en $ 0,00, como en septiembre 2026): se
+  // prueba cada par y se elige el que da un bloque coherente (con renglones de
+  // cobertura que suman lo que dice la cobertura y un saldo distinto de cero).
+  // Ante empate gana el primero, como antes.
+  var leerDesde = function (i0) {
+    var b = { i0: i0, saldoMes: e[i0].imp, saldoAnterior: e[i0 + 2].imp, tesoreria: e[i0 + 3].imp, cobertura: -e[i0 + 4].imp, items: [] };
+    var j = i0 + 5;
+    for (; j < e.length && e[j].lbl; j++) b.items.push({ c: e[j].lbl, imp: -e[j].imp });
+    b.saldoFinal = j < e.length ? e[j].imp : null;
+    var suma = b.items.reduce(function (s, it) { return s + it.imp; }, 0);
+    b.puntos = (b.items.length ? 2 : 0) + (Math.abs(suma - b.cobertura) <= 1 ? 1 : 0) + (Math.abs(b.saldoMes) >= 0.005 ? 1 : 0);
+    return b;
+  };
+  var mejor = null;
+  for (var i = desde; i + 4 < e.length; i++) {
+    if (e[i].lbl || e[i + 1].lbl || Math.abs(e[i].imp - e[i + 1].imp) >= 0.005) continue;
+    var cand = leerDesde(i);
+    if (!mejor || cand.puntos > mejor.puntos) mejor = cand;
+  }
+  if (!mejor) { r.error = "No encontré el detalle del monto final a cobrar."; return r; }
+  r.saldoMes = mejor.saldoMes;
+  r.saldoAnterior = mejor.saldoAnterior;
+  r.tesoreria = mejor.tesoreria;
+  r.cobertura = mejor.cobertura;
+  r.items = mejor.items;
+  r.saldoFinal = mejor.saldoFinal;
   r.compra = 0; r.torre = 0; r.expensas = 0; r.otros = [];
   r.items.forEach(function (it) {
     var k = geaSinTildes(it.c).toLowerCase().replace(/\s+/g, "");
