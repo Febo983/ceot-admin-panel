@@ -782,6 +782,7 @@ function prestamoTotalPorSocio(p) {
 }
 
 function prestamosCasaLeerLocal() {
+  reintegroTorreLeerLocal();
   try {
     var raw = localStorage.getItem(PRESTAMOS_CASA_KEY);
     var lista = raw ? prestamosCasaNormalizar(JSON.parse(raw)) : null;
@@ -868,6 +869,12 @@ function prestamosCasaCargar(onDone) {
   if (onDone) onDone();
   if (!_prestamosCasaPulled) {
     _prestamosCasaPulled = true;
+    // El reintegro de la torre va por el mismo camino que los préstamos.
+    syncPull(REINTEGRO_TORRE_KEY, function() {
+      reintegroTorreLeerLocal();
+      if (typeof doctorActual !== 'undefined' && doctorActual && typeof rerenderPortalMeses === 'function') rerenderPortalMeses();
+      if (typeof geaTorreRepintar === 'function') geaTorreRepintar();
+    });
     syncPull(PRESTAMOS_CASA_KEY, function() {
       prestamosCasaLeerLocal();
       if (typeof prestRepintar === 'function') prestRepintar();
@@ -912,6 +919,91 @@ function prestamoPeriodoParse(pid, anio) {
   return { idx: idx, anio: anio || (m[2] ? parseInt(m[2], 10) : PERIODOS_ANIO_BASE) };
 }
 
+// ── Reintegro de la torre de laparoscopía ────────────────────────────────
+// Pedido de Marcelo, 15/12/2026: la torre (Storz) se pagó entre todos los
+// socios pero es de Corelich, Trivellini y Deganutti. Los dueños les
+// devuelven a los demás lo que pusieron, en cuotas mensuales que se descuentan
+// del neto de los dueños y se suman al neto de los demás, igual que un
+// Préstamo Casa (después de IIBB/CPSM/retención: no es ingreso).
+// El plan se arma en Gasto de Equipos → informe anual → la torre.
+// Plan = { desde: período de la cuota 1, cuotas, paga: {APELLIDO: total},
+//          recibe: {APELLIDO: total}, creado }.
+var REINTEGRO_TORRE_KEY = "ceot_reintegro_torre";
+// Plan acordado (Marcelo, 15/12/2026): 3 cuotas desde enero 2027. A cada uno
+// de los 7 socios se le devuelve $1.958.509 y a Garmendia $269.621 (lo que
+// puso cada uno de las cuotas de dic/2025 a oct/2026); el total lo pagan los
+// 3 dueños en partes iguales. Rige mientras no se guarde otro plan desde la
+// pantalla (lo guardado, incluso "Borrar plan", manda sobre esto).
+var REINTEGRO_TORRE_BASE = {
+  desde: "enero2027", cuotas: 3,
+  paga: { CORELICH: 4659728, TRIVELLINI: 4659728, DEGANUTTI: 4659728 },
+  recibe: { BRUNI: 1958509, "DE LA COLINA": 1958509, LABAYEN: 1958509, LEON: 1958509, MAZZOLA: 1958509,
+            PERLASCO: 1958509, SOULE: 1958509, GARMENDIA: 269621 },
+  creado: "2026-12-15"
+};
+var REINTEGRO_TORRE = null;
+function reintegroTorreNormalizar(p) {
+  if (!p || !p.desde || !(Number(p.cuotas) >= 1) || !p.paga || !p.recibe) return null;
+  var num = function(o) { var r = {}; Object.keys(o || {}).forEach(function(k) { var v = Number(o[k]) || 0; if (v > 0) r[k] = v; }); return r; };
+  var out = { desde: String(p.desde), cuotas: Math.round(Number(p.cuotas)), paga: num(p.paga), recibe: num(p.recibe), creado: p.creado || null };
+  if (!Object.keys(out.paga).length || !Object.keys(out.recibe).length) return null;
+  return out;
+}
+function reintegroTorreLeerLocal() {
+  var raw = null;
+  try { raw = localStorage.getItem(REINTEGRO_TORRE_KEY); } catch (e) {}
+  if (raw === null) { REINTEGRO_TORRE = reintegroTorreNormalizar(REINTEGRO_TORRE_BASE); return; }
+  try { REINTEGRO_TORRE = reintegroTorreNormalizar(JSON.parse(raw)); } catch (e) { REINTEGRO_TORRE = null; }
+}
+// plan = null borra el plan (se guarda vacío para que se borre en todos lados).
+function reintegroTorreGuardar(plan) {
+  REINTEGRO_TORRE = reintegroTorreNormalizar(plan);
+  try { localStorage.setItem(REINTEGRO_TORRE_KEY, JSON.stringify(REINTEGRO_TORRE || {})); } catch (e) {}
+  syncPush(REINTEGRO_TORRE_KEY);
+}
+// Cuota `n` (1..cuotas) de un total: todas iguales, la última ajusta los centavos.
+function reintegroTorreParte(total, cuotas, n) {
+  var base = Math.round(total / cuotas * 100) / 100;
+  return n < cuotas ? base : Math.round((total - base * (cuotas - 1)) * 100) / 100;
+}
+// Las cuotas del plan: [{ n, pid, montos: {APELLIDO: >0 paga / <0 recibe} }].
+function reintegroTorreCuotas(plan) {
+  plan = plan || REINTEGRO_TORRE;
+  if (!plan) return [];
+  var i0 = PERIODOS_TODOS.indexOf(plan.desde), out = [];
+  for (var n = 1; n <= plan.cuotas; n++) {
+    var montos = {};
+    Object.keys(plan.paga).forEach(function(k) { montos[k] = reintegroTorreParte(plan.paga[k], plan.cuotas, n); });
+    Object.keys(plan.recibe).forEach(function(k) { montos[k] = (montos[k] || 0) - reintegroTorreParte(plan.recibe[k], plan.cuotas, n); });
+    out.push({ n: n, pid: i0 >= 0 ? (PERIODOS_TODOS[i0 + n - 1] || null) : null, montos: montos });
+  }
+  return out;
+}
+// Cuota del período para un socio: { monto (>0 descuento, <0 crédito), n, de } o null.
+function reintegroTorreDelMes(pid, apellido, anio) {
+  if (!REINTEGRO_TORRE) return null;
+  var per = prestamoPeriodoParse(pid, anio), ini = prestamoPeriodoParse(REINTEGRO_TORRE.desde);
+  if (!per || !ini) return null;
+  var n = (per.anio * 12 + per.idx) - (ini.anio * 12 + ini.idx) + 1;
+  if (n < 1 || n > REINTEGRO_TORRE.cuotas) return null;
+  var monto = 0;
+  if (REINTEGRO_TORRE.paga[apellido]) monto += reintegroTorreParte(REINTEGRO_TORRE.paga[apellido], REINTEGRO_TORRE.cuotas, n);
+  if (REINTEGRO_TORRE.recibe[apellido]) monto -= reintegroTorreParte(REINTEGRO_TORRE.recibe[apellido], REINTEGRO_TORRE.cuotas, n);
+  return { monto: monto, n: n, de: REINTEGRO_TORRE.cuotas };
+}
+// Nombre de la línea del neto: "Préstamo Casa", "Reintegro torre" o los dos.
+function prestamoTituloDe(hayPrestamo, hayTorre) {
+  return hayPrestamo && hayTorre ? "Préstamo Casa + reintegro torre" : hayTorre ? "Reintegro torre" : "Préstamo Casa";
+}
+function prestamoTituloPeriodo(pid, anio) {
+  var hayP = PRESTAMOS_CASA.some(function(p) { return prestamoCuotaNro(p, pid, anio) > 0; });
+  var hayT = !!(REINTEGRO_TORRE && reintegroTorreSocios().some(function(k) { return reintegroTorreDelMes(pid, k, anio); }));
+  return prestamoTituloDe(hayP, hayT);
+}
+function reintegroTorreSocios() {
+  return REINTEGRO_TORRE ? Object.keys(REINTEGRO_TORRE.paga).concat(Object.keys(REINTEGRO_TORRE.recibe)) : [];
+}
+
 // Número de cuota de `p` en el período `pid` (mes, con o sin año) o 0 si ese
 // mes cae fuera del préstamo.
 function prestamoCuotaNro(p, pid, anio) {
@@ -937,11 +1029,28 @@ function prestamoCasaCalc(pid, apellido, anio) {
     // ser de 48 solo porque el principal lo sea.
     partes.push(cuota + '/' + (p.cuotas || PRESTAMO_CASA_TOTAL_CUOTAS) + (p.tag ? ' (' + p.tag + ')' : ''));
   });
-  if (!partes.length) return { monto: 0, cuotaLabel: null };
-  return { monto: Math.round(total * 100) / 100, cuotaLabel: partes.join(' + ') };
+  // El reintegro de la torre suma al mismo monto (así cuadran todos los
+  // totales y el neto), pero viaja aparte en `torre` para mostrarlo en su
+  // propia línea (ver prestamoLineas).
+  var hayPrestamo = partes.length > 0;
+  var t = reintegroTorreDelMes(pid, apellido, anio), torre = null;
+  if (t && t.monto) { total += t.monto; torre = { monto: t.monto, cuota: t.n + '/' + t.de }; }
+  if (!hayPrestamo && !torre) return { monto: 0, cuotaLabel: null, titulo: null, torre: null };
+  return { monto: Math.round(total * 100) / 100, cuotaLabel: hayPrestamo ? partes.join(' + ') : null,
+    titulo: prestamoTituloDe(hayPrestamo, !!torre), torre: torre };
 }
 function prestamoCasaActivo(pid, anio) {
-  return PRESTAMOS_CASA.some(function(p) { return prestamoCuotaNro(p, pid, anio) > 0; });
+  return PRESTAMOS_CASA.some(function(p) { return prestamoCuotaNro(p, pid, anio) > 0; })
+    || reintegroTorreSocios().some(function(k) { return !!reintegroTorreDelMes(pid, k, anio); });
+}
+// Las líneas a mostrar de un monto de prestamoCasaCalc (monto, cuotaLabel,
+// torre): el Préstamo Casa y el reintegro de la torre, cada uno con su monto
+// (>0 se descuenta, <0 se acredita). Vacío si no hay nada.
+function prestamoLineas(monto, cuotaLabel, torre) {
+  var out = [], tm = torre ? torre.monto : 0, pm = Math.round(((monto || 0) - tm) * 100) / 100;
+  if (cuotaLabel && Math.abs(pm) >= 0.005) out.push({ monto: pm, txt: pm > 0 ? "Préstamo Casa (" + cuotaLabel + ")" : "Préstamo Casa · reintegro (" + cuotaLabel + ")" });
+  if (tm) out.push({ monto: tm, txt: "Reintegro torre (" + torre.cuota + ")" });
+  return out;
 }
 
 // ── Sueldo Director — mismos 5 socios que PRESTAMO_CASA_SOCIOS_A, según el contador ──
