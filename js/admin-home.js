@@ -120,6 +120,9 @@ var ADM_HOME_MODULOS = [
   { key:"sueldob",          ico:"briefcase",       lbl:"Sueldo B",      cat:"gente", fn:"renderSueldoB()" },
   { key:"premios",          ico:"award",           lbl:"Premios",       cat:"gente", fn:"renderPremios()" },
   { key:"aguinaldo",        ico:"gift",            lbl:"Aguinaldo",     cat:"gente", fn:"renderAguinaldo()" },
+  // 15/12/2026: pedido de Marcelo, "ponelo como una opción más ahí". Se abre
+  // dentro del panel; desde ahí el botón ↗ lo pasa a la página aparte para la TV.
+  { key:"encuestastv",      ico:"tv",              lbl:"Encuestas en vivo", cat:"gente", fn:"abrirEncuestasTv()" },
   { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", fn:"renderLicencias()" },
   { key:"gastoscasa",       ico:"home",            lbl:"Gastos Casa",   cat:"casa", fn:"renderGastosCasa()" },
   { key:"gastospagos",      ico:"wallet",          lbl:"Gastos y Pagos",cat:"casa", fn:"renderGastosPagos()" },
