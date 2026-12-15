@@ -437,49 +437,108 @@ function bzResRepintar() {
 }
 function bzResToggle(per) { bzResAbierto = bzResAbierto === per ? "" : per; bzResRepintar(); }
 
+// Cobertura de egresos del DLQ por concepto (mismo criterio que geaDlqParsear).
+function bzResEgresos(Q) {
+  if (Q.cobertura == null) return {};
+  var o = { compra: 0, torre: 0, expensas: 0, otros: 0 };
+  (Q.items || []).forEach(function (it) {
+    var k = String(it.c || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, "");
+    o[/compraequipo/.test(k) ? "compra" : /torre/.test(k) ? "torre" : /expensa/.test(k) ? "expensas" : "otros"] += it.imp;
+  });
+  return o;
+}
+// Columnas de la tabla: [clave, título, grupo, de dónde sale, tooltip]
+var BZ_RES_COLS = [
+  ["bruta", "Bruto", "", "dla"],
+  ["gastosGenerales", "Gastos generales", "Descuentos", "dla"],
+  ["contribExtra", "↳ Contrib. extraord.", "Descuentos", "dla", "Ya está incluida en los gastos generales"],
+  ["recupero", "Recupero gastos propios", "Descuentos", "dla"],
+  ["impuestos", "Impuestos", "Descuentos", "dla"],
+  ["descuentos", "Total", "Descuentos", "dla"],
+  ["honorarios", "Honorarios", "", "dla"],
+  ["gastosEquipo", "Gastos de equipo", "", "dla"],
+  ["compra", "Cuota torre", "Cobertura de egresos", "egr", "Compra Equipo Laparoscopía"],
+  ["torre", "Gasto torre", "Cobertura de egresos", "egr", "Gastos Torre Laparoscopía"],
+  ["expensas", "Expensas", "Cobertura de egresos", "egr"],
+  ["otros", "Otros", "Cobertura de egresos", "egr", "Otros renglones de la cobertura de egresos"],
+  ["cobertura", "Total", "Cobertura de egresos", "dlq"],
+  ["saldo", "Saldo final a cobrar", "", "dlq"]
+];
+
 function bzHtmlResumen() {
   var fmt = typeof dlaFmt === "function" ? dlaFmt : function (n) { return n == null ? "—" : String(n); };
   var arch = bzResArchivos(), cache = bzResCache();
   var pers = Object.keys(arch).sort().reverse();
-  var dim = "color:var(--co-ink-dim,#6b6a5a)";
-  var h = '<div style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:14px">'
+  var dim = "color:var(--co-ink-dim,#6b6a5a)", linea = "1px solid var(--co-line,#d9d0b8)";
+  var h = '<div style="background:var(--co-card,#fbf8f0);border:' + linea + ';border-radius:10px;padding:10px 12px;margin-bottom:14px">'
     + '<div style="font-size:.9rem;font-weight:800">Resumen mes por mes · Individual CEOT (9042P)</div>'
     + '<div style="font-size:.68rem;' + dim + ';margin:2px 0 8px">Del detalle ampliado: bruto, descuentos, honorarios y gastos de equipo. Del detalle de liquidación: cobertura de egresos (torre, expensas…) y saldo final a cobrar. Tocá un mes para ver el detalle.</div>';
   if (bzResEstado) h += '<div style="font-size:.72rem;' + dim + ';margin-bottom:6px">' + bzEsc(bzResEstado) + '</div>';
   if (!pers.length) return h + '<div style="font-size:.76rem;' + dim + '">Todavía no hay detalles de liquidación de la cuenta CEOT en el buzón.</div></div>';
-  var th = function (t, izq) { return '<th style="padding:5px 6px;text-align:' + (izq ? 'left' : 'right') + ';font-size:.66rem;text-transform:uppercase;letter-spacing:.3px;' + dim + ';border-bottom:1px solid var(--co-line,#d9d0b8);white-space:nowrap">' + t + '</th>'; };
-  var td = function (n, extra) { return '<td style="padding:5px 6px;text-align:right;white-space:nowrap;' + (extra || '') + '">' + (n == null ? '<span style="' + dim + '">—</span>' : fmt(n)) + '</td>'; };
-  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.76rem;font-variant-numeric:tabular-nums">'
-    + '<thead><tr>' + th("Mes", true) + th("Bruto") + th("Descuentos") + th("Honorarios") + th("Gastos de equipo") + th("Cobertura egresos") + th("Saldo final a cobrar") + '</tr></thead><tbody>';
-  var anioAct = "", tot = null;
-  var filaTotal = function () {
-    if (!tot) return "";
-    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px">Total ' + anioAct + ' <span style="font-weight:400;font-size:.66rem;' + dim + '">(' + tot.n + (tot.n === 1 ? ' mes' : ' meses') + ')</span></td>'
-      + td(tot.bruta) + td(tot.descuentos) + td(tot.honorarios) + td(tot.gastosEquipo) + td(tot.cobertura) + '<td></td></tr>';
-  };
-  var sumar = function (k, v) { if (typeof v === "number") tot[k] = (tot[k] || 0) + v; };
-  pers.forEach(function (per) {
-    var anio = per.slice(0, 4);
-    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0 }; }
+
+  // Datos de cada mes, ya combinados
+  var filas = pers.map(function (per) {
     var c = cache[per] || {}, a = arch[per];
     var dla = c.dla && c.dla.firma === bzResFirma(a.dla) ? c.dla : null;
     var dlq = c.dlq && c.dlq.firma === bzResFirma(a.dlq) ? c.dlq : null;
     var C = dla && !dla.error ? dla.campos || {} : {};
     var Q = dlq && !dlq.error ? dlq : {};
-    var saldo = Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes;
+    var E = bzResEgresos(Q);
+    var val = {};
+    BZ_RES_COLS.forEach(function (col) {
+      var k = col[0];
+      val[k] = col[3] === "dla" ? C[k] : col[3] === "egr" ? E[k] : (k === "saldo" ? (Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes) : Q[k]);
+      if (typeof val[k] !== "number") val[k] = null;
+    });
     var avisos = [];
     if (!a.dla) avisos.push("falta el detalle ampliado"); else if (!dla) avisos.push("detalle ampliado sin leer todavía"); else if (dla.error) avisos.push("detalle ampliado: " + dla.error);
     if (!a.dlq) avisos.push("falta el detalle de liquidación"); else if (!dlq) avisos.push("detalle de liquidación sin leer todavía"); else if (dlq.error) avisos.push("detalle de liquidación: " + dlq.error);
     [dla, dlq].forEach(function (x) { if (x && x.avisos) avisos = avisos.concat(x.avisos); });
+    return { per: per, C: C, Q: Q, val: val, avisos: avisos };
+  });
+  // "Otros" egresos solo si algún mes tiene
+  var cols = BZ_RES_COLS.filter(function (col) { return col[0] !== "otros" || filas.some(function (f) { return Math.abs(f.val.otros || 0) >= 0.005; }); });
+
+  var fijo = "position:sticky;left:0;z-index:1;background:var(--co-card,#fbf8f0);";
+  var thBase = "padding:5px 6px;font-size:.62rem;text-transform:uppercase;letter-spacing:.3px;" + dim + ";white-space:nowrap;";
+  var grupos = [], g;
+  cols.forEach(function (col) {
+    if (g && g.t === col[2]) g.n++; else grupos.push(g = { t: col[2], n: 1 });
+  });
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums"><thead>'
+    + '<tr><th rowspan="2" style="' + thBase + fijo + 'text-align:left;vertical-align:bottom;border-bottom:' + linea + '">Mes</th>'
+    + grupos.map(function (x) {
+        return x.t ? '<th colspan="' + x.n + '" style="' + thBase + 'text-align:center;border-bottom:' + linea + ';border-left:' + linea + ';border-right:' + linea + '">' + x.t + '</th>'
+                   : '<th colspan="' + x.n + '"></th>';
+      }).join("") + '</tr><tr>'
+    + cols.map(function (col, i) {
+        var borde = col[2] && (i === 0 || cols[i - 1][2] !== col[2]) ? 'border-left:' + linea + ';' : '';
+        if (col[2] && (i === cols.length - 1 || cols[i + 1][2] !== col[2])) borde += 'border-right:' + linea + ';';
+        return '<th style="' + thBase + 'text-align:right;border-bottom:' + linea + ';' + borde + '"' + (col[4] ? ' title="' + bzEsc(col[4]) + '"' : '') + '>' + col[1] + '</th>';
+      }).join("") + '</tr></thead><tbody>';
+
+  var celda = function (n, col, extra) {
+    var fuerte = col[0] === "honorarios" || col[0] === "saldo" || col[1] === "Total";
+    return '<td style="padding:5px 6px;text-align:right;white-space:nowrap;' + (fuerte ? 'font-weight:700;' : '') + (col[0] === "contribExtra" ? dim + ';font-style:italic;' : '') + (extra || '') + '">'
+      + (n == null ? '<span style="' + dim + '">—</span>' : fmt(n)) + '</td>';
+  };
+  var anioAct = "", tot = null;
+  var filaTotal = function () {
+    if (!tot) return "";
+    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px;white-space:nowrap;' + fijo + 'background:#ecebe0">Total ' + anioAct + ' <span style="font-weight:400;font-size:.64rem;' + dim + '">(' + tot.n + (tot.n === 1 ? ' mes' : ' meses') + ')</span></td>'
+      + cols.map(function (col) { return col[0] === "saldo" ? '<td></td>' : celda(tot[col[0]], col); }).join("") + '</tr>';
+  };
+  filas.forEach(function (f) {
+    var anio = f.per.slice(0, 4);
+    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0 }; }
     tot.n++;
-    ["bruta", "descuentos", "honorarios", "gastosEquipo"].forEach(function (k) { sumar(k, C[k]); });
-    sumar("cobertura", Q.cobertura);
-    var abierto = bzResAbierto === per;
-    h += '<tr onclick="bzResToggle(\'' + per + '\')" style="cursor:pointer;border-top:1px solid var(--co-line,#d9d0b8)' + (abierto ? ';background:rgba(31,58,46,.05)' : '') + '">'
-      + '<td style="padding:5px 6px;font-weight:700;white-space:nowrap">' + (abierto ? '▾ ' : '▸ ') + bzLiqMesLargo(per)
-      + (avisos.length ? ' <span title="' + bzEsc(avisos.join(" · ")) + '" style="color:#b45309">⚠</span>' : '') + '</td>'
-      + td(C.bruta) + td(C.descuentos) + td(C.honorarios, 'font-weight:700') + td(C.gastosEquipo) + td(Q.cobertura) + td(saldo, 'font-weight:700') + '</tr>';
-    if (abierto) h += '<tr><td colspan="7" style="padding:6px 8px 10px;background:rgba(31,58,46,.03)">' + bzHtmlResumenDetalle(C, Q, avisos, fmt) + '</td></tr>';
+    cols.forEach(function (col) { if (f.val[col[0]] != null) tot[col[0]] = (tot[col[0]] || 0) + f.val[col[0]]; });
+    var abierto = bzResAbierto === f.per;
+    h += '<tr onclick="bzResToggle(\'' + f.per + '\')" style="cursor:pointer;border-top:' + linea + (abierto ? ';background:rgba(31,58,46,.05)' : '') + '">'
+      + '<td style="padding:5px 6px;font-weight:700;white-space:nowrap;' + fijo + '">' + (abierto ? '▾ ' : '▸ ') + bzLiqMesLargo(f.per)
+      + (f.avisos.length ? ' <span title="' + bzEsc(f.avisos.join(" · ")) + '" style="color:#b45309">⚠</span>' : '') + '</td>'
+      + cols.map(function (col) { return celda(f.val[col[0]], col); }).join("") + '</tr>';
+    if (abierto) h += '<tr><td colspan="' + (cols.length + 1) + '" style="padding:6px 8px 10px;background:rgba(31,58,46,.03)"><div style="position:sticky;left:8px;width:min(900px,calc(100vw - 90px))">' + bzHtmlResumenDetalle(f.C, f.Q, f.avisos, fmt) + '</div></td></tr>';
   });
   h += filaTotal() + '</tbody></table></div>';
   return h + '</div>';
