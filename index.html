@@ -1282,6 +1282,37 @@ body {
 .imp-mes-aviso { font-size: .7rem; line-height: 1.45; color: #1f3a2e; background: rgba(29,107,98,.08); border-left: 3px solid #1d6b62; border-radius: 0 4px 4px 0; padding: 7px 10px; margin-top: 6px; }
 .imp-details > summary { cursor: pointer; font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: rgba(32,36,31,.5); }
 .imp-details[open] > summary { margin-bottom: 8px; }
+/* Importador en 3 pasos (js/importador-pasos.js) */
+.imp-meses-otros { margin: -2px 0 12px; }
+.imp-meses-otros > summary { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: .68rem; color: #1f3a2e; text-decoration: underline; }
+.imp-pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 14px; }
+.imp-paso-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(32,36,31,.15); background: rgba(32,36,31,.03); color: #20241f; font-family: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; min-width: 0; }
+.imp-paso-btn b { display: inline-block; width: 17px; height: 17px; line-height: 17px; text-align: center; border-radius: 50%; background: rgba(32,36,31,.12); font-size: .66rem; margin-right: 3px; }
+.imp-paso-btn small { font-size: .62rem; font-weight: 500; color: rgba(32,36,31,.55); line-height: 1.25; }
+.imp-paso-btn.imp-paso-act { border-color: #1f3a2e; background: #1f3a2e; color: #fff; }
+.imp-paso-btn.imp-paso-act b { background: rgba(255,255,255,.22); }
+.imp-paso-btn.imp-paso-act small { color: rgba(255,255,255,.75); }
+.imp-paso-btn.imp-paso-ok:not(.imp-paso-act) b { background: #16a34a; color: #fff; }
+.imp-paso-vacio { font-size: .76rem; color: rgba(32,36,31,.55); background: rgba(32,36,31,.04); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.imp-drop { border: 2px dashed rgba(31,58,46,.35); border-radius: 10px; background: rgba(29,107,98,.05); padding: 16px 12px; text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.imp-drop:hover, .imp-drop:focus, .imp-drop.imp-drop-sobre { background: rgba(29,107,98,.12); border-color: #1d6b62; outline: none; }
+.imp-drop-t { font-weight: 800; font-size: .88rem; color: #1f3a2e; }
+.imp-drop-s { font-size: .68rem; color: rgba(32,36,31,.55); margin-top: 3px; line-height: 1.4; }
+.imp-drop-lista { margin: 8px 0 10px; }
+.imp-drop-fila { display: flex; gap: 8px; align-items: baseline; font-size: .74rem; padding: 4px 2px; border-bottom: 1px solid rgba(32,36,31,.07); }
+.imp-drop-fila:last-child { border-bottom: none; }
+.imp-drop-ic { width: 16px; flex-shrink: 0; text-align: center; font-weight: 800; }
+.imp-drop-ok .imp-drop-ic { color: #16a34a; }
+.imp-drop-falta .imp-drop-ic { color: #b13a2c; }
+.imp-drop-opc { color: rgba(32,36,31,.5); }
+.imp-drop-q { font-weight: 700; min-width: 92px; flex-shrink: 0; }
+.imp-drop-det { color: rgba(32,36,31,.6); min-width: 0; overflow-wrap: anywhere; }
+.imp-drop-det a { color: #1f3a2e; font-weight: 600; }
+.imp-drop-aviso { color: #b13a2c; font-weight: 700; }
+.imp-btn-sig { margin-top: 14px; }
+.imp-gd-link { text-align: center; font-size: .7rem; margin-top: 14px; }
+.imp-gd-link a { color: rgba(32,36,31,.6); text-decoration: underline; }
+.imp-volver { background: none; border: none; padding: 0 0 10px; font-family: inherit; font-size: .74rem; font-weight: 700; color: #1f3a2e; cursor: pointer; }
 
 /* ═══════════════════════════════════════════
    ESTILO: COMPROBANTE OFICIAL
@@ -2613,45 +2644,46 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/portal-render.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/backup.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/admin-home.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gastos-obra.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/coberturas.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/convenios-datos.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/convenios.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/cirugias.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/presentacion.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/sueldo-b.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/aguinaldo.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/retiro-efectivo.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/fondo-laparoscopico.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gasto-equipo-anual.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gasto-equipo-anual-viz.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/retencion-reporte.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/dla.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/redsom.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/conciliacion.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/nun-data.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/accesos-debitos.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/protocolos-nun-motor.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/protocolos-nun.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/tareas-hoy.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/estadisticas.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/estadisticas-export.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/estadisticas-general-pdf.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/buzon.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/gastos-casa.js?v=2026-12-15-lector-dlq-ceros"></script>
-<script src="js/notas.js?v=2026-12-15-lector-dlq-ceros"></script>
+<script src="js/datos.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/portal-render.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/backup.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/admin-home.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gastos-obra.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/coberturas.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/convenios-datos.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/convenios.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/cirugias.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/presentacion.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/sueldo-b.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/aguinaldo.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/retiro-efectivo.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/fondo-laparoscopico.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gasto-equipo-anual.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gasto-equipo-anual-viz.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/importador-pasos.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/retencion-reporte.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/dla.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/redsom.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/conciliacion.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/nun-data.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/accesos-debitos.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/protocolos-nun-motor.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/protocolos-nun.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/tareas-hoy.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/estadisticas.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/estadisticas-export.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/estadisticas-general-pdf.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/buzon.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/gastos-casa.js?v=2026-12-15-importador-3-pasos-b"></script>
+<script src="js/notas.js?v=2026-12-15-importador-3-pasos-b"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -9935,7 +9967,7 @@ async function restaurarAporteCeotPct() {
     <div class="imp-hdr">
       <div>
         <h3>Importar Liquidación</h3>
-        <p>Procesar CEOT.xlsx + ART.xlsx → Sheet</p>
+        <p>Archivos del mes → cheques → Sheet</p>
       </div>
       <button class="imp-close" onclick="cerrarImportModal()">✕</button>
     </div>
@@ -9943,7 +9975,7 @@ async function restaurarAporteCeotPct() {
 
       <!-- Mes -->
       <div class="imp-field">
-        <label class="imp-label">Mes a importar <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(facturación del archivo CEOT — afecta OSDE y Diferidos; los cheques Colón usan otro selector más abajo)</span></label>
+        <label class="imp-label">Mes a importar <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(facturación del archivo CEOT — se elige solo al subirlo)</span></label>
         <select id="impMes" class="imp-select" onchange="impMesCambioManual()">
           <option value="mayo">Mayo 26</option>
           <option value="junio">Junio 26</option>
@@ -9969,6 +10001,83 @@ async function restaurarAporteCeotPct() {
         <div id="impMesAviso" class="imp-mes-aviso"></div>
       </div>
 
+      <!-- Los otros dos meses salen solos (Colón ~2 meses después del "Mes a importar";
+           CM según la fecha de hoy). Se pueden cambiar acá. -->
+      <details class="imp-details imp-meses-otros" id="impMesesOtros">
+        <summary>Cambiar el mes de los cheques Colón o del Centro Médico</summary>
+        <div class="imp-field">
+          <label class="imp-label">Mes real de depósito (Cheques Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(diferido ~2 meses vs. "Mes a importar")</span></label>
+          <select id="impMesColon" class="imp-select">
+            <option value="mayo">Mayo 26</option>
+            <option value="junio">Junio 26</option>
+            <option value="julio">Julio 26</option>
+            <option value="agosto">Agosto 26</option>
+            <option value="septiembre" selected>Septiembre 26</option>
+            <option value="octubre">Octubre 26</option>
+            <option value="noviembre">Noviembre 26</option>
+            <option value="diciembre">Diciembre 26</option>
+            <option value="enero2027">Enero 27</option>
+            <option value="febrero2027">Febrero 27</option>
+            <option value="marzo2027">Marzo 27</option>
+            <option value="abril2027">Abril 27</option>
+            <option value="mayo2027">Mayo 27</option>
+            <option value="junio2027">Junio 27</option>
+            <option value="julio2027">Julio 27</option>
+            <option value="agosto2027">Agosto 27</option>
+            <option value="septiembre2027">Septiembre 27</option>
+            <option value="octubre2027">Octubre 27</option>
+            <option value="noviembre2027">Noviembre 27</option>
+            <option value="diciembre2027">Diciembre 27</option>
+          </select>
+        </div>
+
+      <div class="imp-field">
+        <label class="imp-label">Mes CM</label>
+        <select id="impMesCM" class="imp-select" onchange="cmAvisoActualizar()">
+          <option value="mayo">Liquid. Abril &rarr; acredita Mayo 26</option>
+          <option value="junio">Liquid. Mayo &rarr; acredita Junio 26</option>
+          <option value="julio">Liquid. Junio &rarr; acredita Julio 26</option>
+          <option value="agosto">Liquid. Julio &rarr; acredita Agosto 26</option>
+          <option value="septiembre">Liquid. Agosto &rarr; acredita Septiembre 26</option>
+          <option value="octubre">Liquid. Septiembre &rarr; acredita Octubre 26</option>
+          <option value="noviembre">Liquid. Octubre &rarr; acredita Noviembre 26</option>
+          <option value="diciembre">Liquid. Noviembre &rarr; acredita Diciembre 26</option>
+          <option value="enero2027">Liquid. Diciembre &rarr; acredita Enero 27</option>
+          <option value="febrero2027">Liquid. Enero &rarr; acredita Febrero 27</option>
+          <option value="marzo2027">Liquid. Febrero &rarr; acredita Marzo 27</option>
+          <option value="abril2027">Liquid. Marzo &rarr; acredita Abril 27</option>
+          <option value="mayo2027">Liquid. Abril &rarr; acredita Mayo 27</option>
+          <option value="junio2027">Liquid. Mayo &rarr; acredita Junio 27</option>
+          <option value="julio2027">Liquid. Junio &rarr; acredita Julio 27</option>
+          <option value="agosto2027">Liquid. Julio &rarr; acredita Agosto 27</option>
+          <option value="septiembre2027">Liquid. Agosto &rarr; acredita Septiembre 27</option>
+          <option value="octubre2027">Liquid. Septiembre &rarr; acredita Octubre 27</option>
+          <option value="noviembre2027">Liquid. Octubre &rarr; acredita Noviembre 27</option>
+          <option value="diciembre2027">Liquid. Noviembre &rarr; acredita Diciembre 27</option>
+        </select>
+      </div>
+      </details>
+
+      <!-- Pasos: todo sigue en la misma pantalla; se muestra un paso a la vez. -->
+      <div class="imp-pasos" id="impPasos">
+        <button type="button" class="imp-paso-btn" id="impPasoBtn1" onclick="impIrPaso(1)"><span><b>1</b> Archivos</span><small id="impPasoEst1"></small></button>
+        <button type="button" class="imp-paso-btn" id="impPasoBtn2" onclick="impIrPaso(2)"><span><b>2</b> Cheques</span><small id="impPasoEst2"></small></button>
+        <button type="button" class="imp-paso-btn" id="impPasoBtn3" onclick="impIrPaso(3)"><span><b>3</b> Revisar y cargar</span><small id="impPasoEst3"></small></button>
+      </div>
+
+      <!-- ═══ PASO 1 — ARCHIVOS ═══ -->
+      <div class="imp-paso" id="impPaso1">
+      <div id="impDrop" class="imp-drop" tabindex="0" role="button"
+           onclick="document.getElementById('impDropInput').click()"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('impDropInput').click()}">
+        <div class="imp-drop-t">Soltá acá todos los archivos del mes</div>
+        <div class="imp-drop-s">CEOT (.xlsx o .txt), ART, factura Colón (PDF), CSV del Centro Médico y el detalle de liquidación DLQ de la clínica (PDF, completa Storz solo) — o tocá para elegirlos</div>
+      </div>
+      <input type="file" id="impDropInput" multiple accept=".xlsx,.xls,.txt,.csv,.pdf" style="display:none" onchange="impDropElegidos(this)">
+      <div id="impDropLista" class="imp-drop-lista"></div>
+
+      <details class="imp-details" id="impUnoPorUno">
+        <summary>Elegir archivo por archivo</summary>
       <!-- Archivos -->
       <div class="imp-field">
         <label class="imp-label">Archivo CEOT (.xlsx o .txt)</label>
@@ -9978,6 +10087,12 @@ async function restaurarAporteCeotPct() {
         <label class="imp-label">Archivo ART.xlsx <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional)</span></label>
         <input type="file" id="fileART" accept=".xlsx,.xls,.csv" class="imp-file-input" onchange="detectarTotalART().then(autoProcesarArchivos)">
       </div>
+      <div class="imp-field">
+        <label class="imp-label">Archivos CM <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(CSV, selección múltiple)</span></label>
+        <input type="file" id="fileCM" accept=".csv" multiple class="imp-file-input" onchange="procesarCentroMedico()">
+      </div>
+      <button id="btnProcesarArchivos" class="imp-btn-primary" onclick="procesarArchivosImport()">Procesar archivos ▸</button>
+      </details>
       <div class="imp-field" id="impArtTotalRow" style="display:none">
         <label class="imp-label" style="font-size:0.65rem;color:rgba(32,36,31,.45);font-weight:500">Total ART — verificar y corregir si es necesario</label>
         <input type="text" id="impArtManual" oninput="impArtManualCambio()" placeholder="$ importe total ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
@@ -9985,8 +10100,10 @@ async function restaurarAporteCeotPct() {
         <input type="text" id="impArtGasManual" oninput="impArtManualCambio()" placeholder="$ gastos de equipo ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
       </div>
 
-      <button id="btnProcesarArchivos" class="imp-btn-primary" onclick="procesarArchivosImport()">Procesar archivos ▸</button>
       <div id="impError" class="imp-error"></div>
+
+      <div id="impCMError" class="imp-error"></div>
+
 
       <!-- Otros gastos del mes: plantilla persistente (Storz, etc.), no depende de
            haber procesado un archivo — se puede gestionar en cualquier momento. -->
@@ -10009,9 +10126,100 @@ async function restaurarAporteCeotPct() {
       </div>
       <button class="imp-btn-gray" onclick="gastosExtraAbrirFormNuevo()" style="margin-top:8px">+ Agregar gasto nuevo</button>
 
-      <!-- Gasto a destiempo: se carga después de importar, sin volver a subir archivos. -->
+
+      <button type="button" class="imp-btn-primary imp-btn-sig" onclick="impIrPaso(2)">Siguiente: cheques ▸</button>
+      </div>
+
+      <!-- ═══ PASO 2 — CHEQUES ═══ -->
+      <div class="imp-paso" id="impPaso2" style="display:none">
+      <div id="impPaso2Vacio" class="imp-paso-vacio">Primero subí el archivo CEOT en el paso 1: con él se arman los cheques Colón.</div>
+      <!-- STEP 2 — visible tras procesar -->
+      <div id="impStep2" style="display:none">
+        <hr class="imp-sep">
+        <div class="imp-sec-title">Cheques</div>
+        <div class="imp-field">
+          <label class="imp-label">Cheque OSDE</label>
+          <input type="text" id="impChqOSDE" class="imp-input" placeholder="Importe bruto $">
+        </div>
+        <div id="impColonFields"></div>
+        <div id="impChequesRestMsg" class="imp-sheet-msg" style="display:none;margin-top:6px"></div>
+
+        <hr class="imp-sep">
+        <div class="imp-sec-title">Factura Clínica Colón (PDF)</div>
+        <div class="imp-field">
+          <label class="imp-label">Archivo Factura (PDF, Clínica Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional — aplica Derechos Adscriptos y Plan Swiss Medical automático)</span></label>
+          <input type="file" id="fileFAC" accept=".pdf" class="imp-file-input" onchange="facBuzonLimpiar();facCargarPDF(this.files[0])">
+          <button type="button" id="facBuzonBtn" onclick="facBuzonListar(this)" style="margin-top:6px;cursor:pointer;font-family:inherit;font-size:.74rem;font-weight:700;padding:4px 12px;border-radius:8px;border:1px solid rgba(32,36,31,.25);background:#fff;color:#1f3a2e">📥 Traer del Buzón</button>
+          <div id="facBuzonPick"></div>
+        </div>
+        <div id="facWarnings"></div>
+        <div id="facResumen"></div>
+
+      </div>
+
+      <!-- SECCIÓN CENTRO MÉDICO -->
       <hr class="imp-sep">
-      <details class="imp-details">
+      <div class="imp-sec-title">Centro Médico — Total acreditado</div>
+      <div id="impCMAviso" style="font-size:.7rem;line-height:1.45;color:#1f3a2e;background:rgba(29,107,98,.08);border-left:3px solid #1d6b62;border-radius:0 4px 4px 0;padding:7px 10px;margin:-2px 0 10px 0"></div>
+      <div class="imp-field">
+        <label class="imp-label">Total real acreditado (CEM) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(obligatorio para grabar — se reparte este monto por el % de cada uno según los CSV)</span></label>
+        <input type="text" inputmode="decimal" id="impCMTotalReal" class="imp-input" placeholder="Importe $ del depósito real">
+      </div>
+      <button type="button" class="imp-btn-primary imp-btn-sig" onclick="impIrPaso(3)">Siguiente: revisar y cargar ▸</button>
+      </div>
+
+      <!-- ═══ PASO 3 — REVISAR Y CARGAR ═══ -->
+      <div class="imp-paso" id="impPaso3" style="display:none">
+      <div id="impPaso3Vacio" class="imp-paso-vacio">Todavía no hay nada calculado: subí el archivo CEOT (o los CSV del Centro Médico) en el paso 1.</div>
+      <!-- Se muestra junto con los cheques (impStep2), tras procesar el CEOT. -->
+      <div id="impPaso3Dist" style="display:none">
+        <div class="imp-sec-title">Distribución calculada</div>
+        <div class="imp-table-wrap">
+          <table class="imp-table" id="impPreviewTable">
+            <thead>
+              <tr>
+                <th style="text-align:left">Profesional</th>
+                <th>% OSDE</th>
+                <th>Diferidos $</th>
+                <th>% Dif.</th>
+              </tr>
+            </thead>
+            <tbody id="impPreviewBody"></tbody>
+          </table>
+        </div>
+        <div id="impDebitosMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
+        <div id="impRedsomMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
+
+        <!-- Resultados -->
+        <div id="impResultados" style="display:none">
+          <hr class="imp-sep">
+          <div class="imp-sec-title">Resultado final</div>
+          <div id="impResultBody"></div>
+        </div>
+      </div>
+      <div id="impCMResultados" style="display:none">
+        <div id="impCMNotaTotal" style="font-size:.68rem;color:#1f3a2e;margin-bottom:6px"></div>
+        <div class="imp-table-wrap" style="margin-top:10px">
+          <table class="imp-table">
+            <thead>
+              <tr>
+                <th style="text-align:left">Profesional</th>
+                <th>Importe neto</th>
+                <th>%</th>
+              </tr>
+            </thead>
+            <tbody id="impCMBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      </div>
+
+      <!-- ═══ GASTO A DESTIEMPO — pantalla aparte: no es parte de la importación del mes ═══ -->
+      <div class="imp-paso" id="impPasoGD" style="display:none">
+      <button type="button" class="imp-volver" onclick="impIrPaso(impPasoPrevio)">◂ Volver a la importación</button>
+      <!-- Gasto a destiempo: se carga después de importar, sin volver a subir archivos. -->
+      <details class="imp-details" id="gdDetails" open>
       <summary>Gasto a destiempo <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(un monto por profesional, se descuenta de los cheques Colón que falten acreditar o de una acreditación CM)</span></summary>
       <div class="imp-field">
         <label class="imp-label">Concepto</label>
@@ -10048,134 +10256,8 @@ async function restaurarAporteCeotPct() {
       <div id="gdHistorial"></div>
       </details>
 
-      <!-- STEP 2 — visible tras procesar -->
-      <div id="impStep2" style="display:none">
-        <hr class="imp-sep">
-        <div class="imp-sec-title">Distribución calculada</div>
-        <div class="imp-table-wrap">
-          <table class="imp-table" id="impPreviewTable">
-            <thead>
-              <tr>
-                <th style="text-align:left">Profesional</th>
-                <th>% OSDE</th>
-                <th>Diferidos $</th>
-                <th>% Dif.</th>
-              </tr>
-            </thead>
-            <tbody id="impPreviewBody"></tbody>
-          </table>
-        </div>
-        <div id="impDebitosMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
-        <div id="impRedsomMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
-
-        <hr class="imp-sep">
-        <div class="imp-sec-title">Cheques</div>
-        <div class="imp-field">
-          <label class="imp-label">Cheque OSDE</label>
-          <input type="text" id="impChqOSDE" class="imp-input" placeholder="Importe bruto $">
-        </div>
-        <div id="impColonFields"></div>
-        <div id="impChequesRestMsg" class="imp-sheet-msg" style="display:none;margin-top:6px"></div>
-
-        <hr class="imp-sep">
-        <div class="imp-sec-title">Factura Clínica Colón (PDF)</div>
-        <div class="imp-field">
-          <label class="imp-label">Archivo Factura (PDF, Clínica Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional — aplica Derechos Adscriptos y Plan Swiss Medical automático)</span></label>
-          <input type="file" id="fileFAC" accept=".pdf" class="imp-file-input" onchange="facBuzonLimpiar();facCargarPDF(this.files[0])">
-          <button type="button" id="facBuzonBtn" onclick="facBuzonListar(this)" style="margin-top:6px;cursor:pointer;font-family:inherit;font-size:.74rem;font-weight:700;padding:4px 12px;border-radius:8px;border:1px solid rgba(32,36,31,.25);background:#fff;color:#1f3a2e">📥 Traer del Buzón</button>
-          <div id="facBuzonPick"></div>
-        </div>
-        <div id="facWarnings"></div>
-        <div id="facResumen"></div>
-
-        <div class="imp-field">
-          <label class="imp-label">Mes real de depósito (Cheques Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(diferido ~2 meses vs. "Mes a importar")</span></label>
-          <select id="impMesColon" class="imp-select">
-            <option value="mayo">Mayo 26</option>
-            <option value="junio">Junio 26</option>
-            <option value="julio">Julio 26</option>
-            <option value="agosto">Agosto 26</option>
-            <option value="septiembre" selected>Septiembre 26</option>
-            <option value="octubre">Octubre 26</option>
-            <option value="noviembre">Noviembre 26</option>
-            <option value="diciembre">Diciembre 26</option>
-            <option value="enero2027">Enero 27</option>
-            <option value="febrero2027">Febrero 27</option>
-            <option value="marzo2027">Marzo 27</option>
-            <option value="abril2027">Abril 27</option>
-            <option value="mayo2027">Mayo 27</option>
-            <option value="junio2027">Junio 27</option>
-            <option value="julio2027">Julio 27</option>
-            <option value="agosto2027">Agosto 27</option>
-            <option value="septiembre2027">Septiembre 27</option>
-            <option value="octubre2027">Octubre 27</option>
-            <option value="noviembre2027">Noviembre 27</option>
-            <option value="diciembre2027">Diciembre 27</option>
-          </select>
-        </div>
-
-        <!-- Resultados -->
-        <div id="impResultados" style="display:none">
-          <hr class="imp-sep">
-          <div class="imp-sec-title">Resultado final</div>
-          <div id="impResultBody"></div>
-        </div>
       </div>
-
-      <!-- SECCIÓN CENTRO MÉDICO -->
-      <hr class="imp-sep" style="margin-top:20px">
-      <div class="imp-sec-title">Centro Médico — Acreditaciones</div>
-      <div class="imp-field">
-        <label class="imp-label">Mes CM</label>
-        <select id="impMesCM" class="imp-select" onchange="cmAvisoActualizar()">
-          <option value="mayo">Liquid. Abril &rarr; acredita Mayo 26</option>
-          <option value="junio">Liquid. Mayo &rarr; acredita Junio 26</option>
-          <option value="julio">Liquid. Junio &rarr; acredita Julio 26</option>
-          <option value="agosto">Liquid. Julio &rarr; acredita Agosto 26</option>
-          <option value="septiembre">Liquid. Agosto &rarr; acredita Septiembre 26</option>
-          <option value="octubre">Liquid. Septiembre &rarr; acredita Octubre 26</option>
-          <option value="noviembre">Liquid. Octubre &rarr; acredita Noviembre 26</option>
-          <option value="diciembre">Liquid. Noviembre &rarr; acredita Diciembre 26</option>
-          <option value="enero2027">Liquid. Diciembre &rarr; acredita Enero 27</option>
-          <option value="febrero2027">Liquid. Enero &rarr; acredita Febrero 27</option>
-          <option value="marzo2027">Liquid. Febrero &rarr; acredita Marzo 27</option>
-          <option value="abril2027">Liquid. Marzo &rarr; acredita Abril 27</option>
-          <option value="mayo2027">Liquid. Abril &rarr; acredita Mayo 27</option>
-          <option value="junio2027">Liquid. Mayo &rarr; acredita Junio 27</option>
-          <option value="julio2027">Liquid. Junio &rarr; acredita Julio 27</option>
-          <option value="agosto2027">Liquid. Julio &rarr; acredita Agosto 27</option>
-          <option value="septiembre2027">Liquid. Agosto &rarr; acredita Septiembre 27</option>
-          <option value="octubre2027">Liquid. Septiembre &rarr; acredita Octubre 27</option>
-          <option value="noviembre2027">Liquid. Octubre &rarr; acredita Noviembre 27</option>
-          <option value="diciembre2027">Liquid. Noviembre &rarr; acredita Diciembre 27</option>
-        </select>
-      </div>
-      <div id="impCMAviso" style="font-size:.7rem;line-height:1.45;color:#1f3a2e;background:rgba(29,107,98,.08);border-left:3px solid #1d6b62;border-radius:0 4px 4px 0;padding:7px 10px;margin:-2px 0 10px 0"></div>
-      <div class="imp-field">
-        <label class="imp-label">Archivos CM <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(CSV, selección múltiple)</span></label>
-        <input type="file" id="fileCM" accept=".csv" multiple class="imp-file-input" onchange="procesarCentroMedico()">
-      </div>
-      <div class="imp-field">
-        <label class="imp-label">Total real acreditado (CEM) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(obligatorio para grabar — se reparte este monto por el % de cada uno según los CSV)</span></label>
-        <input type="text" inputmode="decimal" id="impCMTotalReal" class="imp-input" placeholder="Importe $ del depósito real">
-      </div>
-      <div id="impCMError" class="imp-error"></div>
-
-      <div id="impCMResultados" style="display:none">
-        <div id="impCMNotaTotal" style="font-size:.68rem;color:#1f3a2e;margin-bottom:6px"></div>
-        <div class="imp-table-wrap" style="margin-top:10px">
-          <table class="imp-table">
-            <thead>
-              <tr>
-                <th style="text-align:left">Profesional</th>
-                <th>Importe neto</th>
-                <th>%</th>
-              </tr>
-            </thead>
-            <tbody id="impCMBody"></tbody>
-          </table>
-        </div>
-      </div>
+      <div class="imp-gd-link" id="impGdLink"><a href="javascript:void(0)" onclick="impIrPaso('GD')">Gasto a destiempo (descontar un gasto de cheques ya importados) →</a></div>
 
       <!-- Un solo botón para grabar todo lo que esté listo (siempre visible abajo). -->
       <div id="impCargaBar" class="imp-carga-bar">
@@ -10310,7 +10392,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-15-lector-dlq-ceros';
+  var CURRENT_BUILD = '2026-12-15-importador-3-pasos-b';
   function mostrarBannerActualizacion() {
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
