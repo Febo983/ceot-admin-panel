@@ -200,8 +200,9 @@ function encTvFechaLinda(f) {
 function encTvNum(n, dec) { return (dec ? n.toFixed(dec) : String(Math.round(n))).replace(".", ","); }
 
 function encTvTipoPaso(p) {
-  if (p % 12 === 6) return "resumen";
-  if (p % 12 === 0) return "grafico";
+  // Cada 4 pasos un dato: resumen y opiniones por mes, alternados.
+  if (p % 8 === 4) return "resumen";
+  if (p % 8 === 0) return "grafico";
   return "comentario";
 }
 
@@ -220,6 +221,7 @@ function encTvAvanzar(dir) {
 function encTvPintarTodo() {
   if (!encTv) return;
   encTvPintarEstado();
+  encTvPintarDatos();
   var n = encTvComentarios().length;
   if (encTv.idx >= Math.min(60, n)) encTv.idx = 0;
   encTvPintarEscena();
@@ -234,6 +236,23 @@ function encTvPintarEstado() {
   el.innerHTML = t;
 }
 
+// Franja fija de datos debajo de cada diapositiva (pedido de Marcelo,
+// 15/12/2026: "que traiga algunos datos, no solo el último comentario").
+function encTvPintarDatos() {
+  var el = document.getElementById("encTvDatos");
+  if (!el || !encTv || !encTv.filas) return;
+  var c = encTvCalc();
+  if (!c.n) { el.innerHTML = ""; return; }
+  var prom = c.suma / c.n, cinco = c.cinco / c.n * 100;
+  var ult = (encTv.filas[encTv.filas.length - 1] || {});
+  var d = function (v, l) { return '<div class="et-dato"><span class="et-dato-v">' + v + '</span><span class="et-dato-l">' + l + "</span></div>"; };
+  el.innerHTML = d(encTvNum(prom, 2) + ' <span class="et-gold">★</span>', "promedio")
+    + d(c.n.toLocaleString("es-AR"), "opiniones")
+    + d(encTvNum(cinco, cinco % 1 ? 1 : 0) + "%", "con 5 estrellas")
+    + d(String(c.mes), "este mes")
+    + (ult.ts ? d(encTvFechaLinda(ult), "última opinión") : "");
+}
+
 function encTvPintarEscena() {
   var el = document.getElementById("encTvEscena");
   if (!el || !encTv) return;
@@ -243,6 +262,9 @@ function encTvPintarEscena() {
   else if (tipo === "grafico") h = '<div class="et-slide et-graf"><div class="et-kicker">Opiniones por mes</div><div class="et-graf-w" id="encTvGrafW"></div></div>';
   else h = encTvEscenaComentario();
   el.innerHTML = h;
+  // En el resumen la franja repetiría los mismos números: se apaga.
+  var dt = document.getElementById("encTvDatos");
+  if (dt) dt.classList.toggle("et-oculto", tipo === "resumen");
   if (tipo === "grafico" && encTv.filas) encTvDibujarGrafico();
   // Barra de progreso fina abajo: se reinicia en cada diapositiva.
   var pr = document.getElementById("encTvProg");
@@ -448,6 +470,7 @@ function abrirEncuestasTv() {
       + '<button onclick="cerrarEncuestasTv()" title="Cerrar (Esc)">✕</button>')
     + "</div>"
     + '<div class="et-escena" id="encTvEscena"></div>'
+    + '<div class="et-datos" id="encTvDatos"></div>'
     + '<div class="et-foot"><span id="encTvEstado"></span><span>Encuestas de satisfacción · Secretarías</span></div>'
     + '<div class="et-prog-w"><div class="et-prog" id="encTvProg"></div></div>'
     + '<div id="encTvFlash" class="et-toast" style="display:none"></div>';
@@ -499,7 +522,7 @@ function encTvEstilos() {
   st.textContent = [
     "#encTv{position:fixed;inset:0;z-index:9500;color:#f4efe3;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;overflow:hidden;"
       + "background:radial-gradient(1200px 800px at 15% 0%,#2c261c 0%,rgba(44,38,28,0) 60%),radial-gradient(900px 700px at 100% 100%,#1f2a22 0%,rgba(31,42,34,0) 55%),#15130f;"
-      + "display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}",
+      + "display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}",
     ".et-top{display:flex;align-items:center;justify-content:space-between;padding:3.2vh 4vw 0}",
     ".et-brand{display:flex;align-items:center;gap:1.1vw}",
     ".et-seal{border:1.5px solid #c9933a;color:#c9933a;font-family:" + SERIF + ";font-weight:700;font-size:.95vw;padding:.45vh .6vw;border-radius:4px;letter-spacing:.08em}",
@@ -539,6 +562,12 @@ function encTvEstilos() {
     ".et-g-v{fill:#f4efe3;font-family:" + MONO + ";font-size:18px}",
     ".et-g-cero{fill:#5f5a4c}",
     ".et-g-m{fill:#a39c88;font-size:15px;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif}",
+    ".et-datos{display:flex;justify-content:center;align-items:baseline;gap:3.2vw;padding:2.2vh 4vw 2.6vh;margin:0 8vw;border-top:1px solid rgba(58,54,44,.8);transition:opacity .6s}",
+    ".et-datos.et-oculto{opacity:0}",
+    ".et-dato{display:flex;align-items:baseline;gap:.6vw;white-space:nowrap}",
+    ".et-dato-v{font-family:" + SERIF + ";font-size:1.75vw;color:#f4efe3}",
+    ".et-dato-l{font-size:max(11px,.78vw);letter-spacing:.12em;text-transform:uppercase;color:#8f8873}",
+    "@media (max-width:900px){.et-datos{flex-wrap:wrap;gap:1.4vh 5vw;margin:0 4vw}.et-dato-v{font-size:4.6vw}.et-dato-l{font-size:2.6vw}}",
     ".et-foot{display:flex;justify-content:space-between;padding:0 4vw 2.4vh;font-size:max(11px,.75vw);color:#6f6957}",
     ".et-prog-w{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(58,54,44,.6)}",
     ".et-prog{height:100%;width:0;background:#c9933a;opacity:.7}",
