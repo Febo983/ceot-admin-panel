@@ -172,7 +172,8 @@ function aguSbKey(p, keys) {
 function aguSbNombre(p) {
   return p.nombre.indexOf(",") !== -1 ? p.nombre.split(",")[1].trim() + " " + p.nombre.split(",")[0].trim() : p.nombre;
 }
-// { monto, horas } estimado de una persona de Sueldo B para un mes trabajado.
+function aguFactMonto() { return typeof SB_FACTURACION !== "undefined" ? SB_FACTURACION : 130000; }
+// { monto, horas, fact } estimado de una persona de Sueldo B para un mes trabajado.
 function aguEstimar(p, ym, activa) {
   var hs = aguHoras[ym];
   var horas = (hs && hs[p.legajo]) || 0;
@@ -181,8 +182,9 @@ function aguEstimar(p, ym, activa) {
   var hCuenta = 0;
   if (p.mensualidad && activa) monto = p.mensualidad;
   else if (tarifa && horas > 0) { monto = Math.round(horas * tarifa); hCuenta = horas; }
-  if (p.facturacion && activa) monto += (typeof SB_FACTURACION !== "undefined" ? SB_FACTURACION : 130000);
-  return { monto: monto, horas: hCuenta };
+  var fact = (p.facturacion && activa) ? aguFactMonto() : 0;
+  monto += fact;
+  return { monto: monto, horas: hCuenta, fact: fact };
 }
 
 // Personas del semestre: las que aparecen en los bloques del semestre con A o
@@ -250,8 +252,25 @@ function aguCalc(sk) {
   Object.keys(sem.recibos).forEach(function (k) {
     if (!pers[k] && sem.recibos[k].length) alta(sem.recibos[k][0].nombre || k);
   });
+  // Desglose horas extra / facturación (pedido de Marcelo 18/12/2026: que se
+  // vea que a Paula y Elizabeth se les suma la facturación además de las
+  // horas). Gastos y Pagos trae solo el total B del mes: a quien cobra
+  // facturación (SB_PERSONAL.facturacion) se le toma la facturación fija de
+  // ese total y el resto queda como horas extra (u "otros" si no tiene tarifa).
+  var factPers = {}, conTarifa = {};
+  (typeof SB_PERSONAL !== "undefined" ? SB_PERSONAL : []).forEach(function (sp) {
+    var k = aguSbKey(sp, orden);
+    if (sp.facturacion) factPers[k] = true;
+    if (sp.tarifa) conTarifa[k] = true;
+  });
+  var FACT = aguFactMonto();
   var filas = orden.map(function (k) {
     var p = pers[k];
+    var fact = p.b.map(function (v, i) {
+      if (p.src[i] === "horarios" && p.est[i]) return p.est[i].fact || 0;
+      return (factPers[k] && v >= FACT) ? FACT : 0;
+    });
+    var sumaFact = fact.reduce(function (a, b) { return a + b; }, 0);
     var sumaB = p.b.reduce(function (a, b) { return a + b; }, 0);
     var prom = sumaB / 6;
     var conB = sumaB > 0;
@@ -262,7 +281,8 @@ function aguCalc(sk) {
     var sacRec = recs.reduce(function (a, r) { return a + (r.sac || 0); }, 0);
     var netoManual = sem.netoManual[k];
     var neto = netoManual != null ? netoManual : netoRec;
-    return { key: k, nombre: p.nombre, b: p.b, src: p.src, est: p.est, sumaB: sumaB, prom: prom, conB: conB, incluye: incluye, aguB: aguB,
+    return { key: k, nombre: p.nombre, b: p.b, fact: fact, sumaFact: sumaFact, conTarifa: !!conTarifa[k],
+      aguBFact: incluye ? Math.round(sumaFact / 6 * 0.5) : 0, src: p.src, est: p.est, sumaB: sumaB, prom: prom, conB: conB, incluye: incluye, aguB: aguB,
       recs: recs, netoRec: netoRec, sacRec: sacRec, neto: neto, netoManual: netoManual != null, tieneA: p.tieneA,
       total: neto + aguB };
   });
@@ -372,17 +392,24 @@ function aguTablaHtml(c) {
       + (r.tieneA ? '' : ' <span style="font-weight:400;font-size:0.62rem;' + AGU_DIM + '">· solo B</span>') + '</td>';
     r.b.forEach(function (v, i) {
       var mm = c.meses[i];
-      if (mm.cargado) { h += '<td style="' + tdS + op + '">' + (v ? fmt(v) : '<span style="' + AGU_DIM + '">—</span>') + '</td>'; return; }
+      if (mm.cargado) {
+        h += '<td style="' + tdS + op + '">' + (v ? fmt(v) : '<span style="' + AGU_DIM + '">—</span>')
+          + (r.fact[i] ? '<div style="font-size:0.58rem;' + AGU_DIM + '" title="' + fmt(v - r.fact[i]) + ' ' + (r.conTarifa ? 'horas extra' : 'otros') + ' + ' + fmt(r.fact[i]) + ' facturación">incl. fact.</div>' : '')
+          + '</td>';
+        return;
+      }
       var e = r.est[i], man = r.src[i] === "manual";
       var nota = man ? 'a mano' + (e && e.monto ? ' · <a href="javascript:void(0)" onclick="aguSetBMes(\'' + mm.ym + '\',\'' + r.key + '\',\'\')">usar estimado (' + fmt(e.monto) + ')</a>' : '')
-        : (e && e.horas ? e.horas + ' h' : (e && e.monto ? 'fijo' : ''));
+        : (e && e.horas ? e.horas + ' h' + (e.fact ? ' + fact.' : '') : (e && e.fact && e.monto === e.fact ? 'fact.' : (e && e.monto ? 'fijo' : '')));
       h += '<td style="' + tdS + ';background:rgba(245,166,35,.08)"><input type="number" step="1" min="0" value="' + (v || "") + '" placeholder="0" '
         + 'style="' + AGU_INP + ';width:96px;text-align:right' + (man ? ';border-color:#c9933a' : '') + '" onchange="aguSetBMes(\'' + mm.ym + '\',\'' + r.key + '\',this.value)">'
         + (nota ? '<div style="font-size:0.58rem;' + (man ? 'color:#c9933a' : AGU_DIM) + '">' + nota + '</div>' : '') + '</td>';
     });
     h += '<td style="' + tdS + '">' + (r.conB ? fmt(Math.round(r.prom)) : '—') + '</td>'
       + '<td style="' + tdS + ';font-weight:700;color:#c9933a">'
-      + (r.conB ? '<label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" ' + (r.incluye ? "checked" : "") + ' onchange="aguSetIncluye(\'' + r.key + '\',this.checked)">' + (r.incluye ? fmt(r.aguB) : '<span style="' + AGU_DIM + ';font-weight:400">no corresponde</span>') + '</label>' : '—') + '</td>'
+      + (r.conB ? '<label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" ' + (r.incluye ? "checked" : "") + ' onchange="aguSetIncluye(\'' + r.key + '\',this.checked)">' + (r.incluye ? fmt(r.aguB) : '<span style="' + AGU_DIM + ';font-weight:400">no corresponde</span>') + '</label>'
+        + (r.incluye && r.aguBFact && r.aguBFact < r.aguB ? '<div style="font-size:0.6rem;font-weight:400;' + AGU_DIM + '">' + (r.conTarifa ? 'horas ' : 'otros ') + fmt(r.aguB - r.aguBFact) + ' + fact. ' + fmt(r.aguBFact) + '</div>' : '')
+        : '—') + '</td>'
       + '<td style="' + tdS + '">' + (r.sacRec ? fmt(r.sacRec) : '—') + '</td>'
       + '<td style="' + tdS + '"><input type="number" step="0.01" min="0" value="' + (r.neto || "") + '" placeholder="' + (r.tieneA ? "subir recibo" : "0") + '" '
       +   'title="' + (r.netoManual ? "Cargado a mano" : (r.recs.length ? "Del recibo" : "")) + '" style="' + AGU_INP + ';width:120px;text-align:right' + (r.netoManual ? ';border-color:#c9933a' : '') + '" '
@@ -726,12 +753,29 @@ function aguImprimirRecibos() {
     if (!r.aguB) return;
     var h = '<div class="pr"><h1>CEOT · Aguinaldo B</h1>'
       + '<div class="sub"><b style="font-size:11pt;color:#111">' + premEsc(r.nombre) + '</b><br>Clínica de Traumatología Colón — ' + aguSemLabel(c.sk) + '</div>'
-      + '<table><tr><th>Mes trabajado</th><th style="text-align:right">Sueldo B</th></tr>';
-    c.meses.forEach(function (mm, i) { h += '<tr><td>' + premYmNombre(mm.ym) + '</td><td class="n">' + fmt(r.b[i] || 0) + '</td></tr>'; });
-    h += '<tr><td>Total 6 meses</td><td class="n">' + fmt(r.sumaB) + '</td></tr>'
-      + '<tr><td>Promedio (÷ 6)</td><td class="n">' + fmt(Math.round(r.prom)) + '</td></tr>'
-      + '<tr class="tot"><td>AGUINALDO B (50% del promedio)</td><td class="n">' + fmt(r.aguB) + '</td></tr></table>'
-      + '<div class="nota">Sueldo B = horas extra y facturación. El aguinaldo del Sueldo A va en el recibo del estudio contable.</div>'
+      + '<table>';
+    if (r.sumaFact) {
+      // Con facturación: horas extra y facturación en columnas separadas.
+      var lblH = r.conTarifa ? "Horas extra" : "Otros";
+      var hrs = r.b.map(function (v, i) { return (v || 0) - (r.fact[i] || 0); });
+      var sumH = r.sumaB - r.sumaFact;
+      h += '<tr><th>Mes trabajado</th><th style="text-align:right">' + lblH + '</th><th style="text-align:right">Facturación</th><th style="text-align:right">Sueldo B</th></tr>';
+      c.meses.forEach(function (mm, i) {
+        var hs = r.est[i] && r.est[i].horas && r.src[i] === "horarios" ? ' <span style="color:#777;font-size:8.5pt">(' + r.est[i].horas + ' h)</span>' : '';
+        h += '<tr><td>' + premYmNombre(mm.ym) + '</td><td class="n">' + fmt(hrs[i]) + hs + '</td><td class="n">' + fmt(r.fact[i] || 0) + '</td><td class="n">' + fmt(r.b[i] || 0) + '</td></tr>';
+      });
+      h += '<tr><td>Total 6 meses</td><td class="n">' + fmt(sumH) + '</td><td class="n">' + fmt(r.sumaFact) + '</td><td class="n">' + fmt(r.sumaB) + '</td></tr>'
+        + '<tr><td>Promedio (÷ 6)</td><td class="n">' + fmt(Math.round(sumH / 6)) + '</td><td class="n">' + fmt(Math.round(r.sumaFact / 6)) + '</td><td class="n">' + fmt(Math.round(r.prom)) + '</td></tr>'
+        + '<tr><td>Aguinaldo (50%)</td><td class="n">' + fmt(r.aguB - r.aguBFact) + '</td><td class="n">' + fmt(r.aguBFact) + '</td><td class="n"></td></tr>'
+        + '<tr class="tot"><td colspan="3">AGUINALDO B (50% del promedio)</td><td class="n">' + fmt(r.aguB) + '</td></tr></table>';
+    } else {
+      h += '<tr><th>Mes trabajado</th><th style="text-align:right">Sueldo B</th></tr>';
+      c.meses.forEach(function (mm, i) { h += '<tr><td>' + premYmNombre(mm.ym) + '</td><td class="n">' + fmt(r.b[i] || 0) + '</td></tr>'; });
+      h += '<tr><td>Total 6 meses</td><td class="n">' + fmt(r.sumaB) + '</td></tr>'
+        + '<tr><td>Promedio (÷ 6)</td><td class="n">' + fmt(Math.round(r.prom)) + '</td></tr>'
+        + '<tr class="tot"><td>AGUINALDO B (50% del promedio)</td><td class="n">' + fmt(r.aguB) + '</td></tr></table>';
+    }
+    h += '<div class="nota">Sueldo B = horas extra y facturación. El aguinaldo del Sueldo A va en el recibo del estudio contable.</div>'
       + '<div class="firma"><div>_______________________<br>Firma</div><div>_______________________<br>Firma CEOT</div></div></div>';
     body += h;
   });
