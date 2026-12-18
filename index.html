@@ -9,14 +9,16 @@
 <meta http-equiv="Expires" content="0">
 <title>CEOT — Portal Profesionales</title>
 <script>
-// Modo oscuro automático según horario (20:00–06:59). Se decide acá arriba,
-// antes de que el CSS pinte nada, para que no se vea un flash del tema claro
-// antes de pasar al oscuro.
-(function () {
+// Tema del login y del Portal Profesionales según horario: oscuro de 20:00
+// a 06:59 y "boceto" (dibujo de línea, el tema principal desde 18/12/2026) de
+// día. Se decide acá arriba, antes de que el CSS pinte nada, para que no se
+// vea un flash de otro tema. Boceto usa el CSS claro y lo pisa: ningún js
+// compara data-theme con "light", solo con "dark".
+function temaPortalPorHora() {
   var h = new Date().getHours();
-  var oscuro = h >= 20 || h < 7;
-  document.documentElement.setAttribute("data-theme", oscuro ? "dark" : "light");
-})();
+  return (h >= 20 || h < 7) ? "dark" : "boceto";
+}
+document.documentElement.setAttribute("data-theme", temaPortalPorHora());
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -2168,7 +2170,7 @@ body.adm-boceto [style*="position:fixed"] > [style*="background:#fbf8f0"] { bord
 [data-theme="dark"] .tabs-older-toggle { color: #a39c88 !important; }
 [data-theme="dark"] .tabs-older-toggle:hover { color: #c9c3b0 !important; }
 [data-theme="dark"] .sync-indicator { background: #241f18 !important; color: #8f8873 !important; border-bottom: 1px solid #332f24 !important; }
-[data-theme="dark"] .period-tab.act-abril, .period-tab.act-mayo, .period-tab.act-junio, .period-tab.act-julio, .period-tab.act-agosto, .period-tab.act-septiembre, .period-tab.act-octubre, .period-tab.act-noviembre, .period-tab.act-diciembre, .period-tab.act-enero2027, .period-tab.act-febrero2027, .period-tab.act-marzo2027, .period-tab.act-abril2027, .period-tab.act-mayo2027, .period-tab.act-junio2027, .period-tab.act-julio2027, .period-tab.act-agosto2027, .period-tab.act-septiembre2027, .period-tab.act-octubre2027, .period-tab.act-noviembre2027, .period-tab.act-diciembre2027, .period-tab.act-historial { color: #f1ede2 !important ; border-bottom-color: #f1ede2 !important; }
+[data-theme="dark"] .period-tab.act-abril, [data-theme="dark"] .period-tab.act-mayo, [data-theme="dark"] .period-tab.act-junio, [data-theme="dark"] .period-tab.act-julio, [data-theme="dark"] .period-tab.act-agosto, [data-theme="dark"] .period-tab.act-septiembre, [data-theme="dark"] .period-tab.act-octubre, [data-theme="dark"] .period-tab.act-noviembre, [data-theme="dark"] .period-tab.act-diciembre, [data-theme="dark"] .period-tab.act-enero2027, [data-theme="dark"] .period-tab.act-febrero2027, [data-theme="dark"] .period-tab.act-marzo2027, [data-theme="dark"] .period-tab.act-abril2027, [data-theme="dark"] .period-tab.act-mayo2027, [data-theme="dark"] .period-tab.act-junio2027, [data-theme="dark"] .period-tab.act-julio2027, [data-theme="dark"] .period-tab.act-agosto2027, [data-theme="dark"] .period-tab.act-septiembre2027, [data-theme="dark"] .period-tab.act-octubre2027, [data-theme="dark"] .period-tab.act-noviembre2027, [data-theme="dark"] .period-tab.act-diciembre2027, [data-theme="dark"] .period-tab.act-historial { color: #f1ede2 !important ; border-bottom-color: #f1ede2 !important; }
 [data-theme="dark"] .tbadge { border: 1px solid #3a362c !important; }
 [data-theme="dark"] .tb-act { background: #26221a !important ; color: #4ade80 !important ; border-color: #1f6b3d !important; }
 [data-theme="dark"] .tb-ind { background: #26221a !important ; color: #c9c3b0 !important ; border-color: #3a362c !important; }
@@ -2176,28 +2178,28 @@ body.adm-boceto [style*="position:fixed"] > [style*="background:#fbf8f0"] { bord
 [data-theme="dark"] .disclaimer { background: #241f18 !important ; border: 1px solid #3a362c !important ; border-left: 3px solid #f1ede2 !important ; color: #b0a990 !important; }
 [data-theme="dark"] .disclaimer strong { color: #f1ede2 !important; }
 [data-theme="dark"] .schip { background: #26221a !important ; border: 1px solid #3a362c !important; }
-[data-theme="dark"] .schip-abril, .schip-mayo, .schip-junio, .schip-julio, .schip-gastosa, .schip-gastosa-pend { background: #26221a !important; }
+[data-theme="dark"] .schip-abril, [data-theme="dark"] .schip-mayo, [data-theme="dark"] .schip-junio, [data-theme="dark"] .schip-julio, [data-theme="dark"] .schip-gastosa, [data-theme="dark"] .schip-gastosa-pend { background: #26221a !important; }
 [data-theme="dark"] .schip-lbl { color: #a39c88 !important; }
 [data-theme="dark"] .schip-val { color: #f1ede2 !important; }
-[data-theme="dark"] .schip-abril .schip-val, .schip-mayo .schip-val, .schip-junio .schip-val, .schip-julio .schip-val { color: #f1ede2 !important; }
+[data-theme="dark"] .schip-abril .schip-val, [data-theme="dark"] .schip-mayo .schip-val, [data-theme="dark"] .schip-junio .schip-val, [data-theme="dark"] .schip-julio .schip-val { color: #f1ede2 !important; }
 [data-theme="dark"] .schip-sub { color: #8f8873 !important; }
 [data-theme="dark"] .ch { background: #26221a !important ; border: 1px solid #3a362c !important ; border-left: 3px solid #3a362c !important; }
-[data-theme="dark"] .ch.abril, .ch.mayo, .ch.junio, .ch.julio { border-left-color: #f1ede2 !important; }
+[data-theme="dark"] .ch.abril, [data-theme="dark"] .ch.mayo, [data-theme="dark"] .ch.junio, [data-theme="dark"] .ch.julio { border-left-color: #f1ede2 !important; }
 [data-theme="dark"] .ch.total-row { background: #26221a !important ; border-color: #3a362c !important ; border-left: 3px solid #f1ede2 !important; }
 [data-theme="dark"] .ch-top { color: #a39c88 !important; }
 [data-theme="dark"] .chtag { background: #3a362c !important ; color: #c9c3b0 !important; }
-[data-theme="dark"] .chtag-gray, .chtag-green, .chtag-blue, .chtag-violet, .chtag-teal { background: #3a362c !important ; color: #c9c3b0 !important; }
+[data-theme="dark"] .chtag-gray, [data-theme="dark"] .chtag-green, [data-theme="dark"] .chtag-blue, [data-theme="dark"] .chtag-violet, [data-theme="dark"] .chtag-teal { background: #3a362c !important ; color: #c9c3b0 !important; }
 [data-theme="dark"] .ch.total-row .chtag { background: #123822 !important ; color: #4ade80 !important; }
 [data-theme="dark"] .chi { background: #26221a !important ; border: 1px solid #3a362c !important; }
 [data-theme="dark"] .chi-lbl { color: #8f8873 !important; }
 [data-theme="dark"] .chi-val { color: #f1ede2 !important; }
-[data-theme="dark"] .chi-val.ind-mayo, .chi-val.ind-junio, .chi-val.ind-julio, .chi-val.ind-agosto { color: #f1ede2 !important; }
+[data-theme="dark"] .chi-val.ind-mayo, [data-theme="dark"] .chi-val.ind-junio, [data-theme="dark"] .chi-val.ind-julio, [data-theme="dark"] .chi-val.ind-agosto { color: #f1ede2 !important; }
 [data-theme="dark"] .chi-val.total-v { color: #4ade80 !important; }
 [data-theme="dark"] .nota-pill { background: #26221a !important ; border: 1px solid #3a362c !important ; color: #c9c3b0 !important; }
 [data-theme="dark"] .sin-datos { color: #8f8873 !important; }
 [data-theme="dark"] .footer-note { color: #8f8873 !important; }
 [data-theme="dark"] .mp-section-label { color: #8f8873 !important; }
-[data-theme="dark"] .mp-section-label::before,.mp-section-label::after { background:#3a362c !important; }
+[data-theme="dark"] .mp-section-label::before, [data-theme="dark"] .mp-section-label::after { background:#3a362c !important; }
 [data-theme="dark"] .mp-card { background: #26221a !important ; border: 1px solid #3a362c !important; }
 [data-theme="dark"] .mp-card-dark { background: var(--co-card, #241f18) !important ; border: 1px solid rgba(241,237,226,.12) !important ; color: var(--co-ink, #f1ede2) !important; }
 [data-theme="dark"] .mp-label { color: #a39c88 !important; }
@@ -2249,7 +2251,7 @@ body.adm-boceto [style*="position:fixed"] > [style*="background:#fbf8f0"] { bord
 [data-theme="dark"] .hist-dline-val.cm { color: rgba(241,237,226,.55) !important; }
 [data-theme="dark"] .hist-rule { border-top: 1px solid rgba(241,237,226,.15) !important; }
 [data-theme="dark"] .hist-neto-line { color: #f1ede2 !important; }
-[data-theme="dark"] .hist-empty, .hist-loading { color: #8f8873 !important; }
+[data-theme="dark"] .hist-empty, [data-theme="dark"] .hist-loading { color: #8f8873 !important; }
 [data-theme="dark"] .period-total { background: #26221a !important ; border: 1px solid #3a362c !important; }
 [data-theme="dark"] .pt-lbl { color: #a39c88 !important; }
 [data-theme="dark"] .pt-val { color: #f1ede2 !important; }
@@ -2271,7 +2273,7 @@ body.adm-boceto [style*="position:fixed"] > [style*="background:#fbf8f0"] { bord
 [data-theme="dark"] .cl-status-icon { color: #4ade80 !important; }
 [data-theme="dark"] .cl-row.cl-pendiente .cl-date { color: #8f8873 !important; }
 [data-theme="dark"] .tab-neto { color: #a39c88 !important; }
-[data-theme="dark"] .period-tab.act-mayo .tab-neto, .period-tab.act-junio .tab-neto, .period-tab.act-julio .tab-neto, .period-tab.act-agosto .tab-neto, .period-tab.act-septiembre .tab-neto, .period-tab.act-octubre .tab-neto, .period-tab.act-noviembre .tab-neto, .period-tab.act-diciembre .tab-neto, .period-tab.act-enero2027 .tab-neto, .period-tab.act-febrero2027 .tab-neto, .period-tab.act-marzo2027 .tab-neto, .period-tab.act-abril2027 .tab-neto, .period-tab.act-mayo2027 .tab-neto, .period-tab.act-junio2027 .tab-neto, .period-tab.act-julio2027 .tab-neto, .period-tab.act-agosto2027 .tab-neto, .period-tab.act-septiembre2027 .tab-neto, .period-tab.act-octubre2027 .tab-neto, .period-tab.act-noviembre2027 .tab-neto, .period-tab.act-diciembre2027 .tab-neto { color: #f1ede2 !important; }
+[data-theme="dark"] .period-tab.act-mayo .tab-neto, [data-theme="dark"] .period-tab.act-junio .tab-neto, [data-theme="dark"] .period-tab.act-julio .tab-neto, [data-theme="dark"] .period-tab.act-agosto .tab-neto, [data-theme="dark"] .period-tab.act-septiembre .tab-neto, [data-theme="dark"] .period-tab.act-octubre .tab-neto, [data-theme="dark"] .period-tab.act-noviembre .tab-neto, [data-theme="dark"] .period-tab.act-diciembre .tab-neto, [data-theme="dark"] .period-tab.act-enero2027 .tab-neto, [data-theme="dark"] .period-tab.act-febrero2027 .tab-neto, [data-theme="dark"] .period-tab.act-marzo2027 .tab-neto, [data-theme="dark"] .period-tab.act-abril2027 .tab-neto, [data-theme="dark"] .period-tab.act-mayo2027 .tab-neto, [data-theme="dark"] .period-tab.act-junio2027 .tab-neto, [data-theme="dark"] .period-tab.act-julio2027 .tab-neto, [data-theme="dark"] .period-tab.act-agosto2027 .tab-neto, [data-theme="dark"] .period-tab.act-septiembre2027 .tab-neto, [data-theme="dark"] .period-tab.act-octubre2027 .tab-neto, [data-theme="dark"] .period-tab.act-noviembre2027 .tab-neto, [data-theme="dark"] .period-tab.act-diciembre2027 .tab-neto { color: #f1ede2 !important; }
 [data-theme="dark"] .field input::placeholder { color: rgba(241,237,226,0.3) !important; }
 [data-theme="dark"] .tab-pane { background: #241f18 !important; }
 [data-theme="dark"] .portal-card { border-color: #2f5744 !important; }
@@ -2341,6 +2343,106 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
 [data-theme="dark"] #loginView .btn-login { border-color:#04070f; box-shadow:0 4px 0 #04070f; }
 [data-theme="dark"] #loginView .btn-login:hover { box-shadow:0 6px 0 #04070f; }
 [data-theme="dark"] #loginView .btn-login:focus-visible { outline-color:#f7f1de; }
+/* ═══════════════════════════════════════════
+   MODO BOCETO — Login y Portal Profesionales (mismo dibujo de línea que el
+   admin: blanco con contorno de tinta negra). Es el tema de día del portal:
+   <html data-theme="boceto"> de 07:00 a 19:59; de noche sigue el oscuro.
+   Las reglas del modo claro siguen aplicando (ningún js compara con "light"),
+   esto solo las pisa. Rojos, verdes y ámbar con significado no se tocan.
+   ═══════════════════════════════════════════ */
+html[data-theme="boceto"] {
+  --bc-ink:#141414; --bc-paper:#ffffff; --bc-wall:#f6f5f2; --bc-pencil:rgba(20,20,20,.16);
+  --bc-shadow:0 1px 0 rgba(20,20,20,.04), 0 8px 18px rgba(20,20,20,.07);
+  --iv0:#f6f5f2; --iv1:#ffffff; --iv2:rgba(20,20,20,.03); --iv3:rgba(20,20,20,.16);
+  --ink:#141414; --ink-lt:rgba(20,20,20,.5);
+  --co-bg:#f6f5f2; --co-card:#ffffff; --co-line:rgba(20,20,20,.16); --co-ink:#141414; --co-accent:#141414;
+}
+html[data-theme="boceto"] body {
+  background-color:var(--bc-wall);
+  background-image:radial-gradient(ellipse 70% 260px at 50% -40px, rgba(255,213,150,.38), transparent 75%);
+  background-attachment:fixed;
+}
+/* ── Login: pared blanca con luz arriba, tarjeta de línea, piso de baldosas ── */
+html[data-theme="boceto"] #loginBg { display:none; }
+html[data-theme="boceto"] #loginView::before { background:radial-gradient(ellipse 80% 300px at 50% -60px, rgba(255,213,150,.4), transparent 75%), var(--bc-wall); }
+html[data-theme="boceto"] #loginView::after {
+  left:-40%; right:-40%; height:120px; border-top:2.5px solid var(--bc-ink); background-color:#fcfcfb;
+  background-image:
+    repeating-linear-gradient(to bottom, transparent 0 34px, rgba(20,20,20,.4) 34px 36px),
+    repeating-linear-gradient(90deg, transparent 0 120px, rgba(20,20,20,.4) 120px 122px);
+  transform-origin:50% 100%; transform:perspective(260px) rotateX(48deg);
+}
+html[data-theme="boceto"] #loginView .login-card { background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow); }
+html[data-theme="boceto"] #loginView .logo-icon { background:var(--bc-ink); border-color:var(--bc-ink); box-shadow:none; }
+html[data-theme="boceto"] #loginView .logo-area h2 { color:var(--bc-ink) !important; }
+html[data-theme="boceto"] #loginView .logo-area p, html[data-theme="boceto"] #loginView .field label,
+html[data-theme="boceto"] #loginView .login-hint { color:#5a5a5a !important; }
+html[data-theme="boceto"] #loginView .field input { border-color:var(--bc-ink) !important; color:var(--bc-ink) !important; }
+html[data-theme="boceto"] #loginView .field input:focus { box-shadow:0 0 0 3px rgba(20,20,20,.15); }
+html[data-theme="boceto"] #loginView .btn-login { background:var(--bc-ink); color:#fff; border-color:var(--bc-ink); box-shadow:none; }
+html[data-theme="boceto"] #loginView .btn-login:hover { background:#333; box-shadow:none; transform:none; }
+html[data-theme="boceto"] #loginView .btn-login:active { transform:translateY(1px); box-shadow:none; }
+
+/* ── Portal: encabezado (era verde) como mueble blanco de contorno negro ── */
+html[data-theme="boceto"] #portalView .portal-header { background:var(--bc-paper); color:var(--bc-ink); border:2px solid var(--bc-ink); border-bottom-width:2px; }
+html[data-theme="boceto"] #portalView .portal-header .ph-info h3 { color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .portal-header .ph-info p { color:#5a5a5a; opacity:1; }
+html[data-theme="boceto"] #portalView .ph-avatar { background:var(--bc-paper); color:var(--bc-ink); border:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .portal-header .btn-logout,
+html[data-theme="boceto"] #portalView .portal-header .btn-refresh { background:var(--bc-paper); color:var(--bc-ink); border:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .portal-header .btn-logout:hover,
+html[data-theme="boceto"] #portalView .portal-header .btn-refresh:hover { background:#f0efeb; opacity:1; }
+html[data-theme="boceto"] #portalView .sync-indicator { background:transparent; border-bottom-color:var(--bc-pencil); }
+/* Hoja del portal: sin marco propio, los bloques llevan el contorno */
+html[data-theme="boceto"] #portalView .home-wrap,
+html[data-theme="boceto"] #portalView .portal-card,
+html[data-theme="boceto"] #portalView .tab-pane.active { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+/* Inicio: meses, tarjeta de liquidación y módulos */
+html[data-theme="boceto"] #portalView .home-mes-pill { background:var(--bc-paper); border:1.5px solid var(--bc-ink); color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .home-mes-pill.active { background:var(--bc-ink); border-color:var(--bc-ink); color:#fff; }
+html[data-theme="boceto"] #portalView .home-stat-card,
+html[data-theme="boceto"] #portalView .home-mod,
+html[data-theme="boceto"] #portalView .mp-card, html[data-theme="boceto"] #portalView .mp-card-dark,
+html[data-theme="boceto"] #portalView .mp-link-card,
+html[data-theme="boceto"] #portalView .cheque-list,
+html[data-theme="boceto"] #portalView .period-total,
+html[data-theme="boceto"] #portalView .hist-newspaper,
+html[data-theme="boceto"] #portalView .conv-pcard,
+html[data-theme="boceto"] #portalView .adm-kpi {
+  background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow); }
+html[data-theme="boceto"] #portalView .home-stat-card:hover,
+html[data-theme="boceto"] #portalView .home-mod:hover { background:var(--bc-paper) !important; box-shadow:0 2px 0 rgba(20,20,20,.05), 0 14px 26px rgba(20,20,20,.12); }
+html[data-theme="boceto"] #portalView .home-mod-ico { background:var(--bc-paper) !important; border:2px solid var(--bc-ink); color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .home-mod-lbl { color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .home-footer { border-top-color:var(--bc-pencil); }
+html[data-theme="boceto"] #portalView .mp-chart-bar { background:rgba(20,20,20,.14); }
+html[data-theme="boceto"] #portalView .mp-chart-bar.current, html[data-theme="boceto"] #portalView .mp-bar-fill { background:var(--bc-ink); }
+/* Pestañas de períodos */
+html[data-theme="boceto"] #portalView .period-tabs-wrap, html[data-theme="boceto"] #portalView .period-tabs { background:transparent !important; }
+html[data-theme="boceto"] #portalView .period-tabs { border-bottom:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .period-tab[class*="act-"] { color:var(--bc-ink); border-bottom-color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .tbadge.tb-ant, html[data-theme="boceto"] #portalView .tbadge.tb-ind { background:var(--bc-paper); border-color:var(--bc-pencil); }
+/* Detalle del mes: filas a lápiz, separadores en blanco */
+html[data-theme="boceto"] #portalView .cl-row { border-bottom-color:rgba(20,20,20,.1); }
+html[data-theme="boceto"] #portalView .cl-row.cl-sep-row { background:var(--bc-paper); border-top-color:rgba(20,20,20,.1); }
+html[data-theme="boceto"] #portalView .mini-disc { background:var(--bc-paper); box-shadow:inset 0 0 0 1.5px rgba(20,20,20,.25); }
+/* Botones de comprobante / PDF (eran verdes): negros como la tele */
+html[data-theme="boceto"] #portalView .btn-pdf { background:var(--bc-ink); color:#fff; }
+html[data-theme="boceto"] #portalView .btn-pdf-mini { background:var(--bc-paper); border:1.5px solid var(--bc-ink); color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .cx-btn, html[data-theme="boceto"] #portalView .conv-input { background:var(--bc-paper); border:2px solid var(--bc-ink); }
+/* Historial: cabecera y total */
+html[data-theme="boceto"] #portalView .hist-masthead { background:var(--bc-paper); border-bottom:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .hist-period-badge { background:var(--bc-paper); border-color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .hist-total-section { background:var(--bc-ink); }
+/* Estilos inline de los js del portal: crema → blanco, verde institucional → tinta */
+html[data-theme="boceto"] #portalView [style*="background:#fbf8f0"], html[data-theme="boceto"] #portalView [style*="background: #fbf8f0"],
+html[data-theme="boceto"] #portalView [style*="background:#f2ecda"], html[data-theme="boceto"] #portalView [style*="background:var(--co-card"] {
+  background:var(--bc-paper) !important; }
+html[data-theme="boceto"] #portalView [style*="border:1px solid var(--co-line"],
+html[data-theme="boceto"] #portalView [style*="border:1px solid #d9d0b8"] { border:2px solid var(--bc-ink) !important; }
+html[data-theme="boceto"] #portalView [style*="background:#1f3a2e"], html[data-theme="boceto"] #portalView [style*="background: #1f3a2e"] {
+  background:var(--bc-ink) !important; }
+html[data-theme="boceto"] #portalView th[style*="background:#fbf8f0"], html[data-theme="boceto"] #portalView td[style*="background:#fbf8f0"] { background:var(--bc-paper) !important; }
 </style>
 </head>
 <body>
@@ -2822,47 +2924,47 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/portal-render.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/backup.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/admin-home.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gastos-obra.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/coberturas.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/convenios-datos.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/convenios.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/cirugias.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/presentacion.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/sueldo-b.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/aguinaldo.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/retiro-efectivo.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/fondo-laparoscopico.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gasto-equipo-anual.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gasto-equipo-anual-viz.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/encuestas-tv.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/importador-pasos.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/retencion-reporte.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/dla.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/redsom.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/conciliacion.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/nun-data.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/accesos-debitos.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/protocolos-nun-motor.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/protocolos-nun.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/tareas-hoy.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/estadisticas.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/estadisticas-export.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/estadisticas-general-pdf.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/buzon.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/gastos-casa.js?v=2026-12-18-boceto-por-defecto"></script>
-<script src="js/notas.js?v=2026-12-18-boceto-por-defecto"></script>
+<script src="js/datos.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/portal-render.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/backup.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/admin-home.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gastos-obra.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/coberturas.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/convenios-datos.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/convenios.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/cirugias.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/presentacion.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/sueldo-b.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/aguinaldo.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/retiro-efectivo.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/fondo-laparoscopico.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gasto-equipo-anual.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gasto-equipo-anual-viz.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/encuestas-tv.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/importador-pasos.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/retencion-reporte.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/dla.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/redsom.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/conciliacion.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/nun-data.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/accesos-debitos.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/protocolos-nun-motor.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/protocolos-nun.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/tareas-hoy.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/estadisticas.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/estadisticas-export.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/estadisticas-general-pdf.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/buzon.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/gastos-casa.js?v=2026-12-18-boceto-portal"></script>
+<script src="js/notas.js?v=2026-12-18-boceto-portal"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -4309,8 +4411,7 @@ document.getElementById("adminLogoutBtn").addEventListener("click", function() {
   document.getElementById("adminView").style.display = "none";
   document.getElementById("loginView").style.display = "block";
   aplicarAdmTheme(false);
-  var h = new Date().getHours();
-  document.documentElement.setAttribute("data-theme", (h >= 20 || h < 7) ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", temaPortalPorHora());
 });
 document.getElementById("adminRefreshBtn").addEventListener("click", async function() {
   var btn = this;
@@ -10612,7 +10713,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-18-boceto-por-defecto';
+  var CURRENT_BUILD = '2026-12-18-boceto-portal';
   window.CEOT_BUILD = CURRENT_BUILD;
   function mostrarBannerActualizacion() {
     var rb = document.getElementById('adminRefreshBtn');
