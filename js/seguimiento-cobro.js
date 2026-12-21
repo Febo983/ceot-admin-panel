@@ -328,7 +328,13 @@ function cobroGuardarLiq(periodo, items) {
 function cobroTokens(s) {
   return cobroNorm(s).replace(/[^A-Z ]+/g, " ").split(" ").filter(function (t) { return t.length >= 2 && !COBRO_STOP[t]; });
 }
-function cobroDniDe(s) { var m = /(\d{7,9})/.exec(String(s || "")); return m ? m[1] : ""; }
+// El Excel de cirugías trae "APELLIDO, NOMBRE (DNI)", pero corta el texto a
+// 40 caracteres: con nombres largos queda "(12345" — eso es un DNI PARCIAL.
+function cobroDniDe(s) {
+  var m = /\((\d{6,9})\)/.exec(String(s || "")) || /(?:^|\D)(\d{7,9})(?:\D|$)/.exec(String(s || ""));
+  return m ? m[1] : "";
+}
+function cobroDniParcial(s) { var m = /\((\d{3,8})\s*$/.exec(String(s || "").trim()); return m ? m[1] : ""; }
 // Distancia de edición ≤ 1 (un error de tipeo), sin calcular la matriz entera.
 function cobroCasiIgual(a, b) {
   if (a === b) return true;
@@ -385,7 +391,10 @@ function cobroDatos() {
     if (it.dni) (porDni[it.dni] = porDni[it.dni] || []).push(it);
   });
   var cxPorId = {};
-  cxs.forEach(function (cx) { cx.toks = cobroTokens(cx.pac); cx.dni = cobroDniDe(cx.pac); cx.liq = []; cx.parec = []; cxPorId[cx.id] = cx; });
+  cxs.forEach(function (cx) {
+    cx.toks = cobroTokens(cx.pac); cx.dni = cobroDniDe(cx.pac); cx.dniP = cx.dni ? "" : cobroDniParcial(cx.pac);
+    cx.liq = []; cx.parec = []; cxPorId[cx.id] = cx;
+  });
 
   // Vínculos a mano primero: esas prácticas ya no se reparten solas.
   var tomado = {};
@@ -415,7 +424,9 @@ function cobroDatos() {
       else if (it.fp) { dist = mesDe(it.fp) - cxMes; if (dist < -1) return; dist = Math.abs(dist); }
       else dist = 3;
       var comunes = cobroComunes(cx.toks, it.toks), minLen = Math.min(cx.toks.length, it.toks.length);
-      var dniOk = cx.dni && it.dni && cx.dni === it.dni;
+      var dniOk = (cx.dni && it.dni && cx.dni === it.dni) || (cx.dniP && it.dni && it.dni.indexOf(cx.dniP) === 0);
+      // Con DNI de los dos lados y distinto, es otra persona (aunque se llame igual).
+      if (!dniOk && it.dni && (cx.dni || cx.dniP)) return;
       var osOk = cobroOsCompat(cx, it) || (cobroEsArt(cx) && it.src === "A");
       // Seguro: DNI igual; o todas las palabras del nombre más corto (≥ 2);
       // o, con la misma cobertura, todas menos una si el apellido (primera
