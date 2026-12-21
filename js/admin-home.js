@@ -116,6 +116,9 @@ var ADM_HOME_MODULOS = [
   { key:"aporteceot",       ico:"percent",         lbl:"Retención Ganancias",   cat:"mes", fn:"renderAporteCeot()" },
   { key:"cpsm",             ico:"landmark",        lbl:"CPSM",          cat:"mes", fn:"renderCpsm()" },
   { key:"redsom",           ico:"stethoscope",     lbl:"Seguimiento REDSOM", cat:"mes", fn:"renderSeguimientoRedsom()" },
+  // 21/12/2026: cirugías realizadas (Estadísticas) ↔ liquidado (CEOT + ART):
+  // qué se cobró y qué falta (js/seguimiento-cobro.js).
+  { key:"cobro",            ico:"hand-coins",      lbl:"Seguimiento de cobro", cat:"mes", fn:"renderSeguimientoCobro()" },
   { key:"debitos",          ico:"alert-triangle",  lbl:"Débitos",       cat:"mes", fn:"renderDebitos()" },
   { key:"conciliacion",     ico:"scale",           lbl:"Conciliación bancaria", cat:"casa", fn:"renderConciliacion()" },
   { key:"facturas",         ico:"receipt",         lbl:"Facturas",      cat:"mes", home:false, fn:"renderFacturas()" },
@@ -1910,7 +1913,7 @@ var ADM_PANTALLA_FNS = [
   "renderControlCx", "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
   "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderGastoEquipoAnual", "renderProtocolosNun", "renderRetiroEfectivo",
-  "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
+  "renderSeguimientoCobro", "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
 var _admPantallaInstalada = false;
 function admPantallaInstalar() {
