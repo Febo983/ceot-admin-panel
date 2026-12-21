@@ -45,7 +45,7 @@ var ADM_SUBTABS = {
   // ver ADM_SUBVISTAS. CPSM y Seguimiento REDSOM son módulos aparte (con su
   // mosaico y su botón en el menú). Pedido de Marcelo, 10/12/2026.
   liquidaciones: [
-    { k:"liquidaciones", lbl:"Liquidación",        fn:"renderAdminPanelPage(tabMesActual())", tambien:["totalceot"] }
+    { k:"liquidaciones", lbl:"Liquidación",        fn:"renderAdminPanelPage(tabMesActual())", tambien:["totalceot","fondoiibb"] }
   ],
   licencias: [
     { k:"licencias",    lbl:"Del personal", fn:"renderLicencias()" },
@@ -56,7 +56,9 @@ var ADM_SUBTABS = {
 var ADM_SUBVISTAS = {
   liquidaciones: [
     { k:"liquidaciones", lbl:"Del mes",   fn:"renderAdminPanelPage(adminPeriodoAct || tabMesActual())" },
-    { k:"totalceot",     lbl:"Acumulado", fn:"renderTotalCeot()" }
+    { k:"totalceot",     lbl:"Acumulado", fn:"renderTotalCeot()" },
+    // 21/12/2026: registro del IIBB retenido y pagado (js/fondo-iibb.js).
+    { k:"fondoiibb",     lbl:"Fondo IIBB", fn:"renderFondoIibb()" }
   ]
 };
 function admSubtabs(grupo, activa) {
@@ -133,6 +135,7 @@ var ADM_HOME_MODULOS = [
   { key:"estadisticas",     ico:"line-chart",      lbl:"Estadísticas CEOT", cat:"clinica", fn:"renderEstadisticasCeot()" },
   { key:"buzon",            ico:"mail",            lbl:"Buzón",         cat:"clinica", fn:"renderBuzon()" },
   { key:"notas",            ico:"notebook-pen",    lbl:"Mis notas",     cat:"mes", fn:"renderNotas()" },
+  { key:"fondoiibb",        ico:"landmark",        lbl:"Fondo IIBB",    cat:"mes", home:false, fn:"renderFondoIibb()" },
   { key:"totalceot",        ico:"trending-up",     lbl:"Total CEOT",    cat:"sistema", home:false, fn:"renderTotalCeot()" },
   { key:"backup",           ico:"download",        lbl:"Copia de seguridad", cat:"sistema", home:false, fn:"backupExportar()" },
 ];
