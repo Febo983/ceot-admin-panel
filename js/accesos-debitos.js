@@ -19,7 +19,7 @@
 var ACCESOS_DATA = [
   // ── Finanzas
   { id:1, cat:"casa", title:"Gastos casa y liquidaciones Clínica", desc:"Control de liquidaciones y estado de cheques",               url:"https://docs.google.com/spreadsheets/d/1NjHxZTUy3hVinrhR09Cq22gjcMiHQuSG8P4sSIPJa98/edit?usp=sharing" },
-  { id:3, cat:"casa", title:"Gastos y Sueldos",         desc:"Gastos fijos y planillas de sueldos del personal",           url:"https://docs.google.com/spreadsheets/d/1BjKNOWI4TpijG_56XFbSVz1u5QNWVQE53SD5gA1LPAc/edit?usp=sharing" },
+  { id:3, cat:"casa", title:"Gastos y Sueldos (archivo)", desc:"Planilla vieja, solo consulta: desde dic. 2026 se carga en Gastos y Pagos", url:"https://docs.google.com/spreadsheets/d/1BjKNOWI4TpijG_56XFbSVz1u5QNWVQE53SD5gA1LPAc/edit?usp=sharing" },
   { id:4, cat:"casa", title:"Caja Gerling",             desc:"Seguimiento y control de la caja Gerling",                   url:"https://docs.google.com/spreadsheets/d/13IYGUkv2FjZ8aGUxVuly7uL14b6MyQI4C9YiISXxHUY/edit?usp=drive_link" },
   { id:6, cat:"clinica", title:"Valores Convenios",        desc:"Honorarios NUN por complejidad, por convenio y obra social",  url:"https://valores-convenios-ceot-2026.netlify.app/", fn:"renderConvenios()" },  // abre el módulo Convenios (la página de Netlify quedó en desuso)
   // ── Clínica
@@ -157,6 +157,17 @@ function accCargarCustom() {
       saved.forEach(function(a) {
         if (a.id === 15 && /evoluciones-ceot\.netlify\.app/.test(a.url || "")) { a.url = "https://ceot-dictado.netlify.app/"; evoViejo = true; }
       });
+      // 21/12/2026: la planilla "Gastos y Sueldos" quedó en desuso (todo se carga
+      // en Gastos y Pagos). Se marca como archivo también en lo ya guardado, solo
+      // si sigue con el título de siempre (si Marcelo lo renombró, se respeta).
+      var gsArch = false;
+      saved.forEach(function(a) {
+        if (a.id === 3 && a.title === "Gastos y Sueldos") {
+          a.title = "Gastos y Sueldos (archivo)";
+          a.desc = "Planilla vieja, solo consulta: desde dic. 2026 se carga en Gastos y Pagos";
+          gsArch = true;
+        }
+      });
       // Agregar defaults que no estén en el localStorage (nuevos accesos agregados en el código)
       var savedIds = saved.map(function(a) { return a.id; });
       ACCESOS_DATA.forEach(function(def) {
@@ -166,7 +177,7 @@ function accCargarCustom() {
         if (def.fn) saved[idx].fn = def.fn; else delete saved[idx].fn;
       });
       ACCESOS_DATA = saved;
-      if (evoViejo || sacoRetirados) accGuardarTodo();   // lo sube al guardado compartido si la sesión es admin
+      if (evoViejo || sacoRetirados || gsArch) accGuardarTodo();   // lo sube al guardado compartido si la sesión es admin
       accNextId = Math.max.apply(null, ACCESOS_DATA.map(function(a){return a.id;}))+1;
       return;
     }
