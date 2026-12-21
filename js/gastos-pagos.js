@@ -345,7 +345,7 @@ function gpDesdeStore(st) {
     var filas = (m.filas || []).map(function (f) {
       var imp = gpNumONull(f.importe);
       return { id: f.id, rubro: f.rubro || "", detalle: f.detalle || "", importe: imp, metodo: f.metodo || "",
-               fecha: f.fecha || "", comp: f.comp || "", nota: f.nota || "", estado: gpEstado(f.metodo, imp) };
+               fecha: f.fecha || "", comp: f.comp || "", nota: f.nota || "", banco: f.banco || "", estado: gpEstado(f.metodo, imp) };
     });
     var emp = (m.emp || []).map(function (e) {
       var sa = gpNumONull(e.sa), sb = gpNumONull(e.sb);
@@ -528,27 +528,133 @@ function gpAgregarRec(mes) {
 }
 function gpBorrarRec(mes, i) { gpsEditar(mes, function (m) { m.recibido.splice(i, 1); }); }
 
-// ── Débitos automáticos desde el resumen BBVA (Conciliación) ─────────
+// ── Débitos y transferencias desde el resumen BBVA (Conciliación) ────
+// Débitos automáticos: los une retDebitos (js/retiro-efectivo.js).
+// Transferencias (pedido de Marcelo, 21/12/2026): las salidas del BBVA del
+// mes que no son débitos, impuestos, comisiones ni movimientos propios. La
+// primera vez se elige a mano qué transferencia es cada gasto; el panel
+// recuerda el CUIT (o el nombre) de ese destinatario por gasto
+// (store.transfMap) y los meses siguientes la encuentra solo.
 function gpDebitosBBVA(mes) {
   if (typeof retDebitos !== "function") return null;
   try { return retDebitos(gpMesYm(mes)); } catch (e) { return null; }
 }
+function gpYmMas(ym, d) {
+  var p = ym.split("-"), y = +p[0], m = +p[1] - 1 + d;
+  y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+  return y + "-" + ("0" + (m + 1)).slice(-2);
+}
+function gpNormTxt(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function gpRubroKey(r) { return gpNormTxt(gpLimpio(r)); }
+// Salidas del BBVA con fecha en el mes. null si no hay resumen importado.
+function gpBancoSalidas(mes) {
+  if (typeof concMovsMes !== "function" || typeof concIdx !== "function") return null;
+  var ym = gpMesYm(mes), idx = concIdx();
+  if (idx.bbva.indexOf(ym) === -1 && idx.bbva.indexOf(gpYmMas(ym, 1)) === -1) return null;
+  var out = [], vistos = {};
+  [gpYmMas(ym, -1), ym, gpYmMas(ym, 1)].forEach(function (m) {
+    if (idx.bbva.indexOf(m) === -1) return;
+    concMovsMes(m).forEach(function (mv) {
+      if (!(mv.imp < 0) || String(mv.f).slice(0, 7) !== ym || /DEBITO DIRECTO/.test(mv.c)) return;
+      var cat = typeof concCatAuto === "function" ? concCatAuto(mv) : "";
+      if (/^(imp|banco|pf|propias|sueldos|efectivo|servicios)$/.test(cat)) return;
+      var fir = mv.f + "|" + mv.c + "|" + mv.imp;
+      if (vistos[fir]) return;
+      vistos[fir] = 1;
+      out.push({ id: mv.id, f: mv.f, imp: -mv.imp, cuit: mv.cuit || "", nom: mv.nom || "", c: mv.c,
+                 key: mv.cuit ? "c:" + mv.cuit : (mv.nom ? "n:" + gpNormTxt(mv.nom) : "") });
+    });
+  });
+  return out;
+}
+function gpMovTxt(mv) {
+  return mv.f.slice(8) + "/" + mv.f.slice(5, 7) + " · " + (mv.nom || mv.c).slice(0, 38) + (mv.cuit && !mv.nom ? "" : "") + " · " + gpPdfMoneda(mv.imp);
+}
+// { sinResumen, porFila:{fid:mov}, libres:[mov] } para los gastos por
+// transferencia sin importe.
+function gpTransfBBVA(mes) {
+  var movs = gpBancoSalidas(mes);
+  var res = { sinResumen: movs == null, porFila: {}, libres: [] };
+  if (!movs) return res;
+  var st = gpsLeer(), sm = st && st.meses[mes], mapa = (st && st.transfMap) || {};
+  var usado = {};
+  ((sm && sm.filas) || []).forEach(function (f) { if (f.banco) usado[f.banco] = 1; });
+  var d = GP_DATA && GP_DATA.porMes[mes];
+  ((d && d.filas) || []).forEach(function (f) {
+    if (f.importe != null || gpGrupoPago(f.metodo) !== "transf") return;
+    var k = mapa[gpRubroKey(f.rubro)];
+    if (!k) return;
+    var c = movs.filter(function (m) { return !usado[m.id] && m.key === k; });
+    if (!c.length) return;
+    var ref = f.ref;
+    if (ref != null) c.sort(function (a, b) { return Math.abs(a.imp - ref) - Math.abs(b.imp - ref); });
+    res.porFila[f.id] = c[0]; usado[c[0].id] = 1;
+  });
+  res.libres = movs.filter(function (m) { return !usado[m.id]; });
+  return res;
+}
+function gpElegirTransf(mes, fid, movId) {
+  if (!movId) return;
+  var mv = (gpBancoSalidas(mes) || []).filter(function (m) { return m.id === movId; })[0];
+  if (!mv) return;
+  var st = gpsLeer(); if (!st) return;
+  var m = st.meses[mes], f = m && gpFila(m, fid);
+  if (!f) return;
+  f.importe = mv.imp; f.fecha = mv.f; f.banco = mv.id;
+  if (mv.key) { st.transfMap = st.transfMap || {}; st.transfMap[gpRubroKey(f.rubro)] = mv.key; }
+  gpsGuardar(st);
+  gpRender(mes);
+}
 function gpCompletarBBVA(mes) {
-  var deb = gpDebitosBBVA(mes);
-  if (!deb) { alert("No se pudo leer el resumen del BBVA."); return; }
-  if (deb.sinResumen) { alert("Todavía no está importado el resumen BBVA de " + gpCap(mes) + ". Importalo en Conciliación (⬆ Importar mes) y volvé a tocar este botón."); return; }
-  var n = 0;
+  var deb = gpDebitosBBVA(mes), tr = gpTransfBBVA(mes);
+  if ((!deb || deb.sinResumen) && tr.sinResumen) { alert("Todavía no está importado el resumen BBVA de " + gpCap(mes) + ". Importalo en Conciliación (⬆ Importar mes) y volvé a tocar este botón."); return; }
+  var nD = 0, nT = 0;
   gpsEditar(mes, function (m) {
-    deb.filas.forEach(function (r) {
+    if (deb && !deb.sinResumen) deb.filas.forEach(function (r) {
       if (!r.mov || r.f.importe != null) return;
       var f = gpFila(m, r.f.id); if (!f) return;
-      f.importe = r.mov.imp; if (!f.fecha) f.fecha = r.mov.f; n++;
+      f.importe = r.mov.imp; if (!f.fecha) f.fecha = r.mov.f; nD++;
     });
-    if (!n) return false;
+    Object.keys(tr.porFila).forEach(function (fid) {
+      var f = gpFila(m, fid), mv = tr.porFila[fid]; if (!f || f.importe != null) return;
+      f.importe = mv.imp; f.fecha = mv.f; f.banco = mv.id; nT++;
+    });
+    if (!nD && !nT) return false;
   });
-  var sinMov = deb.filas.filter(function (r) { return !r.mov && r.f.importe == null && !gpSinDeuda(r.f); }).length;
-  alert(n ? "Se completaron " + n + " débito(s) con el importe y la fecha del BBVA." + (sinMov ? "\n" + sinMov + " no aparecen en el resumen: asignalos a mano en Retiro de efectivo → Débitos automáticos." : "")
-          : "No hay débitos nuevos para completar" + (sinMov ? " (" + sinMov + " no aparecen en el resumen BBVA)." : "."));
+  var sinMov = deb && !deb.sinResumen ? deb.filas.filter(function (r) { return !r.mov && r.f.importe == null && !gpSinDeuda(r.f); }).length : 0;
+  var tSin = GP_DATA.porMes[mes].filas.filter(function (f) { return gpFalta(f) && gpGrupoPago(f.metodo) === "transf"; }).length - nT;
+  var msg = (nD || nT) ? "Listo: " + (nD ? nD + " débito(s) automático(s)" : "") + (nD && nT ? " y " : "") + (nT ? nT + " transferencia(s)" : "") + " completados con importe y fecha del BBVA."
+                       : "No hay nada nuevo para completar solo.";
+  if (tSin > 0) msg += "\n\n" + tSin + " transferencia(s) sin reconocer: elegí en cada una, debajo del importe, cuál es en «🏦 elegir del BBVA». El mes que viene se completan solas.";
+  if (sinMov) msg += "\n\n" + sinMov + " débito(s) no aparecen en el resumen: asignalos en Retiro de efectivo → Débitos automáticos.";
+  setTimeout(function () { alert(msg); }, 50);
+}
+
+// ── Aviso diario en "Tareas de hoy" (pedido de Marcelo, 21/12/2026: "que
+// me molestes para tenerlo al día"). Meses ya terminados con importes sin
+// cargar, más el mes en curso desde el 20; y si el mes en curso no empezó,
+// desde el día 3.
+function gpAvisoTareas() {
+  var st = gpsLeer();
+  if (!st) { gpsPull(); return null; }
+  var d = gpDesdeStore(st), hoy = new Date();
+  var cur = MESES_NOMBRES[hoy.getMonth()] + (hoy.getFullYear() === PERIODOS_ANIO_BASE ? "" : String(hoy.getFullYear()));
+  var oCur = gpMesOrden(cur), partes = [], tot = 0, viejo = false;
+  d.meses.filter(function (m) { return !d.porMes[m].proyectado; }).slice(-6).forEach(function (m) {
+    var o = gpMesOrden(m);
+    if (o > oCur || (o === oCur && hoy.getDate() < 20)) return;
+    var n = d.porMes[m].filas.filter(gpFalta).length;
+    if (!n) return;
+    tot += n; partes.push(gpCap(m) + " " + n);
+    if (o <= oCur - 2) viejo = true;
+  });
+  var noEmp = !st.meses[cur] && hoy.getDate() >= 3;
+  if (!tot && !noEmp) return null;
+  var txt = "Gastos mensuales: " + (tot ? "faltan " + tot + " importe" + (tot === 1 ? "" : "s") + " (" + partes.join(" · ") + ")" : "")
+    + (noEmp ? (tot ? "; " : "") + "falta empezar " + gpCap(cur) : "");
+  return { ico: viejo ? "🔴" : "🟡", txt: txt, fn: "renderGastosPagos()", lbl: "Cargar" };
 }
 
 // ══════ PANTALLA ════════════════════════════════════════════════════
@@ -654,13 +760,15 @@ function gpRender(mes) {
   var nCarg = d.filas.filter(function (f) { return f.importe != null; }).length;
   var nTot = d.filas.filter(function (f) { return !gpSinDeuda(f) || f.importe != null; }).length;
   if (real && edit) {
-    var debSin = d.filas.filter(function (f) { return gpEsDebitoAut(f.metodo) && gpFalta(f); }).length;
+    var bbSin = d.filas.filter(function (f) { return gpFalta(f) && (gpEsDebitoAut(f.metodo) || gpGrupoPago(f.metodo) === "transf"); }).length;
     var debMsg = '';
-    if (debSin) {
-      var deb = gpDebitosBBVA(mes);
-      var listos = deb && !deb.sinResumen ? deb.filas.filter(function (r) { return r.mov && r.f.importe == null; }).length : 0;
-      debMsg = '<button class="gp-btn' + (listos ? ' pri' : '') + '" onclick="gpCompletarBBVA(\'' + mes + '\')">🏦 Completar débitos desde el BBVA' + (listos ? ' (' + listos + ')' : '') + '</button>' +
-        (deb && deb.sinResumen ? ' <span style="font-size:.7rem;color:rgba(32,36,31,.5)">— falta importar el resumen BBVA de ' + gpCap(mes) + ' en <a href="javascript:void(0)" onclick="renderConciliacion()">Conciliación</a></span>' : '');
+    if (bbSin) {
+      var deb = gpDebitosBBVA(mes), trb = gpTransfBBVA(mes);
+      var sinRes = (!deb || deb.sinResumen) && trb.sinResumen;
+      var listos = (deb && !deb.sinResumen ? deb.filas.filter(function (r) { return r.mov && r.f.importe == null; }).length : 0) + Object.keys(trb.porFila).length;
+      debMsg = '<button class="gp-btn' + (listos ? ' pri' : '') + '" onclick="gpCompletarBBVA(\'' + mes + '\')">🏦 Completar desde el BBVA' + (listos ? ' (' + listos + ')' : '') + '</button>' +
+        (sinRes ? ' <span style="font-size:.7rem;color:rgba(32,36,31,.5)">— falta importar el resumen BBVA de ' + gpCap(mes) + ' en <a href="javascript:void(0)" onclick="renderConciliacion()">Conciliación</a></span>'
+                : ' <span style="font-size:.7rem;color:rgba(32,36,31,.5)">débitos automáticos y transferencias</span>');
     }
     var pct = nTot ? Math.round(nCarg / nTot * 100) : 100;
     h += '<div class="gp-card" style="margin-bottom:12px">' +
@@ -691,6 +799,15 @@ function gpRender(mes) {
   var puedeEditar = edit && real;
   var fmtN = function (n) { return n == null ? "" : Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }); };
   var filasVer = d.filas.filter(function (f) { return !(_gpSoloFalta && real && !gpFalta(f)); });
+  var trRow = puedeEditar ? gpTransfBBVA(mes) : null;
+  var bbvaSel = function (f) {
+    if (!trRow || trRow.sinResumen || f.importe != null || gpGrupoPago(f.metodo) !== "transf") return '';
+    var sug = trRow.porFila[f.id];
+    if (sug) return '<div style="font-size:.66rem;color:#1f3a2e;text-align:right">🏦 BBVA ' + gpEsc(gpMovTxt(sug)) + '</div>';
+    if (!trRow.libres.length) return '';
+    return '<select onchange="gpElegirTransf(\'' + mes + '\',\'' + f.id + '\',this.value)" style="width:100%;font-size:.66rem;font-family:inherit;margin-top:2px;color:#1f3a2e">' +
+      '<option value="">🏦 elegir del BBVA…</option>' + trRow.libres.map(function (m) { return '<option value="' + gpEsc(m.id) + '">' + gpEsc(gpMovTxt(m)) + '</option>'; }).join("") + '</select>';
+  };
   var rows = filasVer.map(function (f) {
     var deb = gpEsDebitoAut(f.metodo), sd = gpSinDeuda(f), falta = real && gpFalta(f);
     var st = sd && f.importe == null ? '<span style="color:rgba(32,36,31,.4)">Sin deuda</span>' : '<span style="color:' + stColor[f.estado] + '">' + stLbl[f.estado] + '</span>';
@@ -708,7 +825,7 @@ function gpRender(mes) {
     return '<tr' + (deb ? ' title="Débito automático — no entra en el listado a pagar"' : '') + '>' +
       '<td style="min-width:150px"><input class="gp-in" value="' + gpEsc(f.rubro) + '"' + on("rubro") + '></td>' +
       '<td style="min-width:120px"><input class="gp-in" style="font-size:.72rem;color:rgba(32,36,31,.6)" value="' + gpEsc(f.detalle) + '"' + on("detalle") + '></td>' +
-      '<td style="min-width:110px"><input class="gp-in gp-num' + (falta ? ' falta' : '') + '" inputmode="decimal" style="font-weight:700" placeholder="' + (f.ref != null ? '≈ ' + fmtN(f.ref) : '') + '" value="' + fmtN(f.importe) + '"' + on("importe") + '>' + refBtn + '</td>' +
+      '<td style="min-width:150px"><input class="gp-in gp-num' + (falta ? ' falta' : '') + '" inputmode="decimal" style="font-weight:700" placeholder="' + (f.ref != null ? '≈ ' + fmtN(f.ref) : '') + '" value="' + fmtN(f.importe) + '"' + on("importe") + '>' + refBtn + bbvaSel(f) + '</td>' +
       '<td style="min-width:130px"><input class="gp-in" list="gpMetodos" style="font-size:.72rem" value="' + gpEsc(f.metodo) + '"' + on("metodo") + '></td>' +
       '<td style="min-width:120px"><input class="gp-in" type="date" style="font-size:.72rem" value="' + gpEsc(f.fecha) + '"' + on("fecha") + '></td>' +
       '<td style="min-width:110px;white-space:nowrap"><input class="gp-in" style="font-size:.72rem;width:calc(100% - 20px)" placeholder="N° factura o link" value="' + gpEsc(f.comp) + '"' + on("comp") + '>' + compLink + '</td>' +

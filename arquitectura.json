@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-21-gastos-pagos-en-panel",
+  "version": "2026-12-21-gastos-transf-bbva-aviso",
   "generado": "2026-12-21",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -398,7 +398,7 @@
     {
       "ruta": "js/gastos-pagos.js",
       "rol": "Gastos y Pagos: carga mensual de servicios, alquiler, honorarios y sueldos (guardado en el panel, clave ceot_gastos_pagos; la planilla Gastos y Pagos CEOT solo para la importación única), débitos desde el BBVA y Excel para el estudio.",
-      "lineas": 840
+      "lineas": 957
     },
     {
       "ruta": "js/gastos-obra.js",
@@ -488,7 +488,7 @@
     {
       "ruta": "js/tareas-hoy.js",
       "rol": "Aviso diario con todo lo que hay que hacer hoy.",
-      "lineas": 249
+      "lineas": 254
     },
     {
       "ruta": "js/backup.js",
