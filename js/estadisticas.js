@@ -487,6 +487,71 @@ function estImportarExcel(file) {
 // Pie del reporte: "Cantidad de Resultados: N" = cirugías del mes.
 // Decisiones (Marcelo): total del mes = ese N del pie; no contar a FERNANDEZ;
 // grupos sin PROFESIONAL → fila "SIN ASIGNAR"; un archivo = un mes.
+// Lee el Excel de cirugías (workbook de SheetJS) → { grupos, detYm, totFooter }.
+// Cada grupo = un paciente: { pac, prof, inst, fecha, nun, pr:[prestaciones] }.
+// La usan este importador y Seguimiento de cobro (js/seguimiento-cobro.js).
+function estParsearCirugias(wb) {
+  // hoja con más filas
+  var ws = wb.Sheets[wb.SheetNames[0]];
+  wb.SheetNames.forEach(function (nm) {
+    var s = wb.Sheets[nm];
+    if (XLSX.utils.sheet_to_json(s, { header: 1 }).length > XLSX.utils.sheet_to_json(ws, { header: 1 }).length) ws = s;
+  });
+  var rows = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, raw: false });
+  // El reporte del sistema no siempre exporta las columnas en el mismo orden
+  // (en agosto 2026 venía PACIENTE | PROFESIONAL | INSTITUCION, en septiembre
+  // PACIENTE | INSTITUCION | PROFESIONAL). Se ubican por el nombre del
+  // encabezado y solo se cae al orden histórico si no hay fila de títulos.
+  var COL = { pac: 0, prof: 1, inst: 2, pres: 3, fecha: 4 }, hdrRow = -1;
+  for (var hi = 0; hi < Math.min(5, rows.length); hi++) {
+    var hr = rows[hi] || [];
+    var txt = hr.map(function (x) { return String(x == null ? "" : x).toUpperCase(); });
+    if (!txt.some(function (t) { return /PACIENTE/.test(t); })) continue;
+    var map = { pac: /PACIENTE/, prof: /PROFESIONAL/, inst: /INSTITUCION|INSTITUCIÓN/, pres: /PRESTACION|PRESTACIÓN/, fecha: /FECHA/ };
+    Object.keys(map).forEach(function (k) {
+      for (var ci = 0; ci < txt.length; ci++) { if (map[k].test(txt[ci])) { COL[k] = ci; return; } }
+    });
+    hdrRow = hi;
+    break;
+  }
+
+  var grupos = [], cur = null, detYm = null, totFooter = null;
+  var cel = function (r, ci) { return String(r[ci] == null ? "" : r[ci]).trim(); };
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i] || [];
+    var c0 = cel(r, COL.pac);
+    var cProf = cel(r, COL.prof);
+    var cInst = cel(r, COL.inst);
+    var c3 = cel(r, COL.pres);
+    var c4 = cel(r, COL.fecha);
+    var mFoot = /cantidad de resultados:\s*(\d+)/i.exec(c0);
+    if (mFoot) { totFooter = parseInt(mFoot[1], 10); break; }
+    // Pie del reporte. "CANT:162" viene ANTES de la línea de guiones y, al
+    // traer texto en la columna del paciente, se contaba como una cirugía más
+    // (el total daba 1 de más que "Cantidad de Resultados" y sumaba una
+    // fila fantasma a "sin asignar").
+    if (/^cant\s*:/i.test(c0)) break;
+    if (/^-{3,}/.test(c0) || /^col[oó]n s\.?a\.?a\.?/i.test(c0) || /^prestaciones$/i.test(c0)) break;
+    if (i === hdrRow || (i === 0 && /paciente/i.test(c0))) continue;   // encabezado
+    if (!c0 && !cProf && !cInst && !c4) continue;                 // fila vacía
+    if (c0) { cur = { pac: c0, prof: cProf, inst: cInst, fecha: c4, nun: null, pr: [] }; grupos.push(cur); }
+    if (c3 && cur && cur.pr.length < 8) cur.pr.push(c3);
+    // Complejidad NUN: viene como una fila de "prestación" propia dentro del
+    // mismo grupo, ej. "(1-125056) NUN-COMPLEJIDAD 7". Si el grupo trae más de
+    // una (varias prácticas facturadas), se toma la de mayor complejidad.
+    var mNun = /NUN-COMPLEJIDAD\s+(\d+)/i.exec(c3);
+    if (mNun && cur) {
+      var nv = parseInt(mNun[1], 10);
+      if (cur.nun == null || nv > cur.nun) cur.nun = nv;
+    }
+    if (!detYm) {
+      var mF = /(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/.exec(c4);
+      if (mF) detYm = mF[3] + "-" + String(mF[2]).padStart(2, "0");
+    }
+  }
+  return { grupos: grupos, detYm: detYm, totFooter: totFooter };
+}
+
 function estImportarCirugias(file) {
   if (!file) return;
   if (!window.XLSX) { alert("No se pudo cargar el lector de Excel (XLSX). Revisá la conexión."); return; }
@@ -494,64 +559,8 @@ function estImportarCirugias(file) {
   rd.onload = function (e) {
     try {
       var wb = XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: false });
-      // hoja con más filas
-      var ws = wb.Sheets[wb.SheetNames[0]];
-      wb.SheetNames.forEach(function (nm) {
-        var s = wb.Sheets[nm];
-        if (XLSX.utils.sheet_to_json(s, { header: 1 }).length > XLSX.utils.sheet_to_json(ws, { header: 1 }).length) ws = s;
-      });
-      var rows = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, raw: false });
-
-      // El reporte del sistema no siempre exporta las columnas en el mismo orden
-      // (en agosto 2026 venía PACIENTE | PROFESIONAL | INSTITUCION, en septiembre
-      // PACIENTE | INSTITUCION | PROFESIONAL). Se ubican por el nombre del
-      // encabezado y solo se cae al orden histórico si no hay fila de títulos.
-      var COL = { pac: 0, prof: 1, inst: 2, pres: 3, fecha: 4 }, hdrRow = -1;
-      for (var hi = 0; hi < Math.min(5, rows.length); hi++) {
-        var hr = rows[hi] || [];
-        var txt = hr.map(function (x) { return String(x == null ? "" : x).toUpperCase(); });
-        if (!txt.some(function (t) { return /PACIENTE/.test(t); })) continue;
-        var map = { pac: /PACIENTE/, prof: /PROFESIONAL/, inst: /INSTITUCION|INSTITUCIÓN/, pres: /PRESTACION|PRESTACIÓN/, fecha: /FECHA/ };
-        Object.keys(map).forEach(function (k) {
-          for (var ci = 0; ci < txt.length; ci++) { if (map[k].test(txt[ci])) { COL[k] = ci; return; } }
-        });
-        hdrRow = hi;
-        break;
-      }
-
-      var grupos = [], cur = null, detYm = null, totFooter = null;
-      var cel = function (r, ci) { return String(r[ci] == null ? "" : r[ci]).trim(); };
-      for (var i = 0; i < rows.length; i++) {
-        var r = rows[i] || [];
-        var c0 = cel(r, COL.pac);
-        var cProf = cel(r, COL.prof);
-        var cInst = cel(r, COL.inst);
-        var c3 = cel(r, COL.pres);
-        var c4 = cel(r, COL.fecha);
-        var mFoot = /cantidad de resultados:\s*(\d+)/i.exec(c0);
-        if (mFoot) { totFooter = parseInt(mFoot[1], 10); break; }
-        // Pie del reporte. "CANT:162" viene ANTES de la línea de guiones y, al
-        // traer texto en la columna del paciente, se contaba como una cirugía más
-        // (el total daba 1 de más que "Cantidad de Resultados" y sumaba una
-        // fila fantasma a "sin asignar").
-        if (/^cant\s*:/i.test(c0)) break;
-        if (/^-{3,}/.test(c0) || /^col[oó]n s\.?a\.?a\.?/i.test(c0) || /^prestaciones$/i.test(c0)) break;
-        if (i === hdrRow || (i === 0 && /paciente/i.test(c0))) continue;   // encabezado
-        if (!c0 && !cProf && !cInst && !c4) continue;                 // fila vacía
-        if (c0) { cur = { prof: cProf, inst: cInst, fecha: c4, nun: null }; grupos.push(cur); }
-        // Complejidad NUN: viene como una fila de "prestación" propia dentro del
-        // mismo grupo, ej. "(1-125056) NUN-COMPLEJIDAD 7". Si el grupo trae más de
-        // una (varias prácticas facturadas), se toma la de mayor complejidad.
-        var mNun = /NUN-COMPLEJIDAD\s+(\d+)/i.exec(c3);
-        if (mNun && cur) {
-          var nv = parseInt(mNun[1], 10);
-          if (cur.nun == null || nv > cur.nun) cur.nun = nv;
-        }
-        if (!detYm) {
-          var mF = /(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/.exec(c4);
-          if (mF) detYm = mF[3] + "-" + String(mF[2]).padStart(2, "0");
-        }
-      }
+      var R = estParsearCirugias(wb);
+      var grupos = R.grupos, detYm = R.detYm, totFooter = R.totFooter;
       if (!grupos.length) { alert('No encontré cirugías en el archivo. ¿Es el Excel de cirugías del sistema (reporte "TRAUMATO ...")?'); return; }
 
       var porCir = {}, sinAsignar = 0, excluidos = 0;
@@ -598,7 +607,9 @@ function estImportarCirugias(file) {
         cob: cob,
         porOS: porOS,
         nunBandas: nunBandas,
-        nunCodificadas: nunCodificadas
+        nunCodificadas: nunCodificadas,
+        // Detalle por paciente para Seguimiento de cobro (se guarda aparte al confirmar).
+        detalle: grupos
       };
       estPintarAdmin();
     } catch (err) {
@@ -645,6 +656,15 @@ function estConfirmarImport() {
     if (p.nunBandas) obj._nunBandas = p.nunBandas;
     if (p.nunCodificadas != null) obj._nunCodificadas = p.nunCodificadas;
     EST_IMPORT.cirugias[ym] = obj;
+    // Lista de cirugías (paciente, profesional, cobertura, NUN) para cruzar con
+    // lo liquidado — ver js/seguimiento-cobro.js. Va en claves aparte para no
+    // agrandar ceot_estadisticas_import, que lee también el portal.
+    if (p.detalle && typeof cobroGuardarCirugias === "function") {
+      try {
+        var rc = cobroGuardarCirugias(ym, p.detalle);
+        if (rc.error) alert("Las cirugías se guardaron en Estadísticas, pero no el detalle para Seguimiento de cobro: " + rc.error);
+      } catch (e) {}
+    }
   } else {
     obj._total = tot;
     EST_IMPORT.consultas[ym] = obj;
