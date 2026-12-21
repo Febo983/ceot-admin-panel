@@ -132,6 +132,9 @@ var ADM_HOME_MODULOS = [
   { key:"convenios",        ico:"file-check",      lbl:"Convenios",     cat:"clinica", fn:"renderConvenios()" },
   { key:"protocolos",       ico:"clipboard-check", lbl:"Protocolos NUN", cat:"clinica", fn:"renderProtocolosNun()" },
   { key:"cxprog",           ico:"calendar-clock",  lbl:"Cirugías programadas", cat:"clinica", fn:"renderCxProgramadas()" },
+  // 21/12/2026: estado de cada cirugía según el color de la planilla de
+  // quirófano + pendientes (js/control-cx.js).
+  { key:"ctrlcx",           ico:"list-checks",     lbl:"Control de cirugías", cat:"clinica", fn:"renderControlCx()" },
   { key:"estadisticas",     ico:"line-chart",      lbl:"Estadísticas CEOT", cat:"clinica", fn:"renderEstadisticasCeot()" },
   { key:"buzon",            ico:"mail",            lbl:"Buzón",         cat:"clinica", fn:"renderBuzon()" },
   { key:"notas",            ico:"notebook-pen",    lbl:"Mis notas",     cat:"mes", fn:"renderNotas()" },
@@ -1904,7 +1907,7 @@ function renderPendientes() {
 var ADM_PANTALLA_KEY = "ceot_adm_pantalla";
 var ADM_PANTALLA_FNS = [
   "renderAdminPanelPage", "renderAguinaldo", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
-  "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
+  "renderControlCx", "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
   "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderGastoEquipoAnual", "renderProtocolosNun", "renderRetiroEfectivo",
   "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"

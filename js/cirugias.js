@@ -163,8 +163,25 @@ function cxPortalRender() {
   var pane = document.getElementById("pane-cirugias");
   if (!pane) return;
   if (typeof doctorActual === "undefined" || !doctorActual) { pane.innerHTML = ""; return; }
-  if (!document.getElementById("cxPortal")) pane.innerHTML = '<div style="padding:14px 4px 24px"><div id="cxPortal"></div></div>';
-  cxMontar("cxPortal", cxNombreDe(doctorActual), false);
+  // Con el Control de cirugías publicado (js/control-cx.js) hay dos vistas:
+  // el calendario de siempre y el estado/pendientes.
+  var conCtrl = typeof CTRLCX_ENDPOINT !== "undefined" && !!CTRLCX_ENDPOINT;
+  if (!document.getElementById("cxPortal")) pane.innerHTML = '<div style="padding:14px 4px 24px">'
+    + (conCtrl ? '<div id="cxPortalSeg" class="cx-pseg"><span data-v="cal" class="on" onclick="cxPortalVista(\'cal\')">Calendario</span><span data-v="ctrl" onclick="cxPortalVista(\'ctrl\')">Estado y pendientes</span></div>' : "")
+    + '<div id="cxPortal"></div>' + (conCtrl ? '<div id="ctrlcxPortal" style="display:none"></div>' : "") + "</div>";
+  if (cxPortalVistaAct === "ctrl" && conCtrl) cxPortalVista("ctrl");
+  else cxMontar("cxPortal", cxNombreDe(doctorActual), false);
+}
+var cxPortalVistaAct = "cal";
+function cxPortalVista(v) {
+  cxPortalVistaAct = v;
+  var seg = document.getElementById("cxPortalSeg");
+  if (seg) Array.prototype.forEach.call(seg.children, function (s) { s.className = s.getAttribute("data-v") === v ? "on" : ""; });
+  var a = document.getElementById("cxPortal"), b = document.getElementById("ctrlcxPortal");
+  if (a) a.style.display = v === "cal" ? "" : "none";
+  if (b) b.style.display = v === "ctrl" ? "" : "none";
+  if (v === "ctrl") ctrlcxMontar("ctrlcxPortal", false);
+  else cxMontar("cxPortal", cxNombreDe(doctorActual), false);
 }
 
 // ── Admin: elige el médico ──────────────────────────────────────────────
@@ -332,7 +349,10 @@ function cxInyectarEstilos() {
     ".cx-sem-hora{width:62px;flex-shrink:0;font-family:var(--font-num);font-weight:800;font-size:.8rem}",
     ".cx-sem-hora small{display:block;font-size:.62rem;color:var(--co-ink-dim);font-weight:700}",
     ".cx-sem-doc{font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#3f6b4a}"
-  ].map(function (r) { return r.split("}").filter(Boolean).map(function (x) { return R + x + "}"; }).join(""); }).join("\n");
+  ].map(function (r) { return r.split("}").filter(Boolean).map(function (x) { return R + x + "}"; }).join(""); }).join("\n")
+    + "\n#cxPortalSeg{display:flex;border:1px solid var(--co-line);border-radius:9px;overflow:hidden;margin-bottom:12px;max-width:360px}"
+    + "#cxPortalSeg span{flex:1;text-align:center;font-size:.74rem;font-weight:700;padding:7px 8px;cursor:pointer;color:var(--co-ink-dim)}"
+    + "#cxPortalSeg span.on{background:#1f3a2e;color:#fff}";
   document.head.appendChild(st);
 }
 
