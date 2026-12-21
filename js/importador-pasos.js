@@ -168,12 +168,13 @@ function impDropRender() {
   html += impDropFila(nCM ? 'ok' : 'opc', 'Centro Médico', nCM ? (nCM + ' CSV') : '<span class="imp-drop-opc">opcional</span>');
 
   html += impDropFila(impDlqEstado(), 'DLQ (Storz)', impDlqDetalle());
+  var dprBuzon = ' · <a href="javascript:void(0)" onclick="impCobroDprDelBuzon(this)">📥 traer del Buzón</a>';
   if (impCobroDpr) {
     html += impDropFila(impCobroDpr.error ? 'aviso' : 'ok', 'Detalle ART', impDropEsc(impCobroDpr.nombre) + ' — '
-      + (impCobroDpr.error ? '<span class="imp-drop-aviso">' + impDropEsc(impCobroDpr.error) + '</span>'
+      + (impCobroDpr.error ? '<span class="imp-drop-aviso">' + impDropEsc(impCobroDpr.error) + '</span>' + dprBuzon
         : impCobroDpr.items.length + ' práctica(s) para el Seguimiento de cobro'));
   } else {
-    html += impDropFila('opc', 'Detalle ART', '<span class="imp-drop-opc">opcional — el PDF «DPR9008G…» de ART, para el Seguimiento de cobro</span>');
+    html += impDropFila('opc', 'Detalle ART', '<span class="imp-drop-opc">opcional — el PDF «DPR9008G…» de ART, para el Seguimiento de cobro</span>' + dprBuzon);
   }
 
   impDropOtros.forEach(function(n) {
@@ -392,6 +393,38 @@ async function impDlqDelBuzon(a) {
     var r;
     try { r = await geaDlqLeer(u8, nombre); } catch (e) { r = { error: 'No se pudo leer el PDF: ' + e.message, items: [] }; }
     impDlqAplicar(nombre + ' (Buzón)', r);
+  } catch (e) {
+    alert('No se pudo leer el Buzón: ' + e.message);
+    impPasosActualizar();
+  }
+}
+
+// Trae del Buzón el detalle de prácticas de ART (cuenta 9008G, DPR) de la
+// misma liquidación que el DLQ de la pestaña elegida, para el Seguimiento de
+// cobro (js/seguimiento-cobro.js). Mismo camino que impDlqDelBuzon.
+async function impCobroDprDelBuzon(a) {
+  var mes = document.getElementById('impMes').value;
+  var per = impDlqPerDePestania(mes);
+  if (typeof bzCargar !== 'function' || typeof bzPedir !== 'function') { alert('El módulo Buzón no está cargado.'); return; }
+  if (typeof cobroLeerDpr !== 'function') { alert('El Seguimiento de cobro no está cargado: recargá la página.'); return; }
+  if (a) a.textContent = '⏳ buscando…';
+  try {
+    var j = (typeof buzonDatos !== 'undefined' && buzonDatos) || await bzCargar();
+    var l = (j.liq || []).filter(function(x) { return x.cta === '9008G' && x.tipo === 'DPR' && x.per === per; })[0];
+    if (!l) {
+      alert('El Buzón no tiene el detalle de prácticas de ART (DPR9008G) de ' + (per ? geaYmNombre(per.slice(0, 4) + '-' + per.slice(4)) : '?')
+        + ', que es el que va con la pestaña ' + periodoNombre(mes) + '.');
+      impPasosActualizar();
+      return;
+    }
+    var k = await bzPedir({ accion: 'bzliq', id: l.per + '|' + l.cta + '|' + l.tipo });
+    var bin = atob(k.b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var nombre = k.name || ('DPR9008G' + l.per + '.pdf');
+    try { impCobroDpr = { nombre: nombre + ' (Buzón)', items: await cobroLeerDpr(new File([u8], nombre, { type: 'application/pdf' })) }; }
+    catch (e) { impCobroDpr = { nombre: nombre + ' (Buzón)', error: e.message }; }
+    if (impPendienteArchivo && typeof impMsgsPendienteArchivo === 'function') impMsgsPendienteArchivo(false);
+    impPasosActualizar();
   } catch (e) {
     alert('No se pudo leer el Buzón: ' + e.message);
     impPasosActualizar();
