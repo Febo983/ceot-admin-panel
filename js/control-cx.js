@@ -17,7 +17,7 @@
 // que valida el token de la sesión y filtra por médico del lado del servidor.
 // No se guarda nada en localStorage: los datos de pacientes quedan solo en
 // memoria mientras la pestaña está abierta.
-var CTRLCX_ENDPOINT = "";       // URL /exec del Script, cuando esté publicado
+var CTRLCX_ENDPOINT = "https://script.google.com/macros/s/AKfycbyTK61PXcKIIIb52zcj1EmkIbC2FBGurRbGdfpmcTu3r-I3f9ikPUXlEIgsOS91SeUu3w/exec";
 var CTRLCX_DESDE = "2026-12-01";
 var CTRLCX_CACHE_MS = 2 * 60 * 1000;
 var CTRLCX_EST = {
