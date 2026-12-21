@@ -326,7 +326,77 @@ function gpSinDeuda(f) { return /sin deuda|^[—-]$/i.test(String(f.metodo || ""
 function gpFalta(f) { return f.importe == null && !gpSinDeuda(f); }
 
 function gpsLeer() {
-  try { var s = JSON.parse(localStorage.getItem(GPS_KEY) || "null"); return (s && s.meses) ? s : null; } catch (e) { return null; }
+  try {
+    var s = JSON.parse(localStorage.getItem(GPS_KEY) || "null");
+    if (!s || !s.meses) return null;
+    if (!s.corrido) { gpsCorrerStore(s); localStorage.setItem(GPS_KEY, JSON.stringify(s)); if (typeof syncPush === "function") setTimeout(function () { syncPush(GPS_KEY); }, 0); }
+    return s;
+  } catch (e) { return null; }
+}
+
+// ── Corrimiento de un mes (Marcelo, 21/12/2026) ──────────────────────
+// La planilla nombraba cada bloque por el mes ANTERIOR al de pago: lo que
+// figuraba como "noviembre 2026" (servicios y sueldos de noviembre) se pagó
+// en diciembre. En el panel cada bloque lleva el nombre del mes en que se
+// paga (bloque "diciembre" = servicios de diciembre + sueldos de noviembre),
+// que es lo que ya esperaban Premios, Aguinaldo y Retiro de efectivo. Por eso
+// los bloques que vinieron de la planilla se corren un mes adelante, una sola
+// vez (store.corrido). Antes se guarda una copia (GPS_BACKUP_KEY) para poder
+// deshacerlo (gpsDeshacerCorrimiento).
+var GPS_BACKUP_KEY = "ceot_gastos_pagos_antes_corrimiento";
+function gpMesSig(id) {
+  var i = periodoInfo(id); if (!i) return null;
+  var idx = i.idx + 1, anio = i.anio;
+  if (idx > 11) { idx = 0; anio++; }
+  return MESES_NOMBRES[idx] + (anio === PERIODOS_ANIO_BASE ? "" : String(anio));
+}
+// Bloques {meses, porMes} leídos de la planilla → con el nombre corrido.
+function gpCorrerBloques(bl) {
+  var porMes = {};
+  var meses = bl.meses.map(function (id) { var n = gpMesSig(id) || id; porMes[n] = bl.porMes[id]; return n; });
+  return { meses: meses, porMes: porMes };
+}
+function gpsCorrerStore(st) {
+  try { localStorage.setItem(GPS_BACKUP_KEY, JSON.stringify(st)); if (typeof syncPush === "function") setTimeout(function () { syncPush(GPS_BACKUP_KEY); }, 0); } catch (e) {}
+  var deLaPlanilla = function (m) { return m && Object.prototype.hasOwnProperty.call(m, "totalPlanilla"); };
+  var nuevos = {};
+  // Los meses creados en el panel (no vienen de la planilla) quedan donde están.
+  Object.keys(st.meses).forEach(function (id) { if (!deLaPlanilla(st.meses[id])) nuevos[id] = st.meses[id]; });
+  Object.keys(st.meses).forEach(function (id) {
+    var m = st.meses[id];
+    if (!deLaPlanilla(m)) return;
+    var n = gpMesSig(id) || id, ya = nuevos[n];
+    if (ya && !deLaPlanilla(ya)) {
+      // Choca con un mes empezado en el panel: lo cargado ahí completa lo que
+      // el bloque corrido tenga vacío (mismo gasto / misma persona).
+      (ya.filas || []).forEach(function (f) {
+        if (f.importe == null && !f.fecha && !f.comp) return;
+        var g = (m.filas || []).filter(function (x) { return gpLimpio(x.rubro).toLowerCase() === gpLimpio(f.rubro).toLowerCase(); })[0];
+        if (!g) m.filas.push(f);
+        else ["importe", "fecha", "comp", "nota", "banco"].forEach(function (k) { if ((g[k] == null || g[k] === "") && f[k] != null && f[k] !== "") g[k] = f[k]; });
+      });
+      (ya.emp || []).forEach(function (e) {
+        var g = (m.emp || []).filter(function (x) { return gpLimpio(x.nombre).toLowerCase() === gpLimpio(e.nombre).toLowerCase(); })[0];
+        if (!g) { if (e.sa != null || e.sb != null) (m.emp = m.emp || []).push(e); }
+        else { if (g.sa == null) g.sa = e.sa; if (g.sb == null) g.sb = e.sb; }
+      });
+      Object.keys(ya.sec || {}).forEach(function (k) { m.sec = m.sec || {}; if (m.sec[k] == null) m.sec[k] = ya.sec[k]; });
+      (ya.recibido || []).forEach(function (r) { (m.recibido = m.recibido || []).push(r); });
+    }
+    nuevos[n] = m;
+  });
+  st.meses = nuevos;
+  st.corrido = new Date().toISOString();
+  return st;
+}
+function gpsDeshacerCorrimiento() {
+  var raw = localStorage.getItem(GPS_BACKUP_KEY);
+  if (!raw) { alert("No hay copia de antes del corrimiento en esta PC."); return; }
+  if (!confirm("¿Volver los meses como estaban antes de correrlos?\nSe pierde lo que hayas cargado después del corrimiento.")) return;
+  var st = JSON.parse(raw);
+  st.corrido = "deshecho";
+  gpsGuardar(st);
+  gpRender(_gpMesAct);
 }
 function gpsGuardar(st) {
   st.act = new Date().toISOString();
@@ -374,7 +444,8 @@ function gpDesdeStore(st) {
 }
 // Bloques leídos de la planilla → store (importación única).
 function gpsDesdeBloques(bl) {
-  var st = { v: 1, importado: new Date().toISOString(), meses: {} };
+  var st = { v: 1, importado: new Date().toISOString(), corrido: "al importar", meses: {} };
+  bl = gpCorrerBloques(bl);
   bl.meses.forEach(function (id) {
     var b = bl.porMes[id];
     st.meses[id] = {
@@ -421,7 +492,7 @@ function gpFetch(cb) {
     if (s2) { GP_DATA = gpDesdeStore(s2); cb(GP_DATA); return; }
     gpFetchPlanilla(function (bl, err) {
       if (!bl) { cb(null, err); return; }
-      GP_DATA = gpCompletar(bl);
+      GP_DATA = gpCompletar(gpCorrerBloques(bl));
       GP_DATA.origen = "planilla";
       cb(GP_DATA);
     });
@@ -439,7 +510,8 @@ function gpsImportar(btn) {
     var st = gpsDesdeBloques(bl);
     gpsGuardar(st);
     if (typeof syncPush === "function") { clearTimeout(_gpsPushT); syncPush(GPS_KEY); }
-    alert("Listo: " + bl.meses.length + " meses (" + gpCap(bl.meses[0]) + " a " + gpCap(bl.meses[bl.meses.length - 1]) + ") pasaron al panel.\nDesde ahora se carga acá; la planilla queda como archivo.");
+    var ms = Object.keys(st.meses).sort(function (a, b) { return gpMesOrden(a) - gpMesOrden(b); });
+    alert("Listo: " + ms.length + " meses (" + gpCap(ms[0]) + " a " + gpCap(ms[ms.length - 1]) + ") pasaron al panel.\nDesde ahora se carga acá; la planilla queda como archivo.");
     gpRender(_gpMesAct);
   });
 }
@@ -906,6 +978,8 @@ function gpRender(mes) {
 
   h += '<div style="font-size:.66rem;color:rgba(32,36,31,.4);margin-top:16px">' +
     (edit ? 'Los datos están guardados en el panel y se sincronizan entre las PCs.' + (GP_DATA.importado ? ' Importados de la planilla el ' + new Date(GP_DATA.importado).toLocaleDateString("es-AR") + '; la planilla ya no se usa.' : '') +
+            ' Cada mes lleva el nombre del mes en que se paga (la planilla los nombraba un mes antes).' +
+            (localStorage.getItem(GPS_BACKUP_KEY) ? ' <a href="javascript:void(0)" onclick="gpsDeshacerCorrimiento()" style="color:rgba(32,36,31,.4)">Deshacer el corrimiento de meses</a> ·' : '') +
             ' <a href="javascript:void(0)" onclick="gpsImportar(null)" style="color:rgba(32,36,31,.4)">Volver a importar la planilla</a>'
           : 'Fuente: planilla «GASTOS Y PAGOS CEOT» (solo lectura).') + '</div>';
 
