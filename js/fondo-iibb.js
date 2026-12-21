@@ -187,8 +187,11 @@ function renderFondoIibb() {
     + '</div>';
 
   // ── Cargar pago ──
-  var optsPer = k.meses.slice().reverse().map(function(p) { return '<option value="' + p + '">' + periodoNombre(p) + '</option>'; }).join("");
   var perDef = (_fiibbPdf && _fiibbPdf.periodo) || periodoAnterior(mesActual) || mesActual;
+  var listaPer = k.meses.slice();
+  if (perDef && listaPer.indexOf(perDef) === -1) listaPer.push(perDef);
+  listaPer.sort(function(a, b) { return PERIODOS_TODOS.indexOf(a) - PERIODOS_TODOS.indexOf(b); });
+  var optsPer = listaPer.slice().reverse().map(function(p) { return '<option value="' + p + '">' + periodoNombre(p) + '</option>'; }).join("");
   var chips = "";
   if (_fiibbPdf && _fiibbPdf.candidatos.length) {
     chips = '<div style="margin-top:8px;font-size:.72rem;color:rgba(32,36,31,.55)">Importes que encontré en <b>' + escAttr(_fiibbPdf.archivo) + '</b> (tocá uno para usarlo):</div>'
@@ -208,7 +211,7 @@ function renderFondoIibb() {
     +     '<input type="file" id="fiibb-pdf" accept="application/pdf" style="display:none" onchange="fiibbPdfImportar(this.files[0]);this.value=\'\'">'
     +     '<label style="font-size:.74rem;color:rgba(32,36,31,.6)">Mes que paga <select id="fiibb-per" onchange="fiibbPreview()" style="' + inp + '">' + optsPer + '</select></label>'
     +     '<label style="font-size:.74rem;color:rgba(32,36,31,.6)">Fecha de pago <input type="date" id="fiibb-fecha" value="' + escAttr((_fiibbPdf && _fiibbPdf.fecha) || new Date().toISOString().slice(0, 10)) + '" style="' + inp + '"></label>'
-    +     '<input type="text" inputmode="decimal" id="fiibb-monto" placeholder="Monto pagado" oninput="fiibbPreview()" value="' + (_fiibbPdf && _fiibbPdf.candidatos.length ? escAttr(String(_fiibbPdf.candidatos[0].monto).replace(".", ",")) : "") + '" style="' + inp + ';width:150px;text-align:right">'
+    +     '<input type="text" inputmode="decimal" id="fiibb-monto" placeholder="Monto pagado" oninput="fiibbPreview()" value="' + (_fiibbPdf && _fiibbPdf.candidatos.length ? escAttr(_fiibbPdf.candidatos[0].monto.toFixed(2).replace(".", ",")) : "") + '" style="' + inp + ';width:150px;text-align:right">'
     +     '<input type="text" id="fiibb-nota" placeholder="Nota (opcional)" value="' + (_fiibbPdf ? escAttr(_fiibbPdf.archivo) : "") + '" style="' + inp + ';flex:1;min-width:160px">'
     +     '<button class="cpsm-calc-btn" style="background:#1f3a2e;color:#fff" onclick="fiibbRegistrarPago()">Registrar pago</button>'
     +   '</div>'
@@ -290,7 +293,7 @@ function renderFondoIibb() {
   html += '</div>';
   cont.innerHTML = html;
   var sel = document.getElementById("fiibb-per");
-  if (sel && k.meses.indexOf(perDef) !== -1) sel.value = perDef;
+  if (sel && listaPer.indexOf(perDef) !== -1) sel.value = perDef;
   fiibbPreview();
 }
 
@@ -319,7 +322,7 @@ function fiibbPreview() {
 
 function fiibbUsarMonto(n) {
   var el = document.getElementById("fiibb-monto");
-  if (el) el.value = String(n).replace(".", ",");
+  if (el) el.value = Number(n).toFixed(2).replace(".", ",");
   fiibbPreview();
 }
 
@@ -330,6 +333,8 @@ function fiibbRegistrarPago() {
   if (!(f.monto > 0)) { if (st) st.textContent = "⚠ Cargá un monto válido."; return; }
   var o = fiibbCargar();
   var ya = o.pagos.filter(function(p) { return p.periodo === f.periodo; });
+  var mismo = _fiibbPdf && _fiibbPdf.archivo ? o.pagos.filter(function(p) { return p.archivo === _fiibbPdf.archivo; })[0] : null;
+  if (mismo && !confirm("Este VEP (" + _fiibbPdf.archivo + ") ya está registrado: " + periodoNombre(mismo.periodo) + " por " + fm(mismo.monto) + ".\n\n¿Registrarlo igual otra vez?")) return;
   if (!confirm("¿Registrar pago de IIBB de " + periodoNombre(f.periodo) + " por " + fm(f.monto) + "?"
       + (ya.length ? "\n\nOjo: ese mes ya tiene " + ya.length + " pago(s) cargado(s). Se suma a lo anterior." : "")
       + "\n\nSe reparte entre los profesionales según lo que se les descontó ese mes.")) return;
@@ -393,13 +398,13 @@ async function fiibbPdfLineas(file) {
 
 var FIIBB_RE_MONTO = /\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d+,\d{2}|\d+\.\d{2}/g;
 var FIIBB_CLAVES = [
-  /total\s+a\s+pagar/i, /importe\s+a\s+pagar/i, /saldo\s+a\s+pagar/i, /monto\s+a\s+pagar/i, /a\s+ingresar/i,
+  /monto\s+a\s+pagar\s*\/\s*saldo/i, /total\s+a\s+pagar/i, /importe\s+a\s+pagar/i, /saldo\s+a\s+pagar/i, /monto\s+a\s+pagar/i, /a\s+ingresar/i,
   /saldo\s+a\s+favor\s+(de\s+)?(arba|agip|la\s+direcci|el\s+fisco|del\s+fisco)/i, /importe\s+total/i,
   /impuesto\s+determinado/i, /total\s+general/i, /total/i, /importe/i, /pagar/i
 ];
 var FIIBB_MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 
-function fiibbAnalizarLineas(lineas) {
+function fiibbAnalizarLineas(lineas, nombre) {
   var cand = [], vistos = {};
   lineas.forEach(function(l, i) {
     var montos = (l.match(FIIBB_RE_MONTO) || []);
@@ -428,20 +433,32 @@ function fiibbAnalizarLineas(lineas) {
   if (!periodo && (m = new RegExp("(" + FIIBB_MESES.join("|") + ")\\s*(?:de\\s*|/\\s*|-\\s*)?(20\\d{2})", "i").exec(texto)))
     periodo = conv(FIIBB_MESES.indexOf(m[1].toLowerCase()) + 1, m[2]);
 
+  // VEP de ARBA: "Fecha de vencimiento para realizar el pago 24/12/2026".
   var fecha = null;
-  if ((m = /(?:fecha\s+de\s+pago|pagado\s+el|fecha)[^\d\n]{0,20}(\d{2})\/(\d{2})\/(20\d{2})/i.exec(texto))) fecha = m[3] + "-" + m[2] + "-" + m[1];
+  if ((m = /(?:vencimiento|fecha\s+de\s+pago|pagado\s+el)[^\d]{0,60}(\d{2})\/(\d{2})\/(20\d{2})/i.exec(texto))) fecha = m[3] + "-" + m[2] + "-" + m[1];
+
+  // Respaldo con el nombre del archivo, como lo manda el estudio:
+  // "11-2026_VEP_IIBB_CEOT_..._Vto_24.12.pdf".
+  nombre = String(nombre || "");
+  if (!periodo && (m = /(?:^|[^\d])(\d{1,2})[-_.](20\d{2})(?=[^\d]|$)/.exec(nombre))) periodo = conv(m[1], m[2]);
+  if (!fecha && (m = /vto\.?[\s_-]*(\d{1,2})[._-](\d{1,2})(?:[._-](20\d{2}))?/i.exec(nombre))) {
+    var pi = periodo ? periodoInfo(periodo) : null;
+    var anio = m[3] ? +m[3] : (pi ? pi.anio + (+m[2] < pi.idx + 1 ? 1 : 0) : new Date().getFullYear());
+    fecha = anio + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+  }
   return { candidatos: cand, periodo: periodo, fecha: fecha };
 }
 
-async function fiibbPdfImportar(file) {
+async function fiibbPdfImportar(file, nombre) {
   if (!file) return;
+  nombre = nombre || file.name || "VEP.pdf";
   var st = document.getElementById("fiibb-status");
-  if (st) st.textContent = "Leyendo " + file.name + "…";
+  if (st) st.textContent = "Leyendo " + nombre + "…";
   try {
     if (!window.pdfjsLib) throw new Error("no se cargó el lector de PDF (pdf.js)");
     var lineas = await fiibbPdfLineas(file);
-    var r = fiibbAnalizarLineas(lineas);
-    _fiibbPdf = { archivo: file.name, candidatos: r.candidatos, periodo: r.periodo, fecha: r.fecha };
+    var r = fiibbAnalizarLineas(lineas, nombre);
+    _fiibbPdf = { archivo: nombre, candidatos: r.candidatos, periodo: r.periodo, fecha: r.fecha };
     renderFondoIibb();
     var st2 = document.getElementById("fiibb-status");
     if (st2) st2.textContent = r.candidatos.length
@@ -449,5 +466,30 @@ async function fiibbPdfImportar(file) {
       : "⚠ El PDF no tiene texto legible (¿es una foto escaneada?). Cargá el monto a mano.";
   } catch (e) {
     if (st) st.textContent = "⚠ No pude leer el PDF: " + e.message;
+  }
+}
+
+// ── Desde el Buzón ──
+// Los VEP de IIBB llegan a Buzón → Contadora. Un archivo es VEP de IIBB si el
+// nombre dice VEP e IIBB (ej. "11-2026_VEP_IIBB_CEOT_..._Vto_24.12.pdf").
+function fiibbEsVepIibb(nombre) {
+  return /vep/i.test(nombre || "") && /iibb|ingresos\s*brutos/i.test(nombre || "");
+}
+// ¿Ya hay un pago registrado con ese archivo?
+function fiibbPagoDeArchivo(nombre) {
+  return fiibbCargar().pagos.filter(function(p) { return p.archivo && p.archivo === nombre; })[0] || null;
+}
+// Baja el PDF del Buzón, abre Fondo IIBB y lo deja leído para registrar.
+async function fiibbDesdeBuzon(id, btn) {
+  var txt = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "…"; }
+  try {
+    var j = await bzPedir({ accion: "bzdoc", id: id });
+    var blob = bzB64Blob(j.b64, j.mime || "application/pdf");
+    renderFondoIibb();
+    await fiibbPdfImportar(blob, j.name);
+  } catch (e) {
+    alert("No se pudo traer el VEP del Buzón: " + e.message);
+    if (btn) { btn.disabled = false; btn.textContent = txt; }
   }
 }

@@ -193,6 +193,11 @@ function bzHtmlDocs(v) {
         +   '<div style="font-size:.78rem;font-weight:600;word-break:break-word">' + bzEsc(d.archivo) + (nuevo ? bzPill("NUEVO", "#1f3a2e", "#fff") : "") + '</div>'
         +   '<div style="font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzEsc(d.asunto) + ' · ' + bzFecha(d.fecha) + ' · ' + bzTam(d.bytes) + '</div>'
         + '</div>'
+        + (typeof fiibbEsVepIibb === "function" && fiibbEsVepIibb(d.archivo)
+            ? (fiibbPagoDeArchivo(d.archivo)
+                ? '<span title="Ya registrado en Liquidación → Fondo IIBB" style="font-size:.68rem;font-weight:700;color:#1a7a50;white-space:nowrap">✓ en Fondo IIBB</span>'
+                : '<button style="' + BZ_BTN + '" title="Cargar este pago en Liquidación → Fondo IIBB" onclick="fiibbDesdeBuzon(\'' + bzEsc(d.id) + '\', this)">→ Fondo IIBB</button>')
+            : '')
         + '<button style="' + BZ_BTN + '" onclick="bzBajarDoc(\'' + bzEsc(d.id) + '\', this)">⬇</button>'
         + '</div>';
     }).join("");
