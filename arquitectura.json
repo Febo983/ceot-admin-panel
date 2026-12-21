@@ -1,8 +1,8 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-14-torre-deuda-pdf",
-  "generado": "2026-12-14",
+  "version": "2026-12-21-gastos-pagos-en-panel",
+  "generado": "2026-12-21",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
     "repo": "Febo983/ceot-admin-panel",
@@ -210,7 +210,7 @@
       "grupo": "Casa",
       "nombre": "Gastos y Pagos",
       "funcion": "renderGastosPagos()",
-      "archivo": "js/gastos-obra.js"
+      "archivo": "js/gastos-pagos.js"
     },
     {
       "grupo": "Casa",
@@ -363,32 +363,32 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10339
+      "lineas": 10761
     },
     {
       "ruta": "js/datos.js",
       "rol": "Datos base: DOCTORES, liquidaciones por mes, IIBB/CPSM, Gastos A, PRESTAMOS_CASA_BASE, endpoints de Apps Script, syncPush/syncPull, authURL, cargar*Remoto().",
-      "lineas": 1437
+      "lineas": 1546
     },
     {
       "ruta": "js/portal-render.js",
       "rol": "Render del portal profesional + cálculos compartidos (calcularNetoLocal, calcularDetalleChequesProfesional, calcularSueldoDirector).",
-      "lineas": 1409
+      "lineas": 1419
     },
     {
       "ruta": "js/importar-liquidacion.js",
       "rol": "Modal de importación de liquidación: parseo Excel/CSV, MAPE_MAP, validación, preview y guardado.",
-      "lineas": 2449
+      "lineas": 2503
     },
     {
       "ruta": "js/admin-home.js",
       "rol": "Home del admin: accesos, fondo retro, checklist mensual, pendientes, agenda Google.",
-      "lineas": 1936
+      "lineas": 1951
     },
     {
       "ruta": "js/accesos-debitos.js",
       "rol": "Accesos (links), WhatsApp Gastos A, Débitos (importador + auditor) y CPSM / nota constancia CEM.",
-      "lineas": 2223
+      "lineas": 2234
     },
     {
       "ruta": "js/gastos-casa.js",
@@ -396,9 +396,14 @@
       "lineas": 1130
     },
     {
+      "ruta": "js/gastos-pagos.js",
+      "rol": "Gastos y Pagos: carga mensual de servicios, alquiler, honorarios y sueldos (guardado en el panel, clave ceot_gastos_pagos; la planilla Gastos y Pagos CEOT solo para la importación única), débitos desde el BBVA y Excel para el estudio.",
+      "lineas": 840
+    },
+    {
       "ruta": "js/gastos-obra.js",
-      "rol": "Gastos y Pagos (espejo del Sheet), pagos de obra, facturas, licencias y asistencias.",
-      "lineas": 767
+      "rol": "Proveedores de obra (base de Gastos Casa), facturas CEM, licencias y asistencias.",
+      "lineas": 327
     },
     {
       "ruta": "js/conciliacion.js",
@@ -423,12 +428,12 @@
     {
       "ruta": "js/aguinaldo.js",
       "rol": "Aguinaldo: lectura del PDF de recibos del estudio con todo el personal (por CUIL/nombre, S.A.C. y neto, vista previa; omite profesionales y páginas resumen), aguinaldo B desde Gastos y Pagos, CSV, recibos imprimibles, aviso en Tareas de hoy.",
-      "lineas": 754
+      "lineas": 798
     },
     {
       "ruta": "js/gasto-equipo-anual.js",
       "rol": "Informe anual de gastos de equipo: lee las liquidaciones de Colón de cualquier mes (sin tocar el import mensual), totales por profesional/mes, reparto entre dueños o fondo, honorarios de los dueños, cuotas de la torre (PDF DLQ de la clínica, leído con pdf.js), export a PDF + instructivo (gasto-equipo-anual-pdf.js) y cruce de artroscopías con quirófano por huella de nombre.",
-      "lineas": 1019
+      "lineas": 1037
     },
     {
       "ruta": "js/fondo-laparoscopico.js",
@@ -438,7 +443,7 @@
     {
       "ruta": "js/gasto-equipo-anual-pdf.js",
       "rol": "PDF del informe anual de gastos de equipo (A4 apaisado: tabla por profesional y mes, a dónde va, facturación de los dueños, la torre y, si está abierto el Excel de quirófano, las artroscopías a revisar) + instructivo 'Cómo se lee' (en pantalla y como última hoja del PDF).",
-      "lineas": 362
+      "lineas": 369
     },
     {
       "ruta": "js/gasto-equipo-anual-viz.js",
@@ -448,7 +453,7 @@
     {
       "ruta": "js/gasto-equipo-torre-deuda.js",
       "rol": "Torre de laparoscopía: lo que deben los dueños a los demás. La clínica la descuenta de la cuenta CEOT y se le descontó a la sociedad (cada socio puso lo mismo); el equipo es de los 3 dueños, un tercio cada uno. Por liquidación (PDF DLQ): lo que puso cada socio, lo que debe cada dueño y a quién se le devuelve; en pantalla y en el PDF anual.",
-      "lineas": 212
+      "lineas": 423
     },
     {
       "ruta": "js/retiro-efectivo.js",
@@ -468,12 +473,12 @@
     {
       "ruta": "js/dla.js",
       "rol": "Parser del PDF 'Detalle de Liquidación de Cuenta' (DLA) de la clínica.",
-      "lineas": 270
+      "lineas": 291
     },
     {
       "ruta": "js/buzon.js",
       "rol": "Buzón: PDFs de la contadora y mails de siniestros REDSOM, con descarga ZIP.",
-      "lineas": 623
+      "lineas": 937
     },
     {
       "ruta": "js/coberturas.js",
@@ -483,7 +488,7 @@
     {
       "ruta": "js/tareas-hoy.js",
       "rol": "Aviso diario con todo lo que hay que hacer hoy.",
-      "lineas": 245
+      "lineas": 249
     },
     {
       "ruta": "js/backup.js",
@@ -493,12 +498,12 @@
     {
       "ruta": "js/comprobantes-pdf.js",
       "rol": "Marcado persistente de botones de acción + PDF de comprobantes.",
-      "lineas": 176
+      "lineas": 177
     },
     {
       "ruta": "js/estadisticas.js",
       "rol": "Módulo Estadísticas CEOT (admin y portal) + import del Excel mensual.",
-      "lineas": 1276
+      "lineas": 1296
     },
     {
       "ruta": "js/estadisticas-datos.js",
@@ -578,7 +583,7 @@
     {
       "ruta": "js/cirugias.js",
       "rol": "Cirugías programadas: calendario + detalle por día desde el Apps Script de cirugías (JSONP). Portal: solo las del médico logueado. Admin: selector de médico. Datos solo en memoria.",
-      "lineas": 344
+      "lineas": 364
     }
   ],
   "backends": [
