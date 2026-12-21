@@ -308,7 +308,9 @@ function cobroMesDeNombre(nombre) {
 
 // periodo: "noviembre-2026" (el mes de liquidación que eligió el importador).
 // Reimportar el mismo período reemplaza lo guardado (no duplica).
-function cobroGuardarLiq(periodo, items) {
+// opts.conservarDpr (importador): si lo que se carga no trae nada de ART y el
+// período ya tenía el Detalle ART traído solo del Buzón, ese detalle se conserva.
+function cobroGuardarLiq(periodo, items, opts) {
   periodo = String(periodo || "").trim().toLowerCase();
   if (!items || !items.length) return { n: 0 };
   if (!/^[a-zñ]+-\d{4}$/.test(periodo)) {
@@ -316,12 +318,88 @@ function cobroGuardarLiq(periodo, items) {
     if (!top) return { n: 0, error: "no se pudo saber el período de la liquidación" };
     periodo = COBRO_MESES_LARGO[+top.slice(4, 6) - 1] + "-" + top.slice(0, 4);
   }
+  var meta = { per: periodo };
+  if (opts && opts.conservarDpr && !items.some(function (it) { return it.src === "A"; })) {
+    var prev = cobroLeerLotes("cobro_liq_" + periodo);
+    if (prev && prev.meta && prev.meta.dpr && !prev.faltan) {
+      items = items.concat(prev.items.filter(function (it) { return it.src === "A"; }));
+      meta.dpr = prev.meta.dpr; meta.dprArchivo = prev.meta.dprArchivo;
+    }
+  }
   try {
-    cobroGuardarLotes("cobro_liq_" + periodo, items, { per: periodo });
+    cobroGuardarLotes("cobro_liq_" + periodo, items, meta);
     cobroIdxAgregar(COBRO_LIQ_IDX, periodo);
   } catch (e) { return { n: 0, error: e.message }; }
   var tot = items.reduce(function (s, it) { return s + it.hon + it.gas - it.deb; }, 0);
   return { n: items.length, periodo: periodo, total: tot };
+}
+
+// ── Detalle ART automático desde el Buzón ──────────────────────────────
+// Pedido de Marcelo, 21/12/2026: que el DPR de ART (cuenta 9008G) no haya que
+// ir a buscarlo. Cada vez que el panel revisa el Buzón (bzSondear), si hay un
+// DPR 9008G que todavía no está en el Seguimiento de cobro, se lee y se guarda
+// en la liquidación que le corresponde, reemplazando lo de ART que hubiera y
+// dejando lo de CEOT (.txt). Es la misma correspondencia que usa el importador:
+// el DPR del mes N va con la pestaña N+1 (DLQ/DPR 202610 → "noviembre-2026").
+var _cobroDprCorriendo = false;
+var _cobroDprEstado = "";
+function cobroPeriodoDeDpr(per) {
+  var t = +String(per).slice(0, 4) * 12 + (+String(per).slice(4, 6));   // mes siguiente
+  return COBRO_MESES_LARGO[t % 12] + "-" + Math.floor(t / 12);
+}
+function cobroFirmaBuzon(l) { return (l.proc || "") + "|" + (l.bytes || "") + "|" + (l.archivo || ""); }
+// Pull de una clave con aviso de si el servidor contestó (para no pisar lo
+// guardado en otra PC con una copia local vieja).
+function cobroPullSeguro(clave) {
+  return new Promise(function (res) {
+    if (typeof syncPull !== "function") return res(true);
+    var listo = false, fin = function (ok) { if (!listo) { listo = true; res(ok); } };
+    syncPull(clave, null, null, function () { fin(true); });
+    setTimeout(function () { fin(false); }, 21000);
+  });
+}
+async function cobroDprAuto() {
+  if (_cobroDprCorriendo) return;
+  if (typeof AUTH_TOKEN === "undefined" || !AUTH_TOKEN || AUTH_ROLE !== "admin") return;
+  if (typeof buzonDatos === "undefined" || !buzonDatos || typeof bzPedir !== "function") return;
+  if (!window.pdfjsLib || typeof redsomPdfAPaginas !== "function") return;
+  var lista = (buzonDatos.liq || []).filter(function (l) { return l.cta === "9008G" && l.tipo === "DPR" && /^\d{6}$/.test(l.per || ""); });
+  var metaDe = function (base) { try { return JSON.parse(localStorage.getItem(base) || "null"); } catch (e) { return null; } };
+  var faltan = lista.filter(function (l) { var m = metaDe("cobro_liq_" + cobroPeriodoDeDpr(l.per)); return !m || m.dpr !== cobroFirmaBuzon(l); });
+  if (!faltan.length) return;
+  _cobroDprCorriendo = true;
+  var hechos = [];
+  try {
+    for (var i = 0; i < faltan.length; i++) {
+      var l = faltan[i], periodo = cobroPeriodoDeDpr(l.per), base = "cobro_liq_" + periodo, firma = cobroFirmaBuzon(l);
+      try {
+        // Primero lo que haya en el guardado compartido (índice, base y partes).
+        if (!(await cobroPullSeguro(COBRO_LIQ_IDX)) || !(await cobroPullSeguro(base))) continue;
+        var m = metaDe(base);
+        if (m && m.dpr === firma) continue;   // ya lo trajo otra PC
+        var ok = true;
+        for (var p = 0; m && p < (m.partes || 0); p++) ok = (await cobroPullSeguro(base + "_p" + p)) && ok;
+        if (!ok) continue;
+        var prev = cobroLeerLotes(base);
+        if (prev && prev.faltan) continue;
+        var j = await bzPedir({ accion: "bzliq", id: l.per + "|" + l.cta + "|" + l.tipo });
+        var bin = atob(j.b64), u8 = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+        var nombre = j.name || l.archivo || ("DPR9008G" + l.per + ".pdf");
+        var nuevos = await cobroLeerDpr(new File([u8], nombre, { type: "application/pdf" }));
+        var items = (prev ? prev.items : []).filter(function (it) { return it.src !== "A"; }).concat(nuevos);
+        cobroGuardarLotes(base, items, { per: periodo, dpr: firma, dprArchivo: nombre });
+        cobroIdxAgregar(COBRO_LIQ_IDX, periodo);
+        hechos.push(cobroPerTxt(periodo) + " (" + nuevos.length + " práct.)");
+      } catch (e) {
+        _cobroDprEstado = "⚠ No se pudo traer el Detalle ART " + l.per + " del Buzón: " + e.message;
+      }
+    }
+  } finally { _cobroDprCorriendo = false; }
+  if (hechos.length) {
+    _cobroDprEstado = "📬 Detalle ART traído solo del Buzón: " + hechos.join(", ") + ".";
+    if (document.getElementById("cobroRoot")) cobroPintar();
+  }
 }
 
 // ── Cruce ───────────────────────────────────────────────────────────────
@@ -638,8 +716,9 @@ function cobroPintar() {
     + '<label class="cob-btn" title="CEOT (.txt o .xlsx) y ART (PDF DPR9008G… o planilla) de un mes anterior: se guardan solo para este cruce">⬆ Sumar liquidación<input type="file" multiple accept=".txt,.xlsx,.xls,.csv,.pdf" style="display:none" onchange="cobroSubirLiquidacion(this)"></label>'
     + '<label class="cob-btn" title="Excel de cirugías del sistema (TRAUMATO …) de un mes anterior: no toca el conteo de Estadísticas">⬆ Sumar cirugías<input type="file" accept=".xls,.xlsx" style="display:none" onchange="cobroSubirCirugias(this)"></label></div>';
   h += '<div class="cob-dim cob-nota">Cruza las cirugías realizadas (Excel de cirugías de <b>Estadísticas</b>) con lo liquidado (archivos <b>CEOT (.txt) + ART (PDF «DPR9008G…»)</b> del importador). '
-    + 'Se cargan solos al importar en esos dos módulos; los botones de arriba sirven para sumar meses anteriores.</div>';
+    + 'Se cargan solos al importar en esos dos módulos, y el detalle de ART se trae solo del Buzón apenas llega; los botones de arriba sirven para sumar meses anteriores.</div>';
   if (_cobroMsg) h += '<div class="cob-ok">' + cobroEsc(_cobroMsg) + "</div>";
+  if (_cobroDprEstado) h += '<div class="cob-ok">' + cobroEsc(_cobroDprEstado) + "</div>";
 
   // Qué hay cargado.
   h += '<div class="cob-carg"><div><b>Cirugías:</b> ' + (D.meses.length ? D.meses.map(function (ym) {

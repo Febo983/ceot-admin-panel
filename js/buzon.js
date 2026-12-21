@@ -850,6 +850,10 @@ async function bzSondear() {
   if (document.hidden) return;
   try { await bzCargar(); } catch (e) { return; }
   bzActualizarAvisos();
+  // Lo que se trae solo apenas aparece: Detalle ART → Seguimiento de cobro, y
+  // VEP de IIBB → precargado en Fondo IIBB (se registra recién al confirmar).
+  try { if (typeof cobroDprAuto === "function") cobroDprAuto(); } catch (e) {}
+  try { if (typeof fiibbVepAuto === "function") fiibbVepAuto(); } catch (e) {}
   // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos
   // (por paciente o mes, no por posición: un caso nuevo arriba corre a todos los demás).
   // Los que aparecen por primera vez quedan como los pinta bzPintar (abiertos si traen novedades).

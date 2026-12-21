@@ -174,7 +174,7 @@ function impDropRender() {
       + (impCobroDpr.error ? '<span class="imp-drop-aviso">' + impDropEsc(impCobroDpr.error) + '</span>' + dprBuzon
         : impCobroDpr.items.length + ' práctica(s) para el Seguimiento de cobro'));
   } else {
-    html += impDropFila('opc', 'Detalle ART', '<span class="imp-drop-opc">opcional — el PDF «DPR9008G…» de ART, para el Seguimiento de cobro</span>' + dprBuzon);
+    html += impDropFila('opc', 'Detalle ART', '<span class="imp-drop-opc">no hace falta — el PDF «DPR9008G…» de ART se trae solo del Buzón al Seguimiento de cobro apenas llega</span>' + dprBuzon);
   }
 
   impDropOtros.forEach(function(n) {
