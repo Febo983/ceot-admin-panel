@@ -250,6 +250,12 @@ function renderFondoIibb() {
     + '</details>';
 
   // ── Cargar pago ──
+  // VEP que llegó solo al Buzón: se precarga una vez (después se puede cambiar).
+  if (!_fiibbPdf && _fiibbVepListo && !_fiibbVepPuesto[_fiibbVepListo.id] && !fiibbPagoDeArchivo(_fiibbVepListo.archivo)) {
+    _fiibbPdf = Object.assign({}, _fiibbVepListo);
+    _fiibbVepPuesto[_fiibbVepListo.id] = true;
+  }
+  var vepAuto = !!(_fiibbPdf && _fiibbPdf.id && _fiibbVepListo && _fiibbPdf.id === _fiibbVepListo.id);
   var perDef = (_fiibbPdf && _fiibbPdf.periodo) || k.desp[0] || sigIni || mesActual;
   var listaPer = k.desp.slice();
   if (sigIni && listaPer.indexOf(sigIni) === -1) listaPer.push(sigIni);
@@ -275,6 +281,7 @@ function renderFondoIibb() {
   }
   html += '<div class="adm-sec-title">Cargar pago de IIBB</div>'
     + '<div style="background:rgba(32,36,31,.03);border:1px solid rgba(32,36,31,.1);border-radius:10px;padding:12px 14px;margin-bottom:18px">'
+    + (vepAuto ? '<div style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(31,58,46,.08);font-size:.8rem;color:#1f3a2e">📬 <b>Llegó al Buzón ' + escAttr(_fiibbPdf.archivo) + '</b> y ya está cargado abajo. Revisá la liquidación, la fecha y el monto, y tocá <b>Registrar pago</b>. <a href="javascript:void(0)" onclick="fiibbVepNoRegistrar()" style="color:#b13a2c;margin-left:6px">no registrarlo</a></div>' : '')
     +   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
     +     '<button class="cpsm-calc-btn" onclick="document.getElementById(\'fiibb-pdf\').click()">📄 Subir PDF del estudio</button>'
     +     '<input type="file" id="fiibb-pdf" accept="application/pdf" style="display:none" onchange="fiibbPdfImportar(this.files[0]);this.value=\'\'">'
@@ -439,6 +446,8 @@ function fiibbRegistrarPago() {
   fiibbGuardar(o);
   _fiibbPdf = null;
   renderFondoIibb();
+  if (_fiibbVepListo && fiibbPagoDeArchivo(_fiibbVepListo.archivo)) { _fiibbVepListo = null; fiibbVepAuto(); }
+  if (typeof tareasHoyRepintar === "function") tareasHoyRepintar();
 }
 
 function fiibbEliminarPago(id) {
@@ -597,4 +606,64 @@ async function fiibbDesdeBuzon(id, btn) {
     alert("No se pudo traer el VEP del Buzón: " + e.message);
     if (btn) { btn.disabled = false; btn.textContent = txt; }
   }
+}
+
+// ── VEP automático desde el Buzón (con confirmación) ──
+// Pedido de Marcelo, 21/12/2026: cuando llega un VEP de IIBB al Buzón, se lee
+// solo (bzSondear → fiibbVepAuto) y queda precargado: aviso en "Tareas de hoy"
+// y, al abrir Fondo IIBB, el formulario ya completo. El pago se registra
+// recién cuando se toca "Registrar pago" (no se registra solo).
+var _fiibbVepListo = null;      // { id, archivo, candidatos, periodo, periodoVep, fecha }
+var _fiibbVepLeyendo = false;
+var _fiibbVepPuesto = {};       // id → ya se precargó en el formulario esta sesión
+function fiibbVepIgnorado(nombre) { return (fiibbCargar().vepIgnorados || []).indexOf(nombre) !== -1; }
+function fiibbVepPendiente() {
+  if (typeof buzonDatos === "undefined" || !buzonDatos) return null;
+  var docs = (buzonDatos.docs || []).filter(function(d) {
+    return fiibbEsVepIibb(d.archivo) && !fiibbPagoDeArchivo(d.archivo) && !fiibbVepEnSaldoInicial(d.archivo) && !fiibbVepIgnorado(d.archivo);
+  });
+  docs.sort(function(a, b) { return (a.fecha || "") < (b.fecha || "") ? -1 : 1; });   // el más viejo primero
+  return docs[0] || null;
+}
+async function fiibbVepAuto() {
+  if (_fiibbVepLeyendo) return;
+  if (typeof AUTH_ROLE === "undefined" || AUTH_ROLE !== "admin" || typeof bzPedir !== "function" || !window.pdfjsLib) return;
+  var d = fiibbVepPendiente();
+  if (!d) { _fiibbVepListo = null; return; }
+  if (_fiibbVepListo && _fiibbVepListo.id === d.id) return;
+  _fiibbVepLeyendo = true;
+  try {
+    var j = await bzPedir({ accion: "bzdoc", id: d.id });
+    var r = fiibbAnalizarLineas(await fiibbPdfLineas(bzB64Blob(j.b64, j.mime || "application/pdf")), d.archivo);
+    _fiibbVepListo = { id: d.id, archivo: d.archivo, candidatos: r.candidatos, periodo: r.periodo, periodoVep: r.periodoVep, fecha: r.fecha };
+    if (typeof tareasHoyRepintar === "function") tareasHoyRepintar();
+    if (document.getElementById("fiibb-root") && !_fiibbPdf) renderFondoIibb();
+  } catch (e) {
+    _fiibbVepListo = null;
+  }
+  _fiibbVepLeyendo = false;
+}
+// Aviso para "Tareas de hoy".
+function fiibbVepAvisoTareas() {
+  var v = _fiibbVepListo;
+  if (!v || fiibbPagoDeArchivo(v.archivo) || fiibbVepIgnorado(v.archivo)) return null;
+  var monto = v.candidatos.length ? " por " + fm(v.candidatos[0].monto) : "";
+  var per = v.periodoVep && periodoInfo(v.periodoVep) ? " " + periodoInfo(v.periodoVep).label : "";
+  return { ico: "🧾", txt: "Llegó el VEP de IIBB" + per + monto + ": está listo para registrar en Fondo IIBB", fn: "fiibbAbrirVepListo()", lbl: "Revisar" };
+}
+function fiibbAbrirVepListo() {
+  if (_fiibbVepListo) { _fiibbPdf = Object.assign({}, _fiibbVepListo); _fiibbVepPuesto[_fiibbVepListo.id] = true; }
+  renderFondoIibb();
+}
+function fiibbVepNoRegistrar() {
+  var v = _fiibbPdf || _fiibbVepListo;
+  if (!v || !v.archivo) return;
+  if (!confirm("¿No registrar " + v.archivo + "?\n\nDeja de aparecer como pendiente. Si después hace falta, se puede cargar igual desde el Buzón (→ Fondo IIBB).")) return;
+  var o = fiibbCargar();
+  o.vepIgnorados = (o.vepIgnorados || []).concat([v.archivo]);
+  fiibbGuardar(o);
+  _fiibbPdf = null;
+  _fiibbVepListo = null;
+  renderFondoIibb();
+  fiibbVepAuto();
 }

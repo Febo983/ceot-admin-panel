@@ -1596,7 +1596,7 @@ function impGuardarPendienteArchivo() {
   var resCobro = null;
   try {
     var cobroItems = cobroItemsPendientes(p);
-    if (cobroItems.length) resCobro = cobroGuardarLiq(p.periodoKeyArchivo || p.periodoHint, cobroItems);
+    if (cobroItems.length) resCobro = cobroGuardarLiq(p.periodoKeyArchivo || p.periodoHint, cobroItems, { conservarDpr: true });
   } catch (e) { p.cobroError = e.message; }
   p.resCobro = resCobro;
   if (p.ayud && p.periodoKeyArchivo) {
