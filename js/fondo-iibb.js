@@ -112,7 +112,21 @@ function fiibbRepartoPago(periodo, monto, cache) {
 // se reparte entre los profesionales según lo descontado a cada uno hasta ese
 // mes (3,5% de Colón + OSDE). Después suma lo descontado mes a mes y resta los
 // pagos de los meses siguientes. Editable desde la pantalla (st.inicio).
-var FIIBB_INICIO_DEF = { monto: 23358097, hasta: "noviembre", fecha: "2026-12-21" };
+// 21/12/2026 (aclaración de Marcelo): los $23.358.097 son lo que queda en la
+// cuenta DESPUÉS de pagar el VEP 11/2026 ($3.449.730,90, vence 24/12), y ya
+// incluyen lo descontado en la liquidación de Diciembre ($4.126.538), que es
+// con lo que se paga ese VEP. Para que la diferencia (descontado − VEP) le
+// quede a cada uno según lo suyo de diciembre, el saldo se parte en:
+//   base al cierre de Noviembre = 23.358.097 − 4.126.538 + 3.449.730,90
+//   (repartida por lo descontado feb–nov) + Diciembre: + descontado − VEP.
+// `incluye` = liquidación ya contenida en el monto; `descIncluido` y
+// `pagoIncluido` son los importes de ese momento (si después entra más
+// descuento de diciembre, se suma aparte). Si no hay un pago registrado para
+// diciembre, se toma pagoIncluido como pago de ese mes.
+var FIIBB_INICIO_DEF = { monto: 23358097, hasta: "noviembre", fecha: "2026-12-21",
+  incluye: "diciembre", descIncluido: 4126538,
+  pagoIncluido: { monto: 3449730.90, fecha: "2026-12-24", vep: "11/2026",
+    archivo: "11-2026_VEP_IIBB_CEOT_Trauematologia_MDP_SA_PMC-_Vto_24.12.pdf" } };
 function fiibbInicio(st) {
   st = st || fiibbCargar();
   return (st.inicio && st.inicio.monto != null && PERIODOS_TODOS.indexOf(st.inicio.hasta) !== -1) ? st.inicio : FIIBB_INICIO_DEF;
@@ -127,7 +141,16 @@ function fiibbCalc() {
   meses.forEach(function(p) { cache[p] = fiibbDescontado(p); });
   var antes = meses.filter(function(p) { return !fiibbDespues(p, ini); });
   var desp = meses.filter(function(p) { return fiibbDespues(p, ini); });
-  var porAp = {}, T = { ini: ini.monto, desc: 0, pag: 0, fac: 0, descAntes: 0 };
+  // Monto del punto de partida al cierre de `hasta` (ver FIIBB_INICIO_DEF).
+  var inc = ini.incluye && fiibbDespues(ini.incluye, ini) ? ini.incluye : null;
+  var pagoInc = inc ? Number((ini.pagoIncluido || {}).monto) || 0 : 0;
+  var base = inc ? ini.monto - (Number(ini.descIncluido) || 0) + pagoInc : ini.monto;
+  var pagosSt = st.pagos.slice();
+  if (inc && pagoInc && !pagosSt.some(function(pg) { return pg.periodo === inc; })) {
+    pagosSt.push({ id: "", implicito: true, periodo: inc, monto: pagoInc, fecha: ini.pagoIncluido.fecha,
+      archivo: ini.pagoIncluido.archivo || "", nota: "VEP " + (ini.pagoIncluido.vep || "") + " (ya pagado, incluido en el saldo de la cuenta)" });
+  }
+  var porAp = {}, T = { ini: base, desc: 0, pag: 0, fac: 0, descAntes: 0 };
   function ap(a) { return porAp[a] = porAp[a] || { ini: 0, descAntes: 0, fac: 0, desc: 0, pag: 0 }; }
   antes.forEach(function(p) {
     var d = cache[p];
@@ -136,7 +159,7 @@ function fiibbCalc() {
   });
   var pesos = {};
   Object.keys(porAp).forEach(function(a) { pesos[a] = porAp[a].descAntes; });
-  var repIni = fiibbRepartir(ini.monto, pesos);
+  var repIni = fiibbRepartir(base, pesos);
   Object.keys(repIni).forEach(function(a) { ap(a).ini = repIni[a]; });
   desp.forEach(function(p) {
     var d = cache[p];
@@ -145,7 +168,7 @@ function fiibbCalc() {
   });
   var pagosPorMes = {}, previos = [], sueltos = [];
   var pagos = [];
-  st.pagos.forEach(function(pg) {
+  pagosSt.forEach(function(pg) {
     if (!fiibbDespues(pg.periodo, ini)) { previos.push(pg); return; }   // ya está en el saldo inicial
     var r = fiibbRepartoPago(pg.periodo, pg.monto, cache);
     Object.keys(r.porAp).forEach(function(a) { ap(a).pag += r.porAp[a]; });
@@ -154,7 +177,7 @@ function fiibbCalc() {
     (pagosPorMes[pg.periodo] = pagosPorMes[pg.periodo] || []).push(pg);
     pagos.push({ pago: pg, reparto: r.porAp, base: r.base });
   });
-  var saldo = ini.monto;
+  var saldo = base;
   var filas = desp.map(function(p) {
     var pg = pagosPorMes[p] || [];
     var pagado = pg.reduce(function(s, x) { return s + x.monto; }, 0);
@@ -202,9 +225,9 @@ function renderFondoIibb() {
   }
   var html = '<div id="fiibb-root">'
     + '<div class="adm-sec-title" style="margin-top:4px">Fondo IIBB</div>'
-    + '<div style="font-size:.74rem;color:rgba(32,36,31,.55);margin:-2px 2px 12px">Punto de partida: <b>' + fm(ini.monto) + '</b> en la cuenta del home al ' + escAttr(fiibbFecha(ini.fecha)) + ', con el IIBB pagado hasta ' + iniMes + '. Se reparte entre los profesionales según lo que se le descontó a cada uno ' + (primero ? 'de ' + primero + ' a ' + iniMes : 'hasta ' + iniMes) + ' (3,5% de Colón + OSDE). Desde ahí suma lo que se descuenta cada mes y resta cada pago, repartido según lo descontado en el mes que se paga.</div>'
+    + '<div style="font-size:.74rem;color:rgba(32,36,31,.55);margin:-2px 2px 12px">Punto de partida: <b>' + fm(ini.monto) + '</b> en la cuenta del home al ' + escAttr(fiibbFecha(ini.fecha)) + (ini.incluye && T.ini !== ini.monto ? ', ya con lo descontado en la liquidación de ' + periodoNombre(ini.incluye) + ' y el VEP ' + escAttr((ini.pagoIncluido || {}).vep || '') + ' pagado. Al cierre de ' + iniMes + ' eso es ' + fm(T.ini) + ', que se reparte' : ', con el IIBB pagado hasta ' + iniMes + '. Se reparte') + ' entre los profesionales según lo que se le descontó a cada uno ' + (primero ? 'de ' + primero + ' a ' + iniMes : 'hasta ' + iniMes) + ' (3,5% de Colón + OSDE). Desde ahí suma lo que se descuenta cada mes y resta cada pago, repartido según lo descontado en el mes que se paga.</div>'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'
-    +   caja("Saldo inicial", fm(ini.monto), "al " + escAttr(fiibbFecha(ini.fecha)) + " · pagado hasta " + iniMes)
+    +   caja("Saldo inicial", fm(T.ini), "al cierre de " + iniMes)
     +   caja("Descontado", (T.desc ? "+ " : "") + fm(T.desc), desdeTxt || "—")
     +   caja("Pagado", (T.pag ? "− " : "") + fm(T.pag), desdeTxt || "—")
     +   caja("Saldo del fondo", fm(saldoCalc), "inicial + descontado − pagado", "#1f3a2e")
@@ -246,14 +269,16 @@ function renderFondoIibb() {
     chips = '<div style="margin-top:8px;font-size:.74rem;color:#b13a2c">No encontré importes en ' + escAttr(_fiibbPdf.archivo) + '. Cargá el monto a mano.</div>';
   }
   if (_fiibbPdf && _fiibbPdf.periodo && !fiibbDespues(_fiibbPdf.periodo, ini)) {
-    chips += '<div style="margin-top:8px;font-size:.76rem;color:#b7791f;font-weight:600">Este VEP es de ' + periodoNombre(_fiibbPdf.periodo) + ': ya está incluido en el saldo inicial (' + fm(ini.monto) + '). No hace falta registrarlo.</div>';
+    chips += '<div style="margin-top:8px;font-size:.76rem;color:#b7791f;font-weight:600">Este VEP (' + escAttr(_fiibbPdf.periodoVep ? periodoInfo(_fiibbPdf.periodoVep).label : '') + ') va contra la liquidación de ' + periodoNombre(_fiibbPdf.periodo) + ', que ya está incluida en el saldo inicial. No hace falta registrarlo.</div>';
+  } else if (_fiibbPdf && _fiibbPdf.periodoVep) {
+    chips += '<div style="margin-top:8px;font-size:.74rem;color:rgba(32,36,31,.6)">VEP del período ' + escAttr(periodoInfo(_fiibbPdf.periodoVep).label) + ' → se paga con lo descontado en la liquidación de <b>' + periodoNombre(_fiibbPdf.periodo) + '</b>.</div>';
   }
   html += '<div class="adm-sec-title">Cargar pago de IIBB</div>'
     + '<div style="background:rgba(32,36,31,.03);border:1px solid rgba(32,36,31,.1);border-radius:10px;padding:12px 14px;margin-bottom:18px">'
     +   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
     +     '<button class="cpsm-calc-btn" onclick="document.getElementById(\'fiibb-pdf\').click()">📄 Subir PDF del estudio</button>'
     +     '<input type="file" id="fiibb-pdf" accept="application/pdf" style="display:none" onchange="fiibbPdfImportar(this.files[0]);this.value=\'\'">'
-    +     '<label style="font-size:.74rem;color:rgba(32,36,31,.6)">Mes que paga <select id="fiibb-per" onchange="fiibbPreview()" style="' + inp + '">' + optsPer + '</select></label>'
+    +     '<label style="font-size:.74rem;color:rgba(32,36,31,.6)">Liquidación <select id="fiibb-per" onchange="fiibbPreview()" style="' + inp + '">' + optsPer + '</select></label>'
     +     '<label style="font-size:.74rem;color:rgba(32,36,31,.6)">Fecha de pago <input type="date" id="fiibb-fecha" value="' + escAttr((_fiibbPdf && _fiibbPdf.fecha) || new Date().toISOString().slice(0, 10)) + '" style="' + inp + '"></label>'
     +     '<input type="text" inputmode="decimal" id="fiibb-monto" placeholder="Monto pagado" oninput="fiibbPreview()" value="' + (_fiibbPdf && _fiibbPdf.candidatos.length ? escAttr(_fiibbPdf.candidatos[0].monto.toFixed(2).replace(".", ",")) : "") + '" style="' + inp + ';width:150px;text-align:right">'
     +     '<input type="text" id="fiibb-nota" placeholder="Nota (opcional)" value="' + (_fiibbPdf ? escAttr(_fiibbPdf.archivo) : "") + '" style="' + inp + ';flex:1;min-width:160px">'
@@ -268,7 +293,8 @@ function renderFondoIibb() {
   var filasMes = k.filas.slice().reverse().map(function(f) {
     var pagosTxt = f.pagos.map(function(pg) {
       return '<div style="white-space:nowrap">' + fm(pg.monto) + ' <span style="font-size:.68rem;color:rgba(32,36,31,.45)">' + escAttr(fiibbFecha(pg.fecha)) + '</span>'
-        + ' <a href="javascript:void(0)" onclick="fiibbEliminarPago(\'' + escAttr(pg.id) + '\')" style="font-size:.68rem;color:#b13a2c">eliminar</a></div>';
+        + (pg.implicito ? '<div style="font-size:.66rem;color:rgba(32,36,31,.45);white-space:normal">' + escAttr(pg.nota) + '</div>'
+            : ' <a href="javascript:void(0)" onclick="fiibbEliminarPago(\'' + escAttr(pg.id) + '\')" style="font-size:.68rem;color:#b13a2c">eliminar</a>') + '</div>';
     }).join("");
     var accion = f.pagos.length ? '' : '<a href="javascript:void(0)" onclick="fiibbToggleNoPago(\'' + f.p + '\')" style="font-size:.7rem;color:rgba(32,36,31,.55)">' + (f.noPago ? 'desmarcar' : 'marcar "no se pagó"') + '</a>';
     return '<tr><td style="text-align:left;font-weight:600">' + periodoNombre(f.p) + (f.p === mesActual ? ' <span style="font-size:.66rem;color:#b7791f">(en curso)</span>' : '') + '</td>'
@@ -279,8 +305,8 @@ function renderFondoIibb() {
       + '<td>' + accion + '</td></tr>';
   }).join("");
   filasMes += '<tr style="background:rgba(31,58,46,.06)"><td style="text-align:left;font-weight:700">Saldo inicial</td>'
-    + '<td colspan="3" style="text-align:left;font-size:.74rem;color:rgba(32,36,31,.6)">' + (primero ? primero + ' a ' : 'hasta ') + iniMes + ', con el IIBB ya pagado · al ' + escAttr(fiibbFecha(ini.fecha)) + '</td>'
-    + '<td style="font-weight:800">' + fm(ini.monto) + '</td><td></td></tr>';
+    + '<td colspan="3" style="text-align:left;font-size:.74rem;color:rgba(32,36,31,.6)">' + (primero ? primero + ' a ' : 'hasta ') + iniMes + ', con el IIBB ya pagado</td>'
+    + '<td style="font-weight:800">' + fm(T.ini) + '</td><td></td></tr>';
   html += '<div class="adm-sec-title">Mes a mes</div>'
     + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th style="text-align:left">Mes</th><th>Descontado (3,5%)</th><th>Pagado</th><th>Estado</th><th>Saldo del fondo</th><th></th></tr></thead><tbody>'
     + filasMes
@@ -515,7 +541,10 @@ function fiibbAnalizarLineas(lineas, nombre) {
     var anio = m[3] ? +m[3] : (pi ? pi.anio + (+m[2] < pi.idx + 1 ? 1 : 0) : new Date().getFullYear());
     fecha = anio + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
   }
-  return { candidatos: cand, periodo: periodo, fecha: fecha };
+  // El VEP del período N (ej. 11/2026) se paga con lo retenido en la
+  // liquidación del mes siguiente (Diciembre): esa es la que se descuenta.
+  var liq = periodo ? (periodoSiguiente(periodo) || periodo) : null;
+  return { candidatos: cand, periodo: liq, periodoVep: periodo, fecha: fecha };
 }
 
 async function fiibbPdfImportar(file, nombre) {
@@ -527,7 +556,7 @@ async function fiibbPdfImportar(file, nombre) {
     if (!window.pdfjsLib) throw new Error("no se cargó el lector de PDF (pdf.js)");
     var lineas = await fiibbPdfLineas(file);
     var r = fiibbAnalizarLineas(lineas, nombre);
-    _fiibbPdf = { archivo: nombre, candidatos: r.candidatos, periodo: r.periodo, fecha: r.fecha };
+    _fiibbPdf = { archivo: nombre, candidatos: r.candidatos, periodo: r.periodo, periodoVep: r.periodoVep, fecha: r.fecha };
     renderFondoIibb();
     var st2 = document.getElementById("fiibb-status");
     if (st2) st2.textContent = r.candidatos.length
@@ -550,6 +579,8 @@ function fiibbPagoDeArchivo(nombre) {
 }
 // ¿El VEP es de un mes que ya está en el saldo inicial? (por el nombre del archivo)
 function fiibbVepEnSaldoInicial(nombre) {
+  var ini = fiibbInicio();
+  if (ini.pagoIncluido && ini.pagoIncluido.archivo === nombre) return true;
   var per = fiibbAnalizarLineas([], nombre).periodo;
   return !!per && !fiibbDespues(per, fiibbInicio());
 }
