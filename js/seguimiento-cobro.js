@@ -192,12 +192,13 @@ function cobroExtraerLiq(registros, src) {
     if (COBRO_RE_CONSULTA.test(reg.practicaDesc || "")) return;
     var pac = String(reg.pacienteNombre || "").trim(), dni = String(reg.pacienteDni || "").replace(/\D/g, "");
     if (!pac && !dni) return;
-    var k = src + "|" + (reg.factura || "") + "|" + (dni || cobroNorm(pac));
+    var k = src + "|" + (reg.factura || "") + "|" + (dni || cobroNorm(pac)) + "|" + (reg.pPerio || "");
     var g = grupos[k];
     if (!g) {
       g = grupos[k] = { k: k, src: src, fac: reg.factura || "", os: String(reg.os || "").trim(), dni: dni, pac: pac,
         fp: /^\d{6}$/.test(reg.fPerio) ? reg.fPerio : "", pp: /^\d{6}$/.test(reg.pPerio) ? reg.pPerio : "",
         prof: "", roles: [], hon: 0, gas: 0, deb: 0, pr: "" };
+      if (reg.fecha) g.fe = reg.fecha;          // fecha exacta (solo del PDF DPR)
       orden.push(k);
     }
     var obs = String(reg.obs || "").toUpperCase(), imp = Math.abs(reg.importe) * (reg.importe < 0 ? -1 : 1);
@@ -259,15 +260,59 @@ function cobroRegistrosArt(rows) {
   return out;
 }
 
+// PDF "DETALLE DE PRACTICAS" de la cuenta ART (DPR9008G<AAAAMM>.pdf): trae
+// factura, paciente con DNI, FECHA de la práctica e importes por columna. Se
+// lee con el mismo lector que REDSOM (redsomPdfAPaginas / redsomPdfParsear;
+// probado con el de octubre/2026: 39 prácticas, el total da igual que el pie).
+// El de la cuenta CEOT (DPR9042P…) NO se usa acá: repite lo del .txt.
+function cobroDprARegistros(filas) {
+  var out = [];
+  (filas || []).forEach(function (f) {
+    var m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(String(f.fecha || ""));
+    var base = { factura: f.factura, os: f.os, pacienteNombre: f.paciente, pacienteDni: f.dni,
+      pPerio: m ? "20" + m[3] + m[2] : "", fPerio: "", fecha: m ? "20" + m[3] + "-" + m[2] + "-" + m[1] : "",
+      practicaDesc: f.practica, profNombre: "", rol: "" };
+    [["hon", "HONORARIOS"], ["gas", "GAS. EQUIPO"], ["debHon", "DEB. HONORARIOS"], ["debGas", "DEB. GASTOS"]].forEach(function (par) {
+      var v = f[par[0]] || 0;
+      if (!v) return;
+      var r = {}; Object.keys(base).forEach(function (k) { r[k] = base[k]; });
+      r.obs = par[1]; r.importe = v;
+      out.push(r);
+    });
+  });
+  return out;
+}
+function cobroEsDprCeot(nombre) { return /9042/.test(String(nombre || "")); }
+async function cobroLeerDpr(file) {
+  if (cobroEsDprCeot(file.name)) throw new Error("es el DPR de la cuenta CEOT (9042): eso ya viene en el .txt — para el cruce va el de ART (9008)");
+  if (!window.pdfjsLib || typeof redsomPdfAPaginas !== "function") throw new Error("no está el lector de PDF — recargá la página");
+  var filas = redsomPdfParsear(await redsomPdfAPaginas(file));
+  if (!filas.length) throw new Error("no encontré prácticas en el PDF (¿es un DETALLE DE PRACTICAS?)");
+  return cobroExtraerLiq(cobroDprARegistros(filas), "A");
+}
+
+// Mes de liquidación probable: el F.PERIO (facturación) más nuevo. Ojo: el
+// P.PERIO es el mes de la PRÁCTICA, que puede ser meses antes.
+function cobroUltimaFacturacion(items) {
+  var max = "";
+  (items || []).forEach(function (it) { if (it.fp && it.fp > max) max = it.fp; });
+  return max;
+}
+// Del nombre del archivo: "10-2026-4042.TXT" → 202610; "DPR9008G202610.pdf" → 202610.
+function cobroMesDeNombre(nombre) {
+  var n = String(nombre || ""), m = /(?:^|[^\d])(\d{1,2})-(20\d{2})(?:[^\d]|$)/.exec(n);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return m[2] + String(m[1]).padStart(2, "0");
+  m = /[A-Z](20\d{2})(0[1-9]|1[0-2])(?:[^\d]|$)/i.exec(n);
+  return m ? m[1] + m[2] : "";
+}
+
 // periodo: "noviembre-2026" (el mes de liquidación que eligió el importador).
 // Reimportar el mismo período reemplaza lo guardado (no duplica).
 function cobroGuardarLiq(periodo, items) {
   periodo = String(periodo || "").trim().toLowerCase();
   if (!items || !items.length) return { n: 0 };
   if (!/^[a-zñ]+-\d{4}$/.test(periodo)) {
-    var cuenta = {};
-    items.forEach(function (it) { var p = it.pp || it.fp; if (p) cuenta[p] = (cuenta[p] || 0) + 1; });
-    var top = Object.keys(cuenta).sort(function (a, b) { return cuenta[b] - cuenta[a]; })[0];
+    var top = cobroUltimaFacturacion(items);
     if (!top) return { n: 0, error: "no se pudo saber el período de la liquidación" };
     periodo = COBRO_MESES_LARGO[+top.slice(4, 6) - 1] + "-" + top.slice(0, 4);
   }
@@ -357,13 +402,18 @@ function cobroDatos() {
     var cand = {};
     cx.toks.forEach(function (t) { (porToken[t] || []).forEach(function (it) { cand[it.uid] = it; }); });
     if (cx.dni) (porDni[cx.dni] || []).forEach(function (it) { cand[it.uid] = it; });
-    var cxYm = cx.ym.replace("-", "");
-    var minYm = String(+cxYm - (cxYm.slice(4) === "01" ? 89 : 1));      // un mes de margen
+    var cxYm = cx.ym.replace("-", ""), cxMes = +cxYm.slice(0, 4) * 12 + +cxYm.slice(4);
+    var mesDe = function (p) { return +p.slice(0, 4) * 12 + +p.slice(4); };
     Object.keys(cand).forEach(function (uid) {
       var it = cand[uid];
       if (tomado[uid]) return;
-      var fp = it.fp || it.pp;
-      if (fp && fp < minYm) return;
+      // P.PERIO = mes de la práctica (en el TXT real de octubre/2026 siempre
+      // es ≤ F.PERIO, el mes de facturación): tiene que ser el de la cirugía,
+      // con un mes de margen. Sin P.PERIO, que la facturación no sea anterior.
+      var dist;
+      if (it.pp) { dist = Math.abs(mesDe(it.pp) - cxMes); if (dist > 1) return; }
+      else if (it.fp) { dist = mesDe(it.fp) - cxMes; if (dist < -1) return; dist = Math.abs(dist); }
+      else dist = 3;
       var comunes = cobroComunes(cx.toks, it.toks), minLen = Math.min(cx.toks.length, it.toks.length);
       var dniOk = cx.dni && it.dni && cx.dni === it.dni;
       var osOk = cobroOsCompat(cx, it) || (cobroEsArt(cx) && it.src === "A");
@@ -373,14 +423,15 @@ function cobroDatos() {
       var mismoInicio = cx.toks[0] && it.toks[0] && cx.toks[0].slice(0, 4) === it.toks[0].slice(0, 4);
       var seguro = dniOk || (comunes >= 2 && comunes === minLen)
         || (osOk && comunes >= 2 && comunes >= minLen - 1 && mismoInicio)
-        || (minLen === 1 && comunes === 1 && osOk && cx.toks.length === it.toks.length);
+        || (minLen === 1 && comunes === 1 && osOk && cx.toks.length === it.toks.length)
+        || (it.fe && it.fe === cx.f && osOk && comunes >= 1 && mismoInicio);
       if (!seguro) {
         if (comunes >= 1 && (osOk || comunes >= 2)) cx.parec.push(it);
         return;
       }
-      // Puntaje: nombre, cobertura, y cercanía entre cirugía y facturación.
-      var dist = fp ? Math.abs((+fp.slice(0, 4) * 12 + +fp.slice(4)) - (+cxYm.slice(0, 4) * 12 + +cxYm.slice(4))) : 6;
-      var p = (dniOk ? 100 : 0) + comunes * 10 + (osOk ? 20 : 0) - dist;
+      // Puntaje: nombre, cobertura, y cercanía entre cirugía y práctica.
+      var mismaFecha = it.fe && cx.f && it.fe === cx.f;
+      var p = (dniOk ? 100 : 0) + comunes * 10 + (osOk ? 20 : 0) + (mismaFecha ? 30 : 0) - dist * 5;
       if (!mejor[uid] || p > mejor[uid].p) mejor[uid] = { cx: cx, p: p, osOk: osOk };
     });
   });
@@ -483,11 +534,16 @@ async function cobroSubirLiquidacion(input) {
   input.value = "";
   if (!files.length) return;
   var esArt = function (f) { return /ART/i.test(f.name) && !/CEOT/i.test(f.name); };
+  // Si vino el DPR de ART (PDF), el .xlsx/.csv de ART sobra: tienen lo mismo.
+  var hayDpr = files.some(function (f) { return /\.pdf$/i.test(f.name); });
+  if (hayDpr) files = files.filter(function (f) { return /\.pdf$/i.test(f.name) || !esArt(f); });
   var items = [], errores = [];
   for (var i = 0; i < files.length; i++) {
     var f = files[i];
     try {
-      if (esArt(f)) {
+      if (/\.pdf$/i.test(f.name)) {
+        items = items.concat(await cobroLeerDpr(f));
+      } else if (esArt(f)) {
         var rowsA = await leerXLSX(f, { csvTexto: true });
         items = items.concat(cobroExtraerLiq(cobroRegistrosArt(rowsA), "A"));
       } else {
@@ -496,9 +552,9 @@ async function cobroSubirLiquidacion(input) {
     } catch (e) { errores.push(f.name + ": " + e.message); }
   }
   if (!items.length) { alert("No encontré prácticas liquidadas en " + (files.length > 1 ? "esos archivos" : "ese archivo") + "." + (errores.length ? "\n" + errores.join("\n") : "")); return; }
-  var cuenta = {};
-  items.forEach(function (it) { var p = it.pp; if (p) cuenta[p] = (cuenta[p] || 0) + 1; });
-  var top = Object.keys(cuenta).sort(function (a, b) { return cuenta[b] - cuenta[a]; })[0];
+  var top = "";
+  files.forEach(function (f) { var m = cobroMesDeNombre(f.name); if (m && m > top) top = m; });
+  if (!top) top = cobroUltimaFacturacion(items);
   var sug = top ? COBRO_MESES_LARGO[+top.slice(4, 6) - 1] + "-" + top.slice(0, 4) : "";
   var per = prompt("¿De qué mes es esta liquidación? (ej. noviembre-2026)\nSi ese mes ya estaba cargado, se reemplaza.", sug);
   if (per == null) return;
@@ -568,9 +624,9 @@ function cobroPintar() {
   if (!root) return;
   var D = cobroDatos(), v = _cobroVista;
   var h = '<div class="cob-hd"><div class="cob-tit">Seguimiento de cobro</div>'
-    + '<label class="cob-btn" title="CEOT (.txt o .xlsx) y/o ART de un mes anterior: se guardan solo para este cruce">⬆ Sumar liquidación<input type="file" multiple accept=".txt,.xlsx,.xls,.csv" style="display:none" onchange="cobroSubirLiquidacion(this)"></label>'
+    + '<label class="cob-btn" title="CEOT (.txt o .xlsx) y ART (PDF DPR9008G… o planilla) de un mes anterior: se guardan solo para este cruce">⬆ Sumar liquidación<input type="file" multiple accept=".txt,.xlsx,.xls,.csv,.pdf" style="display:none" onchange="cobroSubirLiquidacion(this)"></label>'
     + '<label class="cob-btn" title="Excel de cirugías del sistema (TRAUMATO …) de un mes anterior: no toca el conteo de Estadísticas">⬆ Sumar cirugías<input type="file" accept=".xls,.xlsx" style="display:none" onchange="cobroSubirCirugias(this)"></label></div>';
-  h += '<div class="cob-dim cob-nota">Cruza las cirugías realizadas (Excel de cirugías de <b>Estadísticas</b>) con lo liquidado (archivos <b>CEOT + ART</b> del importador). '
+  h += '<div class="cob-dim cob-nota">Cruza las cirugías realizadas (Excel de cirugías de <b>Estadísticas</b>) con lo liquidado (archivos <b>CEOT (.txt) + ART (PDF «DPR9008G…»)</b> del importador). '
     + 'Se cargan solos al importar en esos dos módulos; los botones de arriba sirven para sumar meses anteriores.</div>';
   if (_cobroMsg) h += '<div class="cob-ok">' + cobroEsc(_cobroMsg) + "</div>";
 
@@ -659,19 +715,19 @@ function cobroPintar() {
   }
 
   if (D.sinCx.length && D.meses.length) {
-    var desde = D.meses[0].replace("-", "");
-    var sinCx = D.sinCx.filter(function (it) { return (it.fp || it.pp || "999999") >= desde; });
+    var mesesCx = {}; D.meses.forEach(function (ym) { mesesCx[ym.replace("-", "")] = 1; });
+    var sinCx = D.sinCx.filter(function (it) { return it.pp && mesesCx[it.pp]; });
     if (sinCx.length) {
       h += '<details class="cob-sec"><summary>Liquidado sin cirugía en el Excel (' + sinCx.length + ")</summary>"
-        + '<div class="cob-dim cob-nota">Prácticas liquidadas (no consultas) facturadas desde el primer mes de cirugías cargado que no se pudieron asignar a ninguna cirugía: otras prácticas ambulatorias, cirugías de meses no cargados o nombres muy distintos.</div>'
-        + '<table class="cob-tab"><thead><tr><th>Liquidación</th><th>Paciente</th><th>Cobertura</th><th>Práctica</th><th>Prof.</th><th class="r">Neto</th></tr></thead><tbody>'
+        + '<div class="cob-dim cob-nota">Prácticas liquidadas (no consultas) hechas en un mes con cirugías cargadas que no se pudieron asignar a ninguna cirugía: prácticas ambulatorias (infiltraciones, etc.) o nombres muy distintos.</div>'
+        + '<table class="cob-tab"><thead><tr><th>Liquidación</th><th>Mes práctica</th><th>Paciente</th><th>Cobertura</th><th>Práctica</th><th>Prof.</th><th class="r">Neto</th></tr></thead><tbody>'
         + sinCx.slice(0, 300).map(function (it) {
-          return "<tr><td>" + cobroPerTxt(it.per) + "</td><td>" + cobroEsc(it.pac) + "</td><td>" + cobroEsc(it.os) + "</td><td>" + cobroEsc(it.pr) + "</td><td>" + cobroEsc(it.prof) + '</td><td class="r cob-num">' + cobroFmt(it.hon + it.gas - it.deb) + "</td></tr>";
+          return "<tr><td>" + cobroPerTxt(it.per) + "</td><td>" + cobroYmTxt(it.pp.slice(0, 4) + "-" + it.pp.slice(4)) + "</td><td>" + cobroEsc(it.pac) + "</td><td>" + cobroEsc(it.os) + "</td><td>" + cobroEsc(it.pr) + "</td><td>" + cobroEsc(it.prof) + '</td><td class="r cob-num">' + cobroFmt(it.hon + it.gas - it.deb) + "</td></tr>";
         }).join("") + "</tbody></table></details>";
     }
   }
   h += '<div class="cob-dim cob-ley">' + COBRO_ORDEN.map(function (k) { return '<span><span class="cob-dot" style="background:' + COBRO_EST[k].col + '"></span>' + COBRO_EST[k].lbl + ": " + COBRO_EST[k].txt + "</span>"; }).join("")
-    + "<span>El cruce es por nombre del paciente (tolera un error de tipeo por palabra) y cobertura; la liquidación tiene que ser del mes de la cirugía en adelante (con un mes de margen). Tocá una fila para ver el detalle o corregir a mano.</span></div>";
+    + "<span>El cruce es por nombre del paciente (tolera un error de tipeo por palabra) y cobertura; la práctica liquidada (P.PERIO) tiene que ser del mes de la cirugía, con un mes de margen. Tocá una fila para ver el detalle o corregir a mano.</span></div>";
   root.innerHTML = h;
 }
 

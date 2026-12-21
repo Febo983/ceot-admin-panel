@@ -1507,6 +1507,18 @@ function impArtManualCambio() {
   _impArtTimer = setTimeout(autoProcesarArchivos, 600);
 }
 
+// Prácticas para el Seguimiento de cobro: las del CEOT y las de ART. Si se
+// soltó el PDF de detalle de ART (DPR9008G…), manda ese y se descarta lo que
+// haya salido de la planilla ART (son las mismas prácticas).
+function cobroItemsPendientes(p) {
+  var items = (p && p.cobro) || [];
+  var dpr = (typeof impCobroDpr !== 'undefined') ? impCobroDpr : null;
+  if (dpr && dpr.items && dpr.items.length) {
+    items = items.filter(function(it) { return it.src !== 'A'; }).concat(dpr.items);
+  }
+  return items;
+}
+
 // Avisos de Débitos / REDSOM del archivo procesado. guardado=false: lo que se
 // va a guardar al cargar; guardado=true: lo que quedó guardado, con link.
 function impMsgsPendienteArchivo(guardado, resDeb, resRedsom) {
@@ -1517,12 +1529,16 @@ function impMsgsPendienteArchivo(guardado, resDeb, resRedsom) {
   var cobroMsgEl = document.getElementById('impCobroMsg');
   if (cobroMsgEl && p.cobro) {
     cobroMsgEl.style.display = 'block';
-    var nArt = p.cobro.filter(function(it) { return it.src === 'A'; }).length;
-    var artTxt = p.cobroArtError ? ' (ART sin detalle: ' + p.cobroArtError + ')' : (nArt ? ' (' + nArt + ' de ART)' : '');
+    var cobroItems = cobroItemsPendientes(p);
+    var nArt = cobroItems.filter(function(it) { return it.src === 'A'; }).length;
+    var dpr = (typeof impCobroDpr !== 'undefined') ? impCobroDpr : null;
+    var artTxt = nArt ? ' (' + nArt + ' de ART' + (dpr && dpr.items ? ', del PDF de detalle' : '') + ')'
+      : (dpr && dpr.error) ? ' (detalle ART: ' + dpr.error + ')'
+      : ' (sin ART: soltá el PDF «DPR9008G…» para sumarlo)';
     var rc = p.resCobro;
     if (p.cobroError) {
       cobroMsgEl.textContent = '💰 No se pudo preparar el Seguimiento de cobro: ' + p.cobroError;
-    } else if (!p.cobro.length) {
+    } else if (!cobroItems.length) {
       cobroMsgEl.textContent = '💰 Sin prácticas (fuera de consultas) para el Seguimiento de cobro' + artTxt + '.';
     } else if (guardado && rc && rc.n) {
       cobroMsgEl.innerHTML = '💰 ' + rc.n + ' práctica(s) liquidada(s)' + artTxt + ' cargadas al «Seguimiento de cobro» — liquidación «' + rc.periodo + '». '
@@ -1530,7 +1546,7 @@ function impMsgsPendienteArchivo(guardado, resDeb, resRedsom) {
     } else if (guardado && rc && rc.error) {
       cobroMsgEl.textContent = '💰 No se guardó el Seguimiento de cobro: ' + rc.error;
     } else {
-      cobroMsgEl.textContent = '💰 ' + p.cobro.length + ' práctica(s) liquidada(s)' + artTxt + ' — se guardan en «Seguimiento de cobro» al cargar en el Sheet.';
+      cobroMsgEl.textContent = '💰 ' + cobroItems.length + ' práctica(s) liquidada(s)' + artTxt + ' — se guardan en «Seguimiento de cobro» al cargar en el Sheet.';
     }
   }
   if (debMsgEl) {
@@ -1578,7 +1594,10 @@ function impGuardarPendienteArchivo() {
   try { if (p.debs.length) resDeb = guardarDebitosImportados(p.debs, p.periodoHint); } catch (e) { p.debError = e.message; }
   try { if (p.redsom.length) resRedsom = guardarRedsomImportados(p.redsom, p.periodoHint); } catch (e) { p.redsomError = e.message; }
   var resCobro = null;
-  try { if (p.cobro && p.cobro.length) resCobro = cobroGuardarLiq(p.periodoKeyArchivo || p.periodoHint, p.cobro); } catch (e) { p.cobroError = e.message; }
+  try {
+    var cobroItems = cobroItemsPendientes(p);
+    if (cobroItems.length) resCobro = cobroGuardarLiq(p.periodoKeyArchivo || p.periodoHint, cobroItems);
+  } catch (e) { p.cobroError = e.message; }
   p.resCobro = resCobro;
   if (p.ayud && p.periodoKeyArchivo) {
     var entrada = { osde: p.ayud.osde, dif: p.ayud.dif, detalle: p.ayud.detalle, sinEsp: p.ayud.sinEsp,

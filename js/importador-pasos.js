@@ -18,6 +18,7 @@
 var impPasoActual = 1, impPasoPrevio = 1;
 var impDropOtros = [];      // archivos soltados que no se reconocieron: [nombre]
 var impDlq = null;          // { nombre, r (geaDlqParsear), origen } — último DLQ leído
+var impCobroDpr = null;     // { nombre, items | error } — DPR de ART para Seguimiento de cobro
 var impDropOcupado = '';    // texto mientras se leen archivos
 var _impAbriendo = false;
 
@@ -167,6 +168,13 @@ function impDropRender() {
   html += impDropFila(nCM ? 'ok' : 'opc', 'Centro Médico', nCM ? (nCM + ' CSV') : '<span class="imp-drop-opc">opcional</span>');
 
   html += impDropFila(impDlqEstado(), 'DLQ (Storz)', impDlqDetalle());
+  if (impCobroDpr) {
+    html += impDropFila(impCobroDpr.error ? 'aviso' : 'ok', 'Detalle ART', impDropEsc(impCobroDpr.nombre) + ' — '
+      + (impCobroDpr.error ? '<span class="imp-drop-aviso">' + impDropEsc(impCobroDpr.error) + '</span>'
+        : impCobroDpr.items.length + ' práctica(s) para el Seguimiento de cobro'));
+  } else {
+    html += impDropFila('opc', 'Detalle ART', '<span class="imp-drop-opc">opcional — el PDF «DPR9008G…» de ART, para el Seguimiento de cobro</span>');
+  }
 
   impDropOtros.forEach(function(n) {
     html += impDropFila('aviso', '¿?', impDropEsc(n) + ' — no reconocí este archivo; si es uno de los de arriba, elegilo en «Elegir archivo por archivo».');
@@ -239,6 +247,8 @@ async function impDropClasificar(file) {
   }
   if (ext === 'pdf') {
     if (/dlq/i.test(n)) return 'dlq';
+    // Detalle de prácticas (DPR9008G…): no es la factura; va al Seguimiento de cobro.
+    if (/dpr/i.test(n)) return 'dpr';
     if (/fac/i.test(n)) return 'fac';
     try {
       var lineas = await impPdfLineas(file);
@@ -257,7 +267,7 @@ async function impDropArchivos(files) {
   if (impPasoActual !== 1) impIrPaso(1);
   impDropOcupado = 'Leyendo ' + files.length + ' archivo' + (files.length === 1 ? '' : 's') + '…';
   impPasosActualizar();
-  var g = { ceot: [], art: [], cm: [], fac: [], dlq: [], 'xls?': [] };
+  var g = { ceot: [], art: [], cm: [], fac: [], dlq: [], dpr: [], 'xls?': [] };
   impDropOtros = [];
   for (var i = 0; i < files.length; i++) {
     var t = await impDropClasificar(files[i]);
@@ -298,6 +308,14 @@ async function impDropArchivos(files) {
     if (g.dlq.length) {
       impDropOcupado = 'Leyendo el DLQ…'; impPasosActualizar();
       await impDlqLeerArchivo(g.dlq[0]);
+    }
+    if (g.dpr.length && typeof cobroLeerDpr === 'function') {
+      impDropOcupado = 'Leyendo el detalle de prácticas de ART…'; impPasosActualizar();
+      var dprF = g.dpr.filter(function(f) { return !cobroEsDprCeot(f.name); })[0] || g.dpr[0];
+      g.dpr.forEach(function(f) { if (f !== dprF) impDropOtros.push(f.name + ' (vino más de un DPR: se usó ' + dprF.name + ')'); });
+      try { impCobroDpr = { nombre: dprF.name, items: await cobroLeerDpr(dprF) }; }
+      catch (e) { impCobroDpr = { nombre: dprF.name, error: e.message }; }
+      if (impPendienteArchivo && typeof impMsgsPendienteArchivo === 'function') impMsgsPendienteArchivo(false);
     }
   } catch (e) {
     mostrarImpError('Error leyendo los archivos: ' + e.message);
@@ -393,7 +411,7 @@ async function impDlqDelBuzon(a) {
 
   var _abrir = abrirImportModal;
   abrirImportModal = function() {
-    impDropOtros = []; impDlq = null; impDropOcupado = '';
+    impDropOtros = []; impDlq = null; impCobroDpr = null; impDropOcupado = '';
     var di = document.getElementById('impDropInput');
     if (di) di.value = '';
     _impAbriendo = true;
