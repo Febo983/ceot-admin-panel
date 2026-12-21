@@ -22,8 +22,8 @@ var CTRLCX_DESDE = "2026-12-01";
 var CTRLCX_CACHE_MS = 2 * 60 * 1000;
 var CTRLCX_EST = {
   ok:      { lbl: "Todo OK",            corto: "OK",        col: "#2e9e4f", txt: "Listo para operar" },
-  parcial: { lbl: "Falta una",          corto: "Falta una", col: "#f0a020", txt: "Falta la autorización de la OOSS o la del material" },
-  pend:    { lbl: "Todo pendiente",     corto: "Pendiente", col: "#9aa3ad", txt: "Sin color en la planilla: falta todo" },
+  parcial: { lbl: "Pendiente",          corto: "Pendiente", col: "#f0a020", txt: "Falta la autorización de la OOSS o la del material" },
+  pend:    { lbl: "Todo pendiente",     corto: "Todo pend.", col: "#9aa3ad", txt: "Sin color en la planilla: falta todo" },
   art:     { lbl: "ART (Daniela)",      corto: "ART",       col: "#c0392b", txt: "ART: las autorizaciones las maneja Daniela" },
   otro:    { lbl: "Otro color",         corto: "¿?",        col: "#4a78c2", txt: "Color que no está en la leyenda" }
 };
@@ -269,7 +269,7 @@ function ctrlcxHtmlPendientes(rootId, D, prox, v) {
   };
   var h = '<div class="ccx-sec"><div class="ccx-sec-hd"><span>Seguimiento de pendientes</span></div>';
   h += bloque("con autorizaciones pendientes", aut.length, aut.map(function (f) { return fila(f, CTRLCX_EST[f.est].corto.toLowerCase()); }).join(""), true,
-    "Próximas cirugías en amarillo/naranja (falta una) o sin color (falta todo). Las ART no entran: las maneja Daniela.");
+    "Próximas cirugías en amarillo/naranja (pendiente: falta una de las dos) o sin color (falta todo). Las ART no entran: las maneja Daniela.");
   h += bloque("sin prequirúrgico aprobado", preq.length, preq.map(function (f) { return fila(f, f.check ? "check: " + ctrlcxEsc(f.check) : "sin check"); }).join(""), false,
     "El CHECK todavía no dice “ok”.");
   h += bloque("reprogramados sin fecha nueva", sinFecha.length, sinFecha.map(function (r) {
