@@ -104,35 +104,65 @@ function fiibbRepartoPago(periodo, monto, cache) {
   return { porAp: fiibbRepartir(monto, acum), base: null };
 }
 
+// ── Punto de partida ──
+// Pedido de Marcelo, 21/12/2026: "el saldo de la cuenta es $23.358.097, con
+// el pago de IIBB de noviembre ya realizado; si hay diferencias son pagos
+// anteriores, enfoquemos en ese número". No se reconstruyen los pagos viejos:
+// el fondo arranca con ese saldo (liquidaciones hasta noviembre incluidas) y
+// se reparte entre los profesionales según lo descontado a cada uno hasta ese
+// mes (3,5% de Colón + OSDE). Después suma lo descontado mes a mes y resta los
+// pagos de los meses siguientes. Editable desde la pantalla (st.inicio).
+var FIIBB_INICIO_DEF = { monto: 23358097, hasta: "noviembre", fecha: "2026-12-21" };
+function fiibbInicio(st) {
+  st = st || fiibbCargar();
+  return (st.inicio && st.inicio.monto != null && PERIODOS_TODOS.indexOf(st.inicio.hasta) !== -1) ? st.inicio : FIIBB_INICIO_DEF;
+}
+// ¿El período es posterior al punto de partida?
+function fiibbDespues(p, ini) {
+  return PERIODOS_TODOS.indexOf(p) > PERIODOS_TODOS.indexOf(ini.hasta);
+}
+
 function fiibbCalc() {
-  var st = fiibbCargar(), meses = fiibbMeses(), cache = {};
+  var st = fiibbCargar(), ini = fiibbInicio(st), meses = fiibbMeses(), cache = {};
   meses.forEach(function(p) { cache[p] = fiibbDescontado(p); });
-  var porAp = {}, T = { desc: 0, pag: 0, fac: 0 };
-  function ap(a) { return porAp[a] = porAp[a] || { desc: 0, pag: 0, fac: 0 }; }
-  meses.forEach(function(p) {
+  var antes = meses.filter(function(p) { return !fiibbDespues(p, ini); });
+  var desp = meses.filter(function(p) { return fiibbDespues(p, ini); });
+  var porAp = {}, T = { ini: ini.monto, desc: 0, pag: 0, fac: 0, descAntes: 0 };
+  function ap(a) { return porAp[a] = porAp[a] || { ini: 0, descAntes: 0, fac: 0, desc: 0, pag: 0 }; }
+  antes.forEach(function(p) {
     var d = cache[p];
-    Object.keys(d.porAp).forEach(function(a) { ap(a).desc += d.porAp[a]; ap(a).fac += d.fac[a]; });
-    T.desc += d.total;
-    Object.keys(d.fac).forEach(function(a) { T.fac += d.fac[a]; });
+    Object.keys(d.porAp).forEach(function(a) { ap(a).descAntes += d.porAp[a]; ap(a).fac += d.fac[a]; T.fac += d.fac[a]; });
+    T.descAntes += d.total;
   });
-  var pagosPorMes = {};
-  var pagos = st.pagos.map(function(pg) {
+  var pesos = {};
+  Object.keys(porAp).forEach(function(a) { pesos[a] = porAp[a].descAntes; });
+  var repIni = fiibbRepartir(ini.monto, pesos);
+  Object.keys(repIni).forEach(function(a) { ap(a).ini = repIni[a]; });
+  desp.forEach(function(p) {
+    var d = cache[p];
+    Object.keys(d.porAp).forEach(function(a) { ap(a).desc += d.porAp[a]; });
+    T.desc += d.total;
+  });
+  var pagosPorMes = {}, previos = [], sueltos = [];
+  var pagos = [];
+  st.pagos.forEach(function(pg) {
+    if (!fiibbDespues(pg.periodo, ini)) { previos.push(pg); return; }   // ya está en el saldo inicial
     var r = fiibbRepartoPago(pg.periodo, pg.monto, cache);
     Object.keys(r.porAp).forEach(function(a) { ap(a).pag += r.porAp[a]; });
     T.pag += pg.monto;
+    if (desp.indexOf(pg.periodo) === -1) sueltos.push(pg);
     (pagosPorMes[pg.periodo] = pagosPorMes[pg.periodo] || []).push(pg);
-    return { pago: pg, reparto: r.porAp, base: r.base };
+    pagos.push({ pago: pg, reparto: r.porAp, base: r.base });
   });
-  var saldo = 0;
-  var filas = meses.map(function(p) {
+  var saldo = ini.monto;
+  var filas = desp.map(function(p) {
     var pg = pagosPorMes[p] || [];
     var pagado = pg.reduce(function(s, x) { return s + x.monto; }, 0);
     saldo += cache[p].total - pagado;
     return { p: p, desc: cache[p].total, pagos: pg, pagado: pagado, noPago: !!st.noPago[p], saldo: saldo };
   });
-  // Pagos de un período sin liquidación (no aparecen como fila del mes a mes).
-  var sueltos = st.pagos.filter(function(pg) { return meses.indexOf(pg.periodo) === -1; });
-  return { st: st, meses: meses, cache: cache, filas: filas, porAp: porAp, T: T, pagos: pagos, sueltos: sueltos };
+  return { st: st, ini: ini, meses: meses, antes: antes, desp: desp, cache: cache, filas: filas, porAp: porAp, T: T,
+    pagos: pagos, previos: previos, sueltos: sueltos, saldo: T.ini + T.desc - T.pag };
 }
 
 function fiibbEstadoHtml(f) {
@@ -151,10 +181,14 @@ function renderFondoIibb() {
   });
   var cont = document.getElementById("adm-content");
   if (!cont) return;
-  var k = fiibbCalc(), T = k.T, st = k.st;
-  var saldoCalc = T.desc - T.pag;
+  var k = fiibbCalc(), T = k.T, st = k.st, ini = k.ini;
+  var saldoCalc = k.saldo;
   var inp = "padding:6px 8px;border:1px solid rgba(32,36,31,.2);border-radius:6px;font-size:.85rem;font-family:inherit";
   var mesActual = tabMesActual();
+  var iniMes = periodoNombre(ini.hasta);
+  var primero = k.antes.length ? periodoNombre(k.antes[0]) : "";
+  var sigIni = periodoSiguiente(ini.hasta);
+  var desdeTxt = sigIni ? "desde " + periodoNombre(sigIni) : "";
 
   // ── Resumen ──
   var banco = st.banco && st.banco.monto != null ? st.banco : null;
@@ -166,32 +200,39 @@ function renderFondoIibb() {
       + (sub ? '<div style="font-size:.7rem;color:rgba(32,36,31,.5);margin-top:2px">' + sub + '</div>' : '')
       + '</div>';
   }
-  var desde = k.meses.length ? periodoNombre(k.meses[0]) : "—", hasta = k.meses.length ? periodoNombre(k.meses[k.meses.length - 1]) : "—";
   var html = '<div id="fiibb-root">'
     + '<div class="adm-sec-title" style="margin-top:4px">Fondo IIBB</div>'
-    + '<div style="font-size:.74rem;color:rgba(32,36,31,.55);margin:-2px 2px 12px">Se retiene el 3,5% de lo facturado (Colón + OSDE) en cada liquidación. Cada pago de IIBB se reparte entre los profesionales en proporción a lo que se les descontó en el mes que se paga.</div>'
+    + '<div style="font-size:.74rem;color:rgba(32,36,31,.55);margin:-2px 2px 12px">Punto de partida: <b>' + fm(ini.monto) + '</b> en la cuenta del home al ' + escAttr(fiibbFecha(ini.fecha)) + ', con el IIBB pagado hasta ' + iniMes + '. Se reparte entre los profesionales según lo que se le descontó a cada uno ' + (primero ? 'de ' + primero + ' a ' + iniMes : 'hasta ' + iniMes) + ' (3,5% de Colón + OSDE). Desde ahí suma lo que se descuenta cada mes y resta cada pago, repartido según lo descontado en el mes que se paga.</div>'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'
-    +   caja("Descontado", fm(T.desc), desde + " → " + hasta)
-    +   caja("Pagado", fm(T.pag), st.pagos.length + " pago" + (st.pagos.length === 1 ? "" : "s") + " cargado" + (st.pagos.length === 1 ? "" : "s"))
-    +   caja("Saldo del fondo", fm(saldoCalc), "descontado − pagado", "#1f3a2e")
-    +   caja("Saldo en el banco", banco ? fm(banco.monto) : "sin cargar",
-          banco ? ("al " + escAttr(fiibbFecha(banco.fecha)) + (Math.abs(dif) < 1 ? " · coincide ✓" : " · diferencia " + (dif > 0 ? "+" : "−") + fm(Math.abs(dif)))) : "cargalo abajo para controlar",
-          banco ? (Math.abs(dif) < 1 ? "#1a7a50" : "#b13a2c") : "rgba(32,36,31,.35)")
+    +   caja("Saldo inicial", fm(ini.monto), "al " + escAttr(fiibbFecha(ini.fecha)) + " · pagado hasta " + iniMes)
+    +   caja("Descontado", (T.desc ? "+ " : "") + fm(T.desc), desdeTxt || "—")
+    +   caja("Pagado", (T.pag ? "− " : "") + fm(T.pag), desdeTxt || "—")
+    +   caja("Saldo del fondo", fm(saldoCalc), "inicial + descontado − pagado", "#1f3a2e")
     + '</div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px;font-size:.78rem;color:rgba(32,36,31,.6)">'
-    +   'Saldo real de la cuenta del home:'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;font-size:.78rem;color:rgba(32,36,31,.6)">'
+    +   'Control — saldo real de la cuenta del home:'
     +   '<input type="text" inputmode="decimal" id="fiibb-banco-monto" placeholder="Monto" value="' + (banco ? escAttr(String(banco.monto).replace(".", ",")) : "") + '" style="' + inp + ';width:140px;text-align:right">'
     +   '<input type="date" id="fiibb-banco-fecha" value="' + escAttr(banco ? banco.fecha : new Date().toISOString().slice(0, 10)) + '" style="' + inp + '">'
     +   '<button class="cpsm-calc-btn" onclick="fiibbGuardarBanco()">Guardar</button>'
-    +   (banco && Math.abs(dif) >= 1 ? '<span style="color:#b13a2c">' + (dif < 0 ? 'Hay menos en el banco de lo que da la cuenta: puede faltar cargar un pago.' : 'Hay más en el banco de lo que da la cuenta: puede haber un pago cargado de más o un mes marcado como pagado que no se pagó.') + '</span>' : '')
-    + '</div>';
+    +   (banco ? (Math.abs(dif) < 1 ? '<span style="color:#1a7a50;font-weight:700">coincide ✓</span>'
+          : '<span style="color:#b13a2c">diferencia ' + (dif > 0 ? '+' : '−') + fm(Math.abs(dif)) + ' — ' + (dif < 0 ? 'hay menos en el banco: puede faltar cargar un pago.' : 'hay más en el banco: puede haber un pago cargado de más o un descuento todavía sin depositar.') + '</span>') : '')
+    + '</div>'
+    + '<details style="margin-bottom:18px"><summary style="cursor:pointer;font-size:.74rem;color:rgba(32,36,31,.55)">Cambiar punto de partida</summary>'
+    +   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.78rem;color:rgba(32,36,31,.6)">'
+    +     'Saldo <input type="text" inputmode="decimal" id="fiibb-ini-monto" value="' + escAttr(String(ini.monto).replace(".", ",")) + '" style="' + inp + ';width:140px;text-align:right">'
+    +     'con IIBB pagado hasta <select id="fiibb-ini-hasta" style="' + inp + '">' + k.meses.concat(k.meses.indexOf(ini.hasta) === -1 ? [ini.hasta] : []).map(function(p) { return '<option value="' + p + '"' + (p === ini.hasta ? ' selected' : '') + '>' + periodoNombre(p) + '</option>'; }).join("") + '</select>'
+    +     'al <input type="date" id="fiibb-ini-fecha" value="' + escAttr(ini.fecha) + '" style="' + inp + '">'
+    +     '<button class="cpsm-calc-btn" onclick="fiibbGuardarInicio()">Guardar</button>'
+    +   '</div>'
+    + '</details>';
 
   // ── Cargar pago ──
-  var perDef = (_fiibbPdf && _fiibbPdf.periodo) || periodoAnterior(mesActual) || mesActual;
-  var listaPer = k.meses.slice();
+  var perDef = (_fiibbPdf && _fiibbPdf.periodo) || k.desp[0] || sigIni || mesActual;
+  var listaPer = k.desp.slice();
+  if (sigIni && listaPer.indexOf(sigIni) === -1) listaPer.push(sigIni);
   if (perDef && listaPer.indexOf(perDef) === -1) listaPer.push(perDef);
   listaPer.sort(function(a, b) { return PERIODOS_TODOS.indexOf(a) - PERIODOS_TODOS.indexOf(b); });
-  var optsPer = listaPer.slice().reverse().map(function(p) { return '<option value="' + p + '">' + periodoNombre(p) + '</option>'; }).join("");
+  var optsPer = listaPer.slice().reverse().map(function(p) { return '<option value="' + p + '">' + periodoNombre(p) + (fiibbDespues(p, ini) ? '' : ' (ya en el saldo inicial)') + '</option>'; }).join("");
   var chips = "";
   if (_fiibbPdf && _fiibbPdf.candidatos.length) {
     chips = '<div style="margin-top:8px;font-size:.72rem;color:rgba(32,36,31,.55)">Importes que encontré en <b>' + escAttr(_fiibbPdf.archivo) + '</b> (tocá uno para usarlo):</div>'
@@ -203,6 +244,9 @@ function renderFondoIibb() {
       + '</div>';
   } else if (_fiibbPdf) {
     chips = '<div style="margin-top:8px;font-size:.74rem;color:#b13a2c">No encontré importes en ' + escAttr(_fiibbPdf.archivo) + '. Cargá el monto a mano.</div>';
+  }
+  if (_fiibbPdf && _fiibbPdf.periodo && !fiibbDespues(_fiibbPdf.periodo, ini)) {
+    chips += '<div style="margin-top:8px;font-size:.76rem;color:#b7791f;font-weight:600">Este VEP es de ' + periodoNombre(_fiibbPdf.periodo) + ': ya está incluido en el saldo inicial (' + fm(ini.monto) + '). No hace falta registrarlo.</div>';
   }
   html += '<div class="adm-sec-title">Cargar pago de IIBB</div>'
     + '<div style="background:rgba(32,36,31,.03);border:1px solid rgba(32,36,31,.1);border-radius:10px;padding:12px 14px;margin-bottom:18px">'
@@ -228,73 +272,97 @@ function renderFondoIibb() {
     }).join("");
     var accion = f.pagos.length ? '' : '<a href="javascript:void(0)" onclick="fiibbToggleNoPago(\'' + f.p + '\')" style="font-size:.7rem;color:rgba(32,36,31,.55)">' + (f.noPago ? 'desmarcar' : 'marcar "no se pagó"') + '</a>';
     return '<tr><td style="text-align:left;font-weight:600">' + periodoNombre(f.p) + (f.p === mesActual ? ' <span style="font-size:.66rem;color:#b7791f">(en curso)</span>' : '') + '</td>'
-      + '<td>' + fm(f.desc) + '</td>'
+      + '<td>+ ' + fm(f.desc) + '</td>'
       + '<td>' + (pagosTxt || '<span style="color:rgba(32,36,31,.25)">—</span>') + '</td>'
       + '<td>' + fiibbEstadoHtml(f) + '</td>'
       + '<td style="font-weight:700">' + fm(f.saldo) + '</td>'
       + '<td>' + accion + '</td></tr>';
   }).join("");
+  filasMes += '<tr style="background:rgba(31,58,46,.06)"><td style="text-align:left;font-weight:700">Saldo inicial</td>'
+    + '<td colspan="3" style="text-align:left;font-size:.74rem;color:rgba(32,36,31,.6)">' + (primero ? primero + ' a ' : 'hasta ') + iniMes + ', con el IIBB ya pagado · al ' + escAttr(fiibbFecha(ini.fecha)) + '</td>'
+    + '<td style="font-weight:800">' + fm(ini.monto) + '</td><td></td></tr>';
   html += '<div class="adm-sec-title">Mes a mes</div>'
     + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th style="text-align:left">Mes</th><th>Descontado (3,5%)</th><th>Pagado</th><th>Estado</th><th>Saldo del fondo</th><th></th></tr></thead><tbody>'
-    + (filasMes || '<tr><td colspan="6" style="color:rgba(32,36,31,.4)">Sin liquidaciones cargadas.</td></tr>')
+    + filasMes
     + '</tbody></table></div>';
   if (k.sueltos.length) {
-    html += '<div style="font-size:.72rem;color:#b13a2c;margin-top:6px">Hay ' + k.sueltos.length + ' pago(s) de meses sin liquidación (se repartieron según lo descontado en todo el año): '
-      + k.sueltos.map(function(pg) { return escAttr(periodoNombre(pg.periodo)) + ' ' + fm(pg.monto) + ' <a href="javascript:void(0)" onclick="fiibbEliminarPago(\'' + escAttr(pg.id) + '\')" style="color:#b13a2c">eliminar</a>'; }).join(" · ")
+    html += '<div style="font-size:.72rem;color:#b13a2c;margin-top:6px">Hay ' + k.sueltos.length + ' pago(s) de meses sin liquidación todavía (se repartieron según lo descontado en todo el año): '
+      + k.sueltos.map(function(pg) { return escAttr(periodoNombre(pg.periodo)) + ' ' + fm(pg.monto); }).join(" · ")
+      + '</div>';
+  }
+  if (k.previos.length) {
+    html += '<div style="font-size:.72rem;color:rgba(32,36,31,.55);margin-top:6px">Pagos de meses que ya están en el saldo inicial (no se vuelven a restar): '
+      + k.previos.map(function(pg) { return escAttr(periodoNombre(pg.periodo)) + ' ' + fm(pg.monto) + ' <a href="javascript:void(0)" onclick="fiibbEliminarPago(\'' + escAttr(pg.id) + '\')" style="color:#b13a2c">eliminar</a>'; }).join(" · ")
       + '</div>';
   }
 
   // ── Por profesional ──
-  var aps = Object.keys(k.porAp).sort(function(a, b) { return (k.porAp[b].desc - k.porAp[b].pag) - (k.porAp[a].desc - k.porAp[a].pag); });
+  var saldoAp = function(x) { return x.ini + x.desc - x.pag; };
+  var aps = Object.keys(k.porAp).sort(function(a, b) { return saldoAp(k.porAp[b]) - saldoAp(k.porAp[a]); });
   var nombre = function(a) { var d = DOCTORES.filter(function(x) { return x.apellido === a; })[0]; return d ? d.nombre : a; };
   var filasAp = aps.map(function(a) {
-    var x = k.porAp[a], s = x.desc - x.pag;
+    var x = k.porAp[a], s = saldoAp(x);
     return '<tr><td style="text-align:left;font-weight:600">' + escAttr(nombre(a)) + '</td>'
       + '<td>' + fm(x.fac) + '</td>'
-      + '<td>' + fm(x.desc) + '</td>'
-      + '<td>' + (x.pag ? '− ' + fm((x.pag)) : '—') + '</td>'
-      + '<td style="font-weight:700;color:#1f3a2e">' + fm((s)) + '</td>'
-      + '<td>' + (saldoCalc ? (s / saldoCalc * 100).toFixed(1).replace(".", ",") + '%' : '—') + '</td></tr>';
+      + '<td>' + (T.descAntes ? (x.descAntes / T.descAntes * 100).toFixed(2).replace(".", ",") + '%' : '—') + '</td>'
+      + '<td>' + fm(x.ini) + '</td>'
+      + '<td>' + (x.desc ? '+ ' + fm(x.desc) : '—') + '</td>'
+      + '<td>' + (x.pag ? '− ' + fm(x.pag) : '—') + '</td>'
+      + '<td style="font-weight:700;color:#1f3a2e">' + fm(s) + '</td></tr>';
   }).join("");
-  window._fiibbTexto = ["Profesional\tFacturación\tDescontado\tPagado\tSaldo"].concat(aps.map(function(a) {
+  window._fiibbTexto = ["Profesional\tFacturación\t% \tSaldo inicial\tDescontado\tPagado\tSaldo"].concat(aps.map(function(a) {
     var x = k.porAp[a];
-    return nombre(a) + '\t' + numParaPegar(x.fac) + '\t' + numParaPegar(x.desc) + '\t' + numParaPegar(x.pag) + '\t' + numParaPegar(x.desc - x.pag);
+    return nombre(a) + '\t' + numParaPegar(x.fac) + '\t' + (T.descAntes ? (x.descAntes / T.descAntes * 100).toFixed(2).replace(".", ",") : "") + '\t' + numParaPegar(x.ini) + '\t' + numParaPegar(x.desc) + '\t' + numParaPegar(x.pag) + '\t' + numParaPegar(saldoAp(x));
   })).join("\n");
   html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:20px">'
     +   '<div class="adm-sec-title" style="margin:0">Fondo de cada profesional</div>'
     +   '<button class="cpsm-calc-btn" onclick="copiarTexto(window._fiibbTexto || \'\', this)">📋 Copiar tabla</button>'
     + '</div>'
-    + '<div class="adm-table-wrap" style="margin-top:8px"><table class="adm-table"><thead><tr><th style="text-align:left">Profesional</th><th>Facturación (Colón+OSDE)</th><th>Descontado</th><th>Pagado</th><th>Saldo</th><th>% del fondo</th></tr></thead><tbody>'
+    + '<div class="adm-table-wrap" style="margin-top:8px"><table class="adm-table"><thead><tr><th style="text-align:left">Profesional</th><th>Facturación ' + (primero ? primero.split(" ")[0] + '–' + iniMes.split(" ")[0] : 'hasta ' + iniMes) + '</th><th>% del saldo inicial</th><th>Saldo inicial</th><th>Descontado ' + desdeTxt + '</th><th>Pagado ' + desdeTxt + '</th><th>Saldo</th></tr></thead><tbody>'
     + filasAp
-    + '<tr style="border-top:2px solid rgba(32,36,31,.2);font-weight:700"><td style="text-align:left">TOTAL</td><td>' + fm(T.fac) + '</td><td>' + fm(T.desc) + '</td><td>' + (T.pag ? '− ' + fm(T.pag) : '—') + '</td><td style="color:#1f3a2e">' + fm(saldoCalc) + '</td><td>100%</td></tr>'
+    + '<tr style="border-top:2px solid rgba(32,36,31,.2);font-weight:700"><td style="text-align:left">TOTAL</td><td>' + fm(T.fac) + '</td><td>100%</td><td>' + fm(T.ini) + '</td><td>' + (T.desc ? '+ ' + fm(T.desc) : '—') + '</td><td>' + (T.pag ? '− ' + fm(T.pag) : '—') + '</td><td style="color:#1f3a2e">' + fm(saldoCalc) + '</td></tr>'
     + '</tbody></table></div>';
 
-  // ── Detalle profesional × mes ──
-  var thMeses = k.meses.map(function(p) { return '<th>' + escAttr(periodoInfo(p) ? periodoInfo(p).label : p) + '</th>'; }).join("");
-  var pagApMes = {};
-  k.pagos.forEach(function(x) {
-    Object.keys(x.reparto).forEach(function(a) {
-      var key = a + "|" + x.pago.periodo;
-      pagApMes[key] = (pagApMes[key] || 0) + x.reparto[a];
+  // ── Detalle profesional × mes (desde el punto de partida) ──
+  if (k.desp.length) {
+    var thMeses = k.desp.map(function(p) { return '<th>' + escAttr(periodoInfo(p) ? periodoInfo(p).label : p) + '</th>'; }).join("");
+    var pagApMes = {};
+    k.pagos.forEach(function(x) {
+      Object.keys(x.reparto).forEach(function(a) {
+        var key = a + "|" + x.pago.periodo;
+        pagApMes[key] = (pagApMes[key] || 0) + x.reparto[a];
+      });
     });
-  });
-  var filasDet = aps.map(function(a) {
-    return '<tr><td style="text-align:left;font-weight:600">' + escAttr(a) + '</td>' + k.meses.map(function(p) {
-      var d = k.cache[p].porAp[a] || 0, pg = pagApMes[a + "|" + p] || 0;
-      if (!d && !pg) return '<td style="color:rgba(32,36,31,.2)">—</td>';
-      return '<td><div>' + fm(d) + '</div>' + (pg ? '<div style="font-size:.68rem;color:#b13a2c">− ' + fm((pg)) + '</div>' : '') + '</td>';
-    }).join("") + '</tr>';
-  }).join("");
-  html += '<details style="margin-top:16px"><summary style="cursor:pointer;font-size:.8rem;font-weight:700;color:rgba(32,36,31,.65)">Ver detalle por mes de cada profesional</summary>'
-    + '<div style="font-size:.7rem;color:rgba(32,36,31,.5);margin:6px 2px">Arriba lo descontado ese mes; en rojo, la parte del pago de IIBB de ese mes que le tocó.</div>'
-    + '<div class="adm-table-wrap"><table class="adm-table" style="min-width:700px"><thead><tr><th style="text-align:left">Profesional</th>' + thMeses + '</tr></thead><tbody>' + filasDet + '</tbody></table></div>'
-    + '</details>';
+    var filasDet = aps.map(function(a) {
+      return '<tr><td style="text-align:left;font-weight:600">' + escAttr(a) + '</td><td>' + fm(k.porAp[a].ini) + '</td>' + k.desp.map(function(p) {
+        var d = k.cache[p].porAp[a] || 0, pg = pagApMes[a + "|" + p] || 0;
+        if (!d && !pg) return '<td style="color:rgba(32,36,31,.2)">—</td>';
+        return '<td><div>+ ' + fm(d) + '</div>' + (pg ? '<div style="font-size:.68rem;color:#b13a2c">− ' + fm(pg) + '</div>' : '') + '</td>';
+      }).join("") + '<td style="font-weight:700">' + fm(saldoAp(k.porAp[a])) + '</td></tr>';
+    }).join("");
+    html += '<details style="margin-top:16px"><summary style="cursor:pointer;font-size:.8rem;font-weight:700;color:rgba(32,36,31,.65)">Ver detalle por mes de cada profesional</summary>'
+      + '<div style="font-size:.7rem;color:rgba(32,36,31,.5);margin:6px 2px">Saldo inicial; después, cada mes lo descontado y en rojo la parte del pago de IIBB de ese mes que le tocó.</div>'
+      + '<div class="adm-table-wrap"><table class="adm-table" style="min-width:600px"><thead><tr><th style="text-align:left">Profesional</th><th>Inicial</th>' + thMeses + '<th>Saldo</th></tr></thead><tbody>' + filasDet + '</tbody></table></div>'
+      + '</details>';
+  }
 
   html += '</div>';
   cont.innerHTML = html;
   var sel = document.getElementById("fiibb-per");
   if (sel && listaPer.indexOf(perDef) !== -1) sel.value = perDef;
   fiibbPreview();
+}
+
+function fiibbGuardarInicio() {
+  var monto = fiibbNum((document.getElementById("fiibb-ini-monto") || {}).value);
+  var hasta = (document.getElementById("fiibb-ini-hasta") || {}).value;
+  var fecha = (document.getElementById("fiibb-ini-fecha") || {}).value || new Date().toISOString().slice(0, 10);
+  if (monto == null || !hasta) { alert("Cargá el saldo y el mes."); return; }
+  if (!confirm("¿Cambiar el punto de partida a " + fm(monto) + " (IIBB pagado hasta " + periodoNombre(hasta) + ")?\n\nSe vuelve a repartir entre los profesionales.")) return;
+  var o = fiibbCargar();
+  o.inicio = { monto: monto, hasta: hasta, fecha: fecha };
+  fiibbGuardar(o);
+  renderFondoIibb();
 }
 
 function fiibbLeerForm() {
@@ -332,6 +400,7 @@ function fiibbRegistrarPago() {
   if (!f.periodo) { if (st) st.textContent = "⚠ Elegí el mes que se paga."; return; }
   if (!(f.monto > 0)) { if (st) st.textContent = "⚠ Cargá un monto válido."; return; }
   var o = fiibbCargar();
+  if (!fiibbDespues(f.periodo, fiibbInicio(o)) && !confirm(periodoNombre(f.periodo) + " ya está incluido en el saldo inicial (" + fm(fiibbInicio(o).monto) + "). Si lo registrás queda anotado pero no se vuelve a restar.\n\n¿Registrarlo igual?")) return;
   var ya = o.pagos.filter(function(p) { return p.periodo === f.periodo; });
   var mismo = _fiibbPdf && _fiibbPdf.archivo ? o.pagos.filter(function(p) { return p.archivo === _fiibbPdf.archivo; })[0] : null;
   if (mismo && !confirm("Este VEP (" + _fiibbPdf.archivo + ") ya está registrado: " + periodoNombre(mismo.periodo) + " por " + fm(mismo.monto) + ".\n\n¿Registrarlo igual otra vez?")) return;
@@ -478,6 +547,11 @@ function fiibbEsVepIibb(nombre) {
 // ¿Ya hay un pago registrado con ese archivo?
 function fiibbPagoDeArchivo(nombre) {
   return fiibbCargar().pagos.filter(function(p) { return p.archivo && p.archivo === nombre; })[0] || null;
+}
+// ¿El VEP es de un mes que ya está en el saldo inicial? (por el nombre del archivo)
+function fiibbVepEnSaldoInicial(nombre) {
+  var per = fiibbAnalizarLineas([], nombre).periodo;
+  return !!per && !fiibbDespues(per, fiibbInicio());
 }
 // Baja el PDF del Buzón, abre Fondo IIBB y lo deja leído para registrar.
 async function fiibbDesdeBuzon(id, btn) {

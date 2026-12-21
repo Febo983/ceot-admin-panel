@@ -194,7 +194,9 @@ function bzHtmlDocs(v) {
         +   '<div style="font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzEsc(d.asunto) + ' · ' + bzFecha(d.fecha) + ' · ' + bzTam(d.bytes) + '</div>'
         + '</div>'
         + (typeof fiibbEsVepIibb === "function" && fiibbEsVepIibb(d.archivo)
-            ? (fiibbPagoDeArchivo(d.archivo)
+            ? (fiibbVepEnSaldoInicial(d.archivo)
+                ? '<span title="Ese mes ya está incluido en el saldo inicial del Fondo IIBB" style="font-size:.68rem;font-weight:700;color:rgba(32,36,31,.5);white-space:nowrap">✓ en saldo inicial</span>'
+              : fiibbPagoDeArchivo(d.archivo)
                 ? '<span title="Ya registrado en Liquidación → Fondo IIBB" style="font-size:.68rem;font-weight:700;color:#1a7a50;white-space:nowrap">✓ en Fondo IIBB</span>'
                 : '<button style="' + BZ_BTN + '" title="Cargar este pago en Liquidación → Fondo IIBB" onclick="fiibbDesdeBuzon(\'' + bzEsc(d.id) + '\', this)">→ Fondo IIBB</button>')
             : '')
