@@ -1229,7 +1229,8 @@ function renderMiPanel(doctor) {
     return fetch(url, { signal: ctrl.signal }).finally(function(){ clearTimeout(t); });
   }
 
-  // Casa 2067 — leído en vivo de la planilla (gc2067FetchSaldo, js/gastos-casa.js):
+  // Casa 2067 — desde el traspaso al panel (22/12/2026) sale del libro de
+  // Gastos Casa; antes, leído en vivo de la planilla (gc2067Saldo, js/gastos-casa.js):
   // toma la fila "Total" (columna G) de la pestaña "Gastos CASA 14 de julio
   // 2067", que Marcelo actualiza a mano.
   // NO se recalcula del libro local (gcCalcular) — ese libro puede no tener
@@ -1237,8 +1238,8 @@ function renderMiPanel(doctor) {
   // daba un número viejo. El endpoint CAJAS_ENDPOINT quedó descartado para
   // este dato (devolvía "casa2067":"CEM", texto en vez de número).
   var el2067 = document.getElementById('mp-saldo-2067');
-  if (el2067 && typeof gc2067FetchSaldo === 'function') {
-    gc2067FetchSaldo(function(saldo, err) {
+  if (el2067 && typeof gc2067Saldo === 'function') {
+    gc2067Saldo(function(saldo, err) {
       var elLive = document.getElementById('mp-saldo-2067');
       if (!elLive) return;
       if (saldo == null) {

@@ -65,6 +65,34 @@ function gc2067SaldoDeFilas(rows) {
   }
   return null;
 }
+// ── Traspaso de la obra al panel (pedido de Marcelo, 22/12/2026) ─────
+// Hasta el traspaso, el saldo "real" de Casa 2067 se leía de la fila Total de
+// la planilla y el libro se completaba con "Traer del Sheet". Desde el
+// traspaso (gcTraspaso) la obra se lleva SOLO en el panel: el saldo sale del
+// libro (gcCalcular) y la planilla queda como archivo, sin tocarla.
+// GC_K_TRASPASO = {fecha, saldoSheet, saldoPanel, ajuste} (sincronizado).
+var GC_K_TRASPASO = "ceot_gastos_casa_traspaso";
+function gcTraspasoLeer() {
+  try { var v = JSON.parse(localStorage.getItem(GC_K_TRASPASO) || "null"); return v && v.fecha ? v : null; } catch (e) { return null; }
+}
+// Saldo de Casa 2067 para el resto del panel: del libro si ya se pasó la obra
+// al panel; si no, de la planilla como siempre. Antes de decidir trae del
+// servidor la marca de traspaso y el libro (por si es otra PC), con un tope
+// de 5 s para no colgarse si no hay sesión.
+function gc2067Saldo(cb) {
+  var listo = false;
+  var decidir = function () {
+    if (listo) return; listo = true;
+    if (gcTraspasoLeer()) cb(gcCalcular().saldo, null, "panel");
+    else gc2067FetchSaldo(function (v, err) { cb(v, err, "sheet"); });
+  };
+  if (typeof syncPull !== "function") return decidir();
+  setTimeout(decidir, 5000);
+  syncPull(GC_K_TRASPASO, null, null, function () {
+    if (!gcTraspasoLeer()) return decidir();
+    syncPull(GC_K, null, null, decidir);
+  });
+}
 function gc2067FetchSaldo(cb) {
   var cbName = "__gc2067Cb" + (_gc2067CbSeq++);
   var done = false;
@@ -475,11 +503,13 @@ function renderGastosCasa() {
     _gcPulled = true;
     syncPull(GC_K, function () { if (document.getElementById("gcRoot")) renderGastosCasa(); });
     syncPull(GC_K_APORTES, function () { if (document.getElementById("gcRoot")) renderGastosCasa(); });
+    syncPull(GC_K_TRASPASO, function () { if (document.getElementById("gcRoot")) renderGastosCasa(); });
     // OJO: GC_K_CFG (apertura) a propósito no se sincroniza más — ver comentario en gcCalcular().
   }
 
   var c = gcCalcular();
   var ap = gcCalcularAportes();
+  var tras = gcTraspasoLeer();
   var cont = document.getElementById("adm-content");
   if (!cont) return;
 
@@ -546,7 +576,7 @@ function renderGastosCasa() {
   var agenda = gcAgendaProveedoresHtml();
 
   // —— pegar gastos pendientes → Sheet (directo, no pasa por el libro de acá) ——
-  var pegarSheet = gcPasteSheetHtml();
+  var pegarSheet = tras ? "" : gcPasteSheetHtml();
 
   // —— alta de movimiento ——
   var rubroOpts = GC_RUBROS.map(function (r) { return '<option value="' + gcEsc(r) + '">' + gcEsc(r) + '</option>'; }).join("");
@@ -580,7 +610,7 @@ function renderGastosCasa() {
   var rows = c.filas.filter(function (x) {
     if (_gcFiltroRubro) {
       if (_gcFiltroRubro === "Aporte de capital") { if (x.m.tipo !== "aporte") return false; }
-      else if ((x.m.rubro || "Otros") !== _gcFiltroRubro || x.m.tipo === "aporte") return false;
+      else if ((x.m.rubro || "Otros") !== _gcFiltroRubro || x.m.tipo !== "gasto") return false;
     }
     if (_gcFiltroTxt) {
       var hay = gcNorm(x.m.c + " " + x.m.d + " " + x.m.fac + " " + x.m.m).indexOf(gcNorm(_gcFiltroTxt)) !== -1;
@@ -594,7 +624,7 @@ function renderGastosCasa() {
       '<div class="adm-sec-title" style="margin:0">Libro de movimientos <span style="font-size:.7rem;font-weight:600;color:rgba(32,36,31,.4)">(' + c.n + ')</span></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
         '<input id="gcBuscar" value="' + gcEsc(_gcFiltroTxt) + '" placeholder="Buscar…" oninput="gcBuscar(this.value)" style="font-size:.72rem;padding:4px 10px;border:1px solid rgba(32,36,31,.2);border-radius:7px">' +
-        '<button class="gc-mini" onclick="gcTraerSheet()" title="Busca en la planilla los movimientos que todavía no están en el libro">⇣ Traer del Sheet</button>' +
+        (tras ? '' : '<button class="gc-mini" onclick="gcTraerSheet()" title="Busca en la planilla los movimientos que todavía no están en el libro">⇣ Traer del Sheet</button>') +
         '<button class="gc-mini" onclick="gcExportExcel()">⬇ Excel</button>' +
         '<button class="gc-mini" onclick="gcExportPDF()">⬇ PDF</button>' +
         '<button class="gc-mini" onclick="gcResetSeed()" title="Volver a la importación original">↺ Reset</button>' +
@@ -612,7 +642,13 @@ function renderGastosCasa() {
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
       '<div class="adm-sec-title" style="margin:0">🏠 Gastos Casa — 14 de Julio 2067</div>' +
     '</div>' +
-    '<div style="font-size:.68rem;color:rgba(32,36,31,.45);margin:2px 0 14px">Libro de la obra importado del Sheet. Desde acá se edita y se cargan los movimientos nuevos — el Sheet queda como respaldo.</div>' +
+    (tras
+      ? '<div style="font-size:.72rem;color:#1d6b62;background:rgba(29,107,98,.07);border:1px solid rgba(29,107,98,.25);border-radius:8px;padding:8px 10px;margin:6px 0 14px">✓ Desde el ' + gcFechaAR(tras.fecha.slice(0, 10)) + ' la obra se lleva <b>solo en el panel</b>: cargá acá cada gasto o aporte. El saldo sale de este libro (en Mi Panel también). La planilla quedó como archivo, no hace falta tocarla más.</div>'
+      : '<div style="font-size:.68rem;color:rgba(32,36,31,.45);margin:2px 0 10px">Libro de la obra importado del Sheet. Desde acá se edita y se cargan los movimientos nuevos — el Sheet queda como respaldo.</div>' +
+        '<div style="border:2px solid #1c2b3a;border-radius:10px;padding:10px 12px;margin:0 0 14px;background:#fffaf1;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+          '<div style="flex:1;min-width:220px;font-size:.78rem"><b>Pasar la obra al panel.</b> Hoy los movimientos se cargan en la planilla y acá. Con este paso se traen los que falten, se comparan los saldos y desde ese momento se carga solo acá.</div>' +
+          '<button class="cpsm-calc-btn" style="background:#1f3a2e;color:#fff" onclick="gcTraspasoIniciar()">Empezar →</button>' +
+        '</div><div id="gcTraspasoWrap"></div>') +
     kpis + graf + tablaAportes + agenda + pegarSheet + alta + libro +
     '</div>';
 
@@ -629,19 +665,19 @@ function gcKpi(lbl, val, sub, col) {
 function gcFilaHtml(x) {
   var m = x.m;
   var id = m.id;
-  var esAporte = m.tipo === "aporte";
+  var esAporte = m.tipo === "aporte", esAjuste = m.tipo === "ajuste";
   var rubroOpts = GC_RUBROS.concat(esAporte ? ["Aporte de capital"] : []).map(function (r) {
     return '<option value="' + gcEsc(r) + '"' + ((m.rubro || "Otros") === r ? " selected" : "") + '>' + gcEsc(r) + '</option>';
   }).join("");
   var ap = gcAportesLeer();
-  var socioCell = esAporte
+  var socioCell = esAjuste ? '<span style="font-size:.66rem;color:rgba(32,36,31,.55)">Ajuste de cierre</span>' : esAporte
     ? '<select onchange="gcSet(\'' + id + '\',\'socio\',this.value)" style="font-size:.66rem">' +
         '<option value="">—</option>' +
         ap.map(function (s) { return '<option value="' + s.k + '"' + (m.socio === s.k ? " selected" : "") + '>' + gcEsc(s.k) + '</option>'; }).join("") +
       '</select>'
     : '<select onchange="gcSet(\'' + id + '\',\'rubro\',this.value)" style="font-size:.66rem">' + rubroOpts + '</select>';
-  var impCol = esAporte ? "#16a34a" : "#b13a2c";
-  var signo = esAporte ? "+" : "−";
+  var impCol = esAjuste ? "rgba(32,36,31,.55)" : esAporte ? "#16a34a" : "#b13a2c";
+  var signo = esAjuste ? "±" : esAporte ? "+" : "−";
   var saldoCol = x.saldo < 0 ? "#b13a2c" : "rgba(32,36,31,.85)";
   var saldoRef = (m.sSheet != null && Math.abs(m.sSheet - x.saldo) > 1000)
     ? '<div style="font-size:.6rem;color:rgba(32,36,31,.35);font-weight:400" title="Saldo Actual que tenía esta fila en el Sheet">pl. ' + gcFmt(m.sSheet) + '</div>' : '';
@@ -934,6 +970,106 @@ function gcTraerConfirmar() {
   if (w) w.innerHTML = '<div style="font-size:.74rem;padding:8px 0;color:#16a34a">✓ ' + n + ' movimiento(s) sumados al libro.</div>';
 }
 
+// ── Traspaso guiado (ver GC_K_TRASPASO arriba) ───────────────────────
+// 1) Lee la planilla: movimientos que faltan en el libro (misma regla que
+//    "Traer del Sheet") y el saldo de la fila Total. 2) Muestra el saldo del
+//    panel (con lo que falta sumado) al lado del de la planilla. 3) Si no
+//    coinciden, ofrece un "ajuste de cierre" por la diferencia (fila tipo
+//    "ajuste", con signo, que no cuenta como gasto ni aporte). Nada se guarda
+//    hasta "Pasar al panel".
+var _gcTraspaso = null;
+function gcTraspasoIniciar() {
+  var wrap = document.getElementById("gcTraspasoWrap");
+  if (!wrap) return;
+  wrap.innerHTML = '<div style="font-size:.74rem;padding:8px 0">Leyendo la planilla…</div>';
+  var url = "https://docs.google.com/spreadsheets/d/" + GC2067_SHEET_ID + "/gviz/tq?tqx=out:csv&headers=0&gid=" + GC2067_GID;
+  fetch(url).then(function (r) { return r.text(); }).then(function (texto) {
+    var saldoSheet = gcSaldoDeCsv(texto);
+    if (saldoSheet == null) throw new Error("no encontré la fila Total (columna G) al final de la pestaña");
+    var sheet = gcSheetFilasCsv(texto).filter(function (x) { return x.f >= GC_TRAER_DESDE; });
+    var usados = {};
+    gcLeer().forEach(function (x) { var k = x.f + "|" + Math.round(x.imp); usados[k] = (usados[k] || 0) + 1; });
+    var faltan = sheet.filter(function (x) {
+      var k = x.f + "|" + Math.round(x.imp);
+      if (usados[k]) { usados[k]--; return false; }
+      return true;
+    }).map(function (x) {
+      var auto = x.tipo === "gasto" && typeof gcAutocompletar === "function" ? gcAutocompletar(x.c) : null;
+      return { id: gcUID(), f: x.f, c: x.c, m: x.m ? x.m.charAt(0).toUpperCase() + x.m.slice(1) : "Transferencia", d: "", fac: "",
+        imp: x.imp, mon: "ARS", tipo: x.tipo, socio: x.tipo === "aporte" ? gcSocioDeConcepto(x.c) : "",
+        rubro: x.tipo === "aporte" ? "Aporte de capital" : ((auto && auto.rubro) || "Otros"), sSheet: null, hist: false };
+    });
+    var saldoPanel = gcCalcular().saldo;
+    faltan.forEach(function (x) { saldoPanel += x.tipo === "gasto" ? -gcNum(x.imp) : gcNum(x.imp); });
+    var dif = Math.round((saldoSheet - saldoPanel) * 100) / 100;
+    _gcTraspaso = { faltan: faltan, saldoSheet: saldoSheet, saldoPanel: saldoPanel, dif: dif };
+    var fila = function (l, v, b) { return '<tr><td>' + l + '</td><td style="text-align:right;' + (b ? 'font-weight:800' : '') + '">' + v + '</td></tr>'; };
+    wrap.innerHTML = '<div style="border:2px solid #1c2b3a;border-radius:10px;padding:12px;margin:0 0 14px;background:#fff">' +
+      '<div style="font-weight:800;font-size:.85rem;margin-bottom:8px">Antes de pasar la obra al panel</div>' +
+      (faltan.length
+        ? '<div style="font-size:.74rem;margin-bottom:6px">Se van a sumar al libro <b>' + faltan.length + ' movimiento(s)</b> que están en la planilla y no acá:</div>' +
+          '<div class="adm-table-wrap" style="max-height:220px;overflow:auto"><table class="adm-table"><tbody>' +
+          faltan.map(function (x) { return '<tr><td>' + gcFechaAR(x.f) + '</td><td style="text-align:left">' + gcEsc(x.c) + '</td><td style="text-align:right;color:' + (x.tipo === "aporte" ? "#1d6b62" : "#b13a2c") + '">' + (x.tipo === "aporte" ? "+ " : "− ") + gcFmt(x.imp) + '</td></tr>'; }).join("") +
+          '</tbody></table></div>'
+        : '<div style="font-size:.74rem;margin-bottom:6px;color:#16a34a">✓ El libro ya tiene todos los movimientos de la planilla.</div>') +
+      '<table class="adm-table" style="max-width:460px;margin-top:10px"><tbody>' +
+        fila('Saldo según la planilla (fila Total)', gcFmt(saldoSheet), true) +
+        fila('Saldo según el panel' + (faltan.length ? ' (con lo que falta)' : ''), gcFmt(saldoPanel), true) +
+        fila('Diferencia', Math.abs(dif) < 1 ? '<span style="color:#16a34a">coinciden ✓</span>' : '<span style="color:#b13a2c">' + gcFmt(dif) + '</span>') +
+      '</tbody></table>' +
+      (Math.abs(dif) < 1 ? '' :
+        '<div style="font-size:.72rem;margin:8px 0;line-height:1.5">No coinciden. Puede ser por correcciones que se hicieron a mano en la planilla sin cargarlas como fila. ' +
+        '<label style="display:block;margin-top:6px;font-weight:700;cursor:pointer"><input type="checkbox" id="gcTrasAjuste" onchange="document.getElementById(\'gcTrasOk\').disabled=!this.checked"> Agregar un ajuste de cierre por ' + gcFmt(dif) + ' para que el panel arranque con el mismo saldo que la planilla (' + gcFmt(saldoSheet) + ')</label>' +
+        '<span style="color:rgba(32,36,31,.55)">Para pasar la obra con saldos distintos hay que tildar el ajuste. Si la diferencia te parece grande o no sabés de dónde sale, mejor cancelá y revisalo antes: no se guarda nada.</span></div>') +
+      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><style>#gcTrasOk:disabled{opacity:.35;cursor:not-allowed}</style><button class="cpsm-calc-btn" id="gcTrasOk" style="background:#1f3a2e;color:#fff"' + (Math.abs(dif) < 1 ? '' : ' disabled') + ' onclick="gcTraspasoConfirmar()">✓ Pasar la obra al panel</button>' +
+      '<button class="cpsm-calc-btn" onclick="document.getElementById(\'gcTraspasoWrap\').innerHTML=\'\'">Cancelar</button></div></div>';
+  }).catch(function (e) {
+    wrap.innerHTML = '<div style="font-size:.74rem;padding:8px 0;color:#b13a2c">✗ No se pudo leer la planilla: ' + gcEsc(e.message) + '. Probá de nuevo en un rato; no se cambió nada.</div>';
+  });
+}
+// Fila Total del CSV: la última con importe en G y sin fecha ni concepto.
+function gcSaldoDeCsv(texto) {
+  var lineas = texto.split(/\r?\n/), out = null;
+  lineas.forEach(function (l) {
+    var cel = gcSheetCeldasCsv(l);
+    var g = (cel[GC2067_COL_IMPORTE] || "").trim();
+    if (!g) return;
+    var rot = ((cel[0] || "") + (cel[1] || "")).trim();
+    if (rot && !/saldo|total/i.test(rot)) return;
+    var n = gcNum(g);
+    if (!isNaN(n)) out = n;
+  });
+  return out;
+}
+function gcSheetCeldasCsv(linea) {
+  var cel = [], cur = "", q = false;
+  for (var i = 0; i < linea.length; i++) {
+    var ch = linea[i];
+    if (q) { if (ch === '"' && linea[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"') q = true; else if (ch === ",") { cel.push(cur); cur = ""; } else cur += ch;
+  }
+  cel.push(cur);
+  return cel;
+}
+function gcTraspasoConfirmar() {
+  var t = _gcTraspaso;
+  if (!t) return;
+  var arr = gcLeer().concat(t.faltan);
+  var chk = document.getElementById("gcTrasAjuste");
+  var ajuste = Math.abs(t.dif) >= 1 && chk && chk.checked ? t.dif : 0;
+  var hoy = new Date();
+  var hoyIso = hoy.getFullYear() + "-" + ("0" + (hoy.getMonth() + 1)).slice(-2) + "-" + ("0" + hoy.getDate()).slice(-2);
+  if (ajuste) arr.push({ id: gcUID(), f: hoyIso, c: "Ajuste de cierre al pasar la obra al panel (diferencia con la planilla)", m: "—", d: "", fac: "",
+    imp: ajuste, mon: "ARS", tipo: "ajuste", socio: "", rubro: "Otros", sSheet: t.saldoSheet, hist: false });
+  gcGuardar(arr);
+  try {
+    localStorage.setItem(GC_K_TRASPASO, JSON.stringify({ fecha: new Date().toISOString(), saldoSheet: t.saldoSheet, saldoPanel: t.saldoPanel, ajuste: ajuste, sumados: t.faltan.length }));
+    if (typeof syncPush === "function") syncPush(GC_K_TRASPASO);
+  } catch (e) {}
+  _gcTraspaso = null;
+  renderGastosCasa();
+}
+
 // ── mutaciones: libro de movimientos ────────────────────────────────
 function gcSet(id, campo, val) {
   var arr = gcLeer();
@@ -1055,7 +1191,7 @@ function gcExportExcel() {
   var mov = [["Fecha", "Concepto", "Tipo", "Socio", "Rubro", "Método", "Alias/CBU", "Factura", "Moneda", "Importe", "Saldo (recalculado)", "Saldo planilla (referencia)"]];
   c.filas.forEach(function (x) {
     var m = x.m;
-    mov.push([gcFechaAR(m.f), m.c, m.tipo, m.socio || "", m.rubro || "", m.m || "", m.d || "", m.fac || "", m.mon || "ARS", gcNum(m.imp) * (m.tipo === "aporte" ? 1 : -1), Math.round(x.saldo), m.sSheet != null ? Math.round(m.sSheet) : ""]);
+    mov.push([gcFechaAR(m.f), m.c, m.tipo, m.socio || "", m.rubro || "", m.m || "", m.d || "", m.fac || "", m.mon || "ARS", gcNum(m.imp) * (m.tipo === "gasto" ? -1 : 1), Math.round(x.saldo), m.sSheet != null ? Math.round(m.sSheet) : ""]);
   });
   mov.push([]);
   mov.push(["", "", "", "", "", "", "", "Apertura (" + gcFechaAR(GC_APERTURA_FECHA) + ")", c.apertura]);
@@ -1150,11 +1286,11 @@ function gcExportPDF() {
     var m = x.m;
     doc.text(gcFechaAR(m.f), cF, y);
     doc.text(doc.splitTextToSize(m.c || "", 72)[0], cC, y);
-    doc.text((m.tipo === "aporte" ? "Aporte" : (m.rubro || "")), cR, y);
+    doc.text((m.tipo === "aporte" ? "Aporte" : m.tipo === "ajuste" ? "Ajuste de cierre" : (m.rubro || "")), cR, y);
     doc.text(doc.splitTextToSize(m.d || "", 52)[0], cD, y);
     doc.text(doc.splitTextToSize(m.fac || "", 46)[0], cFac, y);
     doc.setTextColor(m.tipo === "aporte" ? 22 : 177, m.tipo === "aporte" ? 163 : 58, m.tipo === "aporte" ? 74 : 44);
-    doc.text((m.tipo === "aporte" ? "+ " : "− ") + (m.mon === "USD" ? "US$" + gcNum(m.imp).toLocaleString("es-AR") : gcFmtPDF(gcNum(m.imp))), cImp, y, { align: "right" });
+    doc.text((m.tipo === "aporte" || (m.tipo === "ajuste" && gcNum(m.imp) >= 0) ? "+ " : "− ") + (m.mon === "USD" ? "US$" + gcNum(m.imp).toLocaleString("es-AR") : gcFmtPDF(Math.abs(gcNum(m.imp)))), cImp, y, { align: "right" });
     doc.setTextColor(0, 0, 0);
     doc.text(gcFmtPDF(x.saldo), cSal, y, { align: "right" });
     y += 4.3;

@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-22-horarios-consultorios",
+  "version": "2026-12-22-obra-al-panel",
   "generado": "2026-12-22",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -373,7 +373,7 @@
     {
       "ruta": "js/portal-render.js",
       "rol": "Render del portal profesional + cálculos compartidos (calcularNetoLocal, calcularDetalleChequesProfesional, calcularSueldoDirector).",
-      "lineas": 1418
+      "lineas": 1419
     },
     {
       "ruta": "js/importar-liquidacion.js",
@@ -392,8 +392,8 @@
     },
     {
       "ruta": "js/gastos-casa.js",
-      "rol": "Gastos Casa: aportes de capital y gastos de la obra 14 de Julio.",
-      "lineas": 1138
+      "rol": "Gastos Casa: aportes de capital y gastos de la obra 14 de Julio. Desde el traspaso guiado al panel (22/12/2026, ceot_gastos_casa_traspaso) la obra se lleva solo en el panel y el saldo de Casa 2067 sale del libro (gc2067Saldo); antes, de la fila Total de la planilla.",
+      "lineas": 1274
     },
     {
       "ruta": "js/gastos-pagos.js",
