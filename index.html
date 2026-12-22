@@ -9,14 +9,16 @@
 <meta http-equiv="Expires" content="0">
 <title>CEOT — Portal Profesionales</title>
 <script>
-// Modo oscuro automático según horario (20:00–06:59). Se decide acá arriba,
-// antes de que el CSS pinte nada, para que no se vea un flash del tema claro
-// antes de pasar al oscuro.
-(function () {
-  var h = new Date().getHours();
-  var oscuro = h >= 20 || h < 7;
-  document.documentElement.setAttribute("data-theme", oscuro ? "dark" : "light");
-})();
+// Tema del login y del Portal Profesionales: "boceto" (dibujo de línea) todo
+// el día. Hasta el 20/12/2026 pasaba al oscuro de 20:00 a 06:59; se quitó a
+// pedido y el CSS oscuro del portal queda sin usar. Se decide acá arriba,
+// antes de que el CSS pinte nada, para que no se vea un flash de otro tema.
+// Boceto usa el CSS claro y lo pisa: ningún js compara data-theme con
+// "light", solo con "dark".
+function temaPortalPorHora() {
+  return "boceto";
+}
+document.documentElement.setAttribute("data-theme", temaPortalPorHora());
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -1146,6 +1148,9 @@ body {
   font-weight: 800; color: #20241f; background: rgba(32,36,31,.08);
   border-top: 1px solid rgba(32,36,31,.3); border-bottom: none;
 }
+.adm-table.aporte-reg-table { font-size: 0.68rem; }
+.adm-table.aporte-reg-table th, .adm-table.aporte-reg-table td { padding: 6px 5px; }
+.adm-table.aporte-reg-table th { letter-spacing: 0; }
 .adm-neg { color: #b13a2c !important; }
 .adm-pos { color: #16a34a !important; }
 .adm-neto { color: #20241f !important; font-weight: 800 !important; }
@@ -1279,6 +1284,37 @@ body {
 .imp-mes-aviso { font-size: .7rem; line-height: 1.45; color: #1f3a2e; background: rgba(29,107,98,.08); border-left: 3px solid #1d6b62; border-radius: 0 4px 4px 0; padding: 7px 10px; margin-top: 6px; }
 .imp-details > summary { cursor: pointer; font-size: .63rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: rgba(32,36,31,.5); }
 .imp-details[open] > summary { margin-bottom: 8px; }
+/* Importador en 3 pasos (js/importador-pasos.js) */
+.imp-meses-otros { margin: -2px 0 12px; }
+.imp-meses-otros > summary { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: .68rem; color: #1f3a2e; text-decoration: underline; }
+.imp-pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 14px; }
+.imp-paso-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(32,36,31,.15); background: rgba(32,36,31,.03); color: #20241f; font-family: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; min-width: 0; }
+.imp-paso-btn b { display: inline-block; width: 17px; height: 17px; line-height: 17px; text-align: center; border-radius: 50%; background: rgba(32,36,31,.12); font-size: .66rem; margin-right: 3px; }
+.imp-paso-btn small { font-size: .62rem; font-weight: 500; color: rgba(32,36,31,.55); line-height: 1.25; }
+.imp-paso-btn.imp-paso-act { border-color: #1f3a2e; background: #1f3a2e; color: #fff; }
+.imp-paso-btn.imp-paso-act b { background: rgba(255,255,255,.22); }
+.imp-paso-btn.imp-paso-act small { color: rgba(255,255,255,.75); }
+.imp-paso-btn.imp-paso-ok:not(.imp-paso-act) b { background: #16a34a; color: #fff; }
+.imp-paso-vacio { font-size: .76rem; color: rgba(32,36,31,.55); background: rgba(32,36,31,.04); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.imp-drop { border: 2px dashed rgba(31,58,46,.35); border-radius: 10px; background: rgba(29,107,98,.05); padding: 16px 12px; text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.imp-drop:hover, .imp-drop:focus, .imp-drop.imp-drop-sobre { background: rgba(29,107,98,.12); border-color: #1d6b62; outline: none; }
+.imp-drop-t { font-weight: 800; font-size: .88rem; color: #1f3a2e; }
+.imp-drop-s { font-size: .68rem; color: rgba(32,36,31,.55); margin-top: 3px; line-height: 1.4; }
+.imp-drop-lista { margin: 8px 0 10px; }
+.imp-drop-fila { display: flex; gap: 8px; align-items: baseline; font-size: .74rem; padding: 4px 2px; border-bottom: 1px solid rgba(32,36,31,.07); }
+.imp-drop-fila:last-child { border-bottom: none; }
+.imp-drop-ic { width: 16px; flex-shrink: 0; text-align: center; font-weight: 800; }
+.imp-drop-ok .imp-drop-ic { color: #16a34a; }
+.imp-drop-falta .imp-drop-ic { color: #b13a2c; }
+.imp-drop-opc { color: rgba(32,36,31,.5); }
+.imp-drop-q { font-weight: 700; min-width: 92px; flex-shrink: 0; }
+.imp-drop-det { color: rgba(32,36,31,.6); min-width: 0; overflow-wrap: anywhere; }
+.imp-drop-det a { color: #1f3a2e; font-weight: 600; }
+.imp-drop-aviso { color: #b13a2c; font-weight: 700; }
+.imp-btn-sig { margin-top: 14px; }
+.imp-gd-link { text-align: center; font-size: .7rem; margin-top: 14px; }
+.imp-gd-link a { color: rgba(32,36,31,.6); text-decoration: underline; }
+.imp-volver { background: none; border: none; padding: 0 0 10px; font-family: inherit; font-size: .74rem; font-weight: 700; color: #1f3a2e; cursor: pointer; }
 
 /* ═══════════════════════════════════════════
    ESTILO: COMPROBANTE OFICIAL
@@ -1808,6 +1844,20 @@ tr:hover .tf-add { opacity:1; }
 .adm-header .btn-refresh { width:30px; height:30px; padding:0; border-radius:50%; font-size:1rem; display:flex; align-items:center; justify-content:center; }
 .adm-header .btn-importar:hover, .adm-header .btn-logout:hover, .adm-header .btn-refresh:hover { background:#f5c542; opacity:1; }
 .adm-header #adminLogoutBtn { background:#ef6fa2; }
+/* Importar y Actualizar más visibles (pedido de Marcelo, 15/12/2026: "no logro
+   que actualice… ¿los podemos hacer un poco más visibles?"). Actualizar ahora
+   también trae la versión nueva del panel si hay una publicada. */
+.adm-header #btnImportar, .adm-header #adminRefreshBtn { font-size:.86rem; padding:7px 16px; border-radius:18px; box-shadow:0 3px 0 #0f1c28; display:inline-flex; align-items:center; gap:6px; width:auto; height:auto; line-height:1.2; transition:transform .08s, box-shadow .08s, background .15s; }
+.adm-header #btnImportar { background:#f5c542; color:#0f1c28; }
+.adm-header #btnImportar:hover { background:#ffd65c; }
+.adm-header #adminRefreshBtn { background:#1f3a2e; color:#fff; }
+.adm-header #adminRefreshBtn:hover { background:#2d5442; }
+.adm-header #btnImportar:active, .adm-header #adminRefreshBtn:active { transform:translateY(2px); box-shadow:0 1px 0 #0f1c28; }
+.adm-header #adminRefreshBtn:disabled { opacity:.75; cursor:default; }
+.adm-header #adminRefreshBtn.hay-version { background:#b13a2c; animation:admVersionPulso 1.4s infinite; }
+@keyframes admVersionPulso { 0%,100% { box-shadow:0 3px 0 #0f1c28, 0 0 0 0 rgba(177,58,44,.55); } 50% { box-shadow:0 3px 0 #0f1c28, 0 0 0 7px rgba(177,58,44,0); } }
+@media (prefers-reduced-motion: reduce) { .adm-header #adminRefreshBtn.hay-version { animation:none; } }
+@media (max-width: 600px) { .adm-header #btnImportar, .adm-header #adminRefreshBtn { font-size:.78rem; padding:6px 11px; } }
 .adm-header #adminLogoutBtn:hover { background:#f48cb6; }
 /* ═══════════════════════════════════════════
    MÓDULOS POR DENTRO — mismo lenguaje que el Inicio y la barra de arriba:
@@ -1834,6 +1884,80 @@ tr:hover .tf-add { opacity:1; }
 /* Mes de hoy en las pestañas: un punto rosa, esté o no activa (ver admMarcarMesHoy) */
 #adminView .adm-tab[data-hoy] { color:#0f1c28; font-weight:800; }
 #adminView .adm-tab[data-hoy]::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#ef6fa2; border:1.5px solid #0f1c28; margin-right:5px; vertical-align:1px; }
+/* ═══════════════════════════════════════════
+   FONDOS ESTILO MAC — botón 🖼️ del encabezado (ver ADM_FONDOS en admin-home.js)
+   body[data-fondo] = retro | ondas | aurora | medanos; body.fondo-mac en los
+   tres últimos. En el Inicio el dibujo es el canvas; en las demás pantallas
+   cambia el papel y los bloques pasan de crema con borde marino a vidrio.
+   Con modo oscuro manda el fondo carbón (por eso el :not).
+   ═══════════════════════════════════════════ */
+body[data-fondo="ondas"]:not(.adm-dark-invert) #adminView   { background:linear-gradient(135deg,#f3eefb,#fbefe9) fixed; }
+body[data-fondo="aurora"]:not(.adm-dark-invert) #adminView  { background:linear-gradient(135deg,#e8f4f3,#eceefb) fixed; }
+body[data-fondo="medanos"]:not(.adm-dark-invert) #adminView { background:linear-gradient(135deg,#f6efe6,#eef1f6) fixed; }
+/* La hoja de contenido (.adm-card) y la tira de pestañas eran crema opaco:
+   en los fondos Mac se vuelven transparentes para que se vea el papel. */
+body.fondo-mac:not(.adm-dark-invert) .adm-card { background:transparent; border-color:transparent; }
+body.fondo-mac:not(.adm-dark-invert) .adm-body { background:transparent; }
+body.fondo-mac:not(.adm-dark-invert) .adm-tabs { background:transparent; }
+/* Encabezado en vidrio */
+body.fondo-mac .adm-header { background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.8); box-shadow:0 8px 24px rgba(40,30,80,.08);
+  -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); }
+body.fondo-mac .adm-header .ph-seal { border:1px solid rgba(15,28,40,.2); }
+body.fondo-mac .adm-header .adm-theme-btn,
+body.fondo-mac .adm-header .btn-importar, body.fondo-mac .adm-header .btn-refresh, body.fondo-mac .adm-header .btn-logout { border:1px solid rgba(15,28,40,.16); background:rgba(255,255,255,.7); }
+body.fondo-mac .adm-header #adminLogoutBtn { background:#ef6fa2; border-color:transparent; }
+/* Pantallas por dentro: tarjetas y botones en vidrio, líneas finas */
+body.fondo-mac #adminView .adm-tabs { border-bottom:1px solid rgba(15,28,40,.14); }
+body.fondo-mac #adminView .adm-tab.adm-tab-act { background:rgba(255,255,255,.75); }
+body.fondo-mac #adminView .adm-tab[data-hoy]::before { border:0; }
+body.fondo-mac #adm-content .adm-sec-title { border-bottom:1px solid rgba(15,28,40,.14); }
+body.fondo-mac #adm-content .adm-sec-title::before { border:0; border-radius:50%; }
+body.fondo-mac #adm-content .sd-acc,
+body.fondo-mac #adm-content .deb-stat, body.fondo-mac #adm-content .adm-kpi { background:rgba(255,255,255,.72); border:1px solid rgba(15,28,40,.1); border-radius:14px; box-shadow:0 6px 18px rgba(40,30,80,.06); }
+body.fondo-mac #adm-content .sd-acc[open] > .sd-acc-head { border-bottom:1px solid rgba(15,28,40,.08); }
+body.fondo-mac #adm-content .adm-table-wrap { border:1px solid rgba(15,28,40,.12); }
+body.fondo-mac #adm-content .deb-btn, body.fondo-mac #adm-content .cpsm-calc-btn { border:1px solid rgba(15,28,40,.16); box-shadow:0 2px 6px rgba(40,30,80,.08); }
+body.fondo-mac #adm-content .deb-btn { background:rgba(255,255,255,.8); }
+body.fondo-mac #adm-content .deb-btn:hover, body.fondo-mac #adm-content .cpsm-calc-btn:hover { box-shadow:0 4px 12px rgba(40,30,80,.12); }
+body.fondo-mac #adm-content .deb-btn:active, body.fondo-mac #adm-content .cpsm-calc-btn:active { box-shadow:0 1px 3px rgba(40,30,80,.1); }
+body.fondo-mac #adm-content .deb-btn-pri { border-color:rgba(15,28,40,.16) !important; }
+/* Inicio: canvas suave (no pixelado), sin piso de ladrillos, títulos blancos sobre el dibujo */
+.adm-home-retro-wrap.fondo-mac { background:transparent; padding-bottom:16px; }
+.adm-home-retro-wrap.fondo-mac #admHomeBg { image-rendering:auto; }
+.adm-home-retro-wrap.fondo-mac .adm-home-ground { display:none; }
+.adm-home-retro-wrap.fondo-mac .adm-home-sky-txt:not(.adm-home-pie),
+.adm-home-retro-wrap.fondo-mac .adm-home-sky-txt:not(.adm-home-pie) span { color:#fff !important; text-shadow:0 1px 8px rgba(0,0,0,.35); }
+.adm-home-retro-wrap.fondo-mac .adm-home-pie { text-shadow:none; }
+/* Inicio: bloques en vidrio esmerilado. Los estilos de los bloques vienen
+   inline desde admin-home.js, por eso el !important. */
+.fondo-mac .adm-home-hud,
+.fondo-mac .adm-home-tile-retro,
+.fondo-mac #admHomeFill,
+.fondo-mac .adm-home-search,
+.fondo-mac #admHomeChips > span {
+  background:rgba(255,255,255,.62) !important; border:1px solid rgba(255,255,255,.75) !important;
+  box-shadow:0 8px 24px rgba(20,10,50,.10) !important;
+  -webkit-backdrop-filter:blur(22px) saturate(1.6); backdrop-filter:blur(22px) saturate(1.6);
+}
+.fondo-mac .adm-home-tile-retro { border-radius:14px !important; }
+.fondo-mac .adm-home-tile-retro:hover { background:rgba(255,255,255,.82) !important; box-shadow:0 12px 28px rgba(20,10,50,.14) !important; }
+.fondo-mac #admHomeChips > span[style*="#ef6fa2"] { background:rgba(255,255,255,.95) !important; color:#1d1d1f !important; }
+.fondo-mac .adm-home-hud-cell { border-right-style:solid; border-color:rgba(15,28,40,.08); }
+.fondo-mac .adm-home-hud-c { border-width:1px; border-color:rgba(15,28,40,.25); }
+/* El resto de los bordes marinos y sombras duras del Inicio (íconos, etiquetas de sección, botones) */
+.fondo-mac [style*="border:2px solid #0f1c28"], .fondo-mac [style*="border:1.5px solid #0f1c28"] { border-color:rgba(15,28,40,.14) !important; }
+.fondo-mac [style*="box-shadow:0 3px 0 #0f1c28"] { box-shadow:0 6px 18px rgba(20,10,50,.10) !important; }
+/* Aviso "Fondo: …" al tocar el botón */
+#admFondoAviso { position:fixed; left:50%; top:70px; z-index:var(--z-modal-top); transform:translate(-50%,-8px); opacity:0; pointer-events:none;
+  padding:7px 16px; border-radius:20px; background:rgba(28,28,30,.82); color:#fff; font-size:.8rem; font-weight:700;
+  font-family:ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition:opacity .25s ease, transform .25s ease; }
+#admFondoAviso.on { opacity:1; transform:translate(-50%,0); }
+/* Modo oscuro + fondo Mac: el panel entero va invertido por filtro; el dibujo
+   se contra-invierte (y se oscurece) para que conserve sus colores, y los
+   títulos van oscuros para que el filtro los muestre claros. */
+body.adm-dark-invert .adm-home-retro-wrap.fondo-mac #admHomeBg { filter:brightness(.6) invert(1) hue-rotate(180deg); }
+body.adm-dark-invert .adm-home-retro-wrap.fondo-mac .adm-home-sky-txt:not(.adm-home-pie),
+body.adm-dark-invert .adm-home-retro-wrap.fondo-mac .adm-home-sky-txt:not(.adm-home-pie) span { color:#111 !important; text-shadow:0 1px 8px rgba(255,255,255,.4); }
 /* ═══════════════════════════════════════════
    MODO OSCURO — Panel Admin (filtro, no paleta real)
    El admin tiene ~17 módulos sin dark CSS propio. En vez de escribir
@@ -1863,6 +1987,198 @@ body.adm-dark-invert, body.adm-dark-invert #adminView { background-color:#1c1e1b
 .adm-header, .adm-layout { transition: filter .35s ease; }
 
 /* ═══════════════════════════════════════════
+   MODO BOCETO — Panel Admin (tercer tema del botón del encabezado:
+   boceto → claro → oscuro; boceto es el de arranque). Estética "casa dibujada": paredes y muebles
+   blancos con contorno de tinta negra, como un dibujo de línea en 3D.
+   Va todo bajo body.adm-boceto. Muchos estilos de los módulos vienen
+   inline desde los js, por eso los selectores por [style*=…] y el !important
+   (mismo recurso que los fondos Mac de arriba).
+   Lo que NO cambia: los colores con significado (rojo deuda/atraso, verde a
+   favor, ámbar advertencia) y los gráficos.
+   ═══════════════════════════════════════════ */
+body.adm-boceto { --bc-ink:#141414; --bc-paper:#ffffff; --bc-wall:#f6f5f2; --bc-pencil:rgba(20,20,20,.16);
+  --bc-shadow:0 1px 0 rgba(20,20,20,.04), 0 8px 18px rgba(20,20,20,.07);
+  --co-bg:#f6f5f2; --co-card:#ffffff; --co-line:rgba(20,20,20,.16); --co-accent:#141414; --co-ink:#141414; }
+/* La pared: blanca, con la luz cálida del cielorraso arriba (sin renglones) */
+body.adm-boceto, body.adm-boceto #adminView {
+  background-color:var(--bc-wall) !important;
+  background-image:radial-gradient(ellipse 70% 260px at 50% -40px, rgba(255,213,150,.38), transparent 75%) !important;
+  background-attachment:fixed !important;
+}
+/* Encabezado: un mueble blanco de contorno negro, sombra real suave */
+body.adm-boceto .adm-header { background:var(--bc-paper) !important; color:var(--bc-ink); border:2px solid var(--bc-ink) !important;
+  box-shadow:var(--bc-shadow) !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
+body.adm-boceto .adm-header .adm-masthead-title { color:var(--bc-ink); }
+body.adm-boceto .adm-header .ph-info p { color:#5a5a5a; }
+body.adm-boceto .adm-header .ph-seal { background:var(--bc-paper); border:2px solid var(--bc-ink); color:var(--bc-ink); }
+body.adm-boceto .adm-header .adm-theme-btn,
+body.adm-boceto .adm-header .btn-importar, body.adm-boceto .adm-header .btn-refresh, body.adm-boceto .adm-header .btn-logout,
+body.adm-boceto .adm-header #btnImportar, body.adm-boceto .adm-header #adminLogoutBtn {
+  background:var(--bc-paper) !important; color:var(--bc-ink) !important; border:2px solid var(--bc-ink) !important; box-shadow:none !important; }
+body.adm-boceto .adm-header .adm-theme-btn:hover,
+body.adm-boceto .adm-header .btn-importar:hover, body.adm-boceto .adm-header .btn-refresh:hover, body.adm-boceto .adm-header .btn-logout:hover,
+body.adm-boceto .adm-header #btnImportar:hover, body.adm-boceto .adm-header #adminLogoutBtn:hover { background:#f0efeb !important; }
+/* Actualizar = la tele de la foto: el único bloque negro macizo */
+body.adm-boceto .adm-header #adminRefreshBtn { background:var(--bc-ink) !important; color:#fff !important; border:2px solid var(--bc-ink) !important; box-shadow:none !important; }
+body.adm-boceto .adm-header #adminRefreshBtn:hover { background:#333 !important; }
+body.adm-boceto .adm-header #adminRefreshBtn.hay-version { background:#b13a2c !important; border-color:#b13a2c !important; }
+/* Botones del encabezado pintados por js (Checklist en amarillo). Si el js usa
+   style.cssText, el navegador guarda el color como rgb(…): van las dos formas. */
+body.adm-boceto .adm-header [style*="#f5c542"], body.adm-boceto .adm-header [style*="rgb(245, 197, 66)"],
+body.adm-boceto .adm-header [style*="#ef6fa2"], body.adm-boceto .adm-header [style*="rgb(239, 111, 162)"] {
+  background:var(--bc-paper) !important; border-color:var(--bc-ink) !important; }
+/* Pestañas de meses: zócalo con línea de tinta */
+body.adm-boceto #adminView .adm-tabs { background:transparent !important; border-bottom:2px solid var(--bc-ink) !important; }
+body.adm-boceto #adminView .adm-tab { color:#6a6a6a; }
+body.adm-boceto #adminView .adm-tab:hover { background:rgba(20,20,20,.05); color:var(--bc-ink); }
+body.adm-boceto #adminView .adm-tab.adm-tab-act { background:var(--bc-paper) !important; color:var(--bc-ink); border-bottom-color:var(--bc-ink) !important; }
+body.adm-boceto #adminView .adm-tab[data-hoy] { color:var(--bc-ink); }
+body.adm-boceto #adminView .adm-tab[data-hoy]::before { background:var(--bc-paper); border:2px solid var(--bc-ink); }
+/* Menú lateral */
+body.adm-boceto .adm-sidenav { background:var(--bc-paper) !important; border-right:2px solid var(--bc-ink); border-bottom:2px solid var(--bc-ink); }
+/* Hojas y bloques de los módulos */
+body.adm-boceto .adm-card, body.adm-boceto .adm-body { background:transparent !important; border-color:transparent !important; }
+body.adm-boceto #adm-content .sd-acc,
+body.adm-boceto #adm-content .deb-stat, body.adm-boceto #adm-content .adm-kpi {
+  background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow) !important; }
+body.adm-boceto #adm-content .sd-acc-head { color:var(--bc-ink); }
+body.adm-boceto #adm-content .sd-acc[open] > .sd-acc-head { border-bottom:1.5px solid var(--bc-pencil); }
+body.adm-boceto #adm-content .adm-sec-title { color:var(--bc-ink); border-bottom:2px solid var(--bc-ink); }
+body.adm-boceto #adm-content .adm-sec-title::before { background:var(--bc-paper); border:2px solid var(--bc-ink); border-radius:50%; }
+body.adm-boceto #adm-content .deb-btn { background:var(--bc-paper) !important; color:var(--bc-ink) !important; border:2px solid var(--bc-ink) !important; box-shadow:none !important; }
+body.adm-boceto #adm-content .deb-btn:hover { background:#f0efeb !important; transform:none; }
+body.adm-boceto #adm-content .deb-btn-pri, body.adm-boceto #adm-content .cpsm-calc-btn {
+  background:var(--bc-ink) !important; color:#fff !important; border:2px solid var(--bc-ink) !important; box-shadow:none !important; }
+/* Tablas: los números mandan, así que líneas finas "a lápiz" y encabezado con trazo */
+body.adm-boceto #adm-content .adm-table-wrap { background:var(--bc-paper); border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow); }
+body.adm-boceto .adm-table thead tr { background:var(--bc-paper) !important; }
+body.adm-boceto .adm-table th { color:var(--bc-ink); border-bottom:2px solid var(--bc-ink) !important; }
+body.adm-boceto .adm-table td { border-bottom-color:rgba(20,20,20,.09); }
+/* Campos de carga */
+body.adm-boceto #adminView input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
+body.adm-boceto #adminView select, body.adm-boceto #adminView textarea { background-color:var(--bc-paper); border-color:var(--bc-ink); }
+body.adm-boceto #adminView input[type=checkbox], body.adm-boceto #adminView input[type=radio] { accent-color:var(--bc-ink); }
+/* Estilos inline de los js: crema/amarillo/rosa/verde claro → blanco; marino → tinta;
+   sombra dura → sombra real suave. Rojos y verdes de texto quedan como están. */
+body.adm-boceto #adminView [style*="background:#fffaf1"], body.adm-boceto #adminView [style*="background: #fffaf1"],
+body.adm-boceto #adminView [style*="background:#fbf8f0"], body.adm-boceto #adminView [style*="background: #fbf8f0"],
+body.adm-boceto #adminView [style*="background:#fffdf8"], body.adm-boceto #adminView [style*="background:#f2ecda"],
+body.adm-boceto #adminView [style*="background:#f5efe4"], body.adm-boceto #adminView [style*="background:#d6f5df"],
+body.adm-boceto #adminView [style*="background:#fff4f1"], body.adm-boceto #adminView [style*="background:var(--co-card"],
+body.adm-boceto #adminView [style*="background:#f5c542"], body.adm-boceto #adminView [style*="background: #f5c542"] {
+  background:var(--bc-paper) !important; }
+body.adm-boceto #adminView [style*="#0f1c28"] { border-color:var(--bc-ink) !important; }
+body.adm-boceto #adminView [style*="border:2px solid #0f1c28"] { border-width:2px !important; }
+body.adm-boceto #adminView [style*="box-shadow:0 3px 0 #0f1c28"], body.adm-boceto #adminView [style*="box-shadow:0 4px 0 #0f1c28"] { box-shadow:var(--bc-shadow) !important; }
+body.adm-boceto #adminView [style*="color:#1c2b3a"], body.adm-boceto #adminView [style*="color: #1c2b3a"] { color:var(--bc-ink) !important; }
+/* Chip activo (era rosa): relleno negro como la tele */
+body.adm-boceto #adminView button[style*="background:#ef6fa2"], body.adm-boceto #adminView span[style*="background:#ef6fa2"],
+body.adm-boceto #admHomeChips > [style*="#ef6fa2"] { background:var(--bc-ink) !important; color:#fff !important; border-color:var(--bc-ink) !important; }
+body.adm-boceto #adminView [style*="background:#1f3a2e"] { background:var(--bc-ink) !important; border-color:var(--bc-ink) !important; }
+
+/* Tarjetas con el patrón del sistema de diseño (fondo --co-card + borde --co-line,
+   p. ej. los gráficos de Estadísticas): contorno de tinta */
+body.adm-boceto #adm-content [style*="border:1px solid var(--co-line"] { border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow); }
+/* Débitos: la tabla va sobre papel blanco, anotaciones en blanco */
+body.adm-boceto #adm-content .deb-table-wrap { background:var(--bc-paper); border:2px solid var(--bc-ink); border-radius:10px; box-shadow:var(--bc-shadow); }
+body.adm-boceto .deb-table th { background:var(--bc-paper); color:var(--bc-ink); border-bottom:2px solid var(--bc-ink); }
+body.adm-boceto .deb-table tr:nth-child(even) td { background:rgba(20,20,20,.025); }
+body.adm-boceto #adminView .deb-nota-inp { background:var(--bc-paper) !important; border-color:rgba(20,20,20,.28) !important; }
+body.adm-boceto #adminView .deb-mes-sel { background:var(--bc-paper); border:2px solid var(--bc-ink); }
+
+/* Cajas grises (tinte rgba de tinta, p. ej. personas de Sueldo B o los recuadros de
+   totales): papel blanco con contorno de tinta. Las finas quedan "a lápiz". */
+body.adm-boceto #adm-content .sb-persona { background:var(--bc-paper); border:2px solid var(--bc-ink); box-shadow:var(--bc-shadow); }
+body.adm-boceto #adm-content [style*="background:rgba(32,36,31,.04)"][style*="border-radius"],
+body.adm-boceto #adm-content [style*="background:rgba(32,36,31,.05)"][style*="border-radius"],
+body.adm-boceto #adm-content [style*="background:rgba(32,36,31,.06)"][style*="border-radius"] {
+  background:var(--bc-paper) !important; box-shadow:inset 0 0 0 1.5px rgba(20,20,20,.35); }
+
+/* ── Inicio: sin cielo pixelado; pared blanca y piso de baldosas dibujado ── */
+body.adm-boceto #admHomeBg { display:none !important; }
+body.adm-boceto .adm-home-retro-wrap { background:transparent !important; padding-bottom:0; }
+body.adm-boceto .adm-home-sky-txt, body.adm-boceto .adm-home-sky-txt span { text-shadow:none !important; }
+body.adm-boceto .adm-home-retro-wrap .adm-home-sky-txt:not(.adm-home-pie),
+body.adm-boceto .adm-home-retro-wrap .adm-home-sky-txt:not(.adm-home-pie) span { color:var(--bc-ink) !important; }
+body.adm-boceto .adm-home-hud,
+body.adm-boceto .adm-home-tile-retro,
+body.adm-boceto #admHomeFill,
+body.adm-boceto .adm-home-search,
+body.adm-boceto #admHomeChips > span {
+  background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow) !important;
+  -webkit-backdrop-filter:none; backdrop-filter:none; }
+body.adm-boceto .adm-home-tile-retro:hover { background:var(--bc-paper) !important; box-shadow:0 2px 0 rgba(20,20,20,.05), 0 14px 26px rgba(20,20,20,.12) !important; }
+/* El ícono de cada bloque: cuadradito blanco con contorno, sin color de fondo */
+body.adm-boceto .adm-home-tile-retro > div[style*="width:36px"] { background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; }
+body.adm-boceto .adm-home-tile-retro [data-lucide], body.adm-boceto .adm-home-tile-retro svg { color:var(--bc-ink) !important; }
+body.adm-boceto .adm-home-hud-cell { border-right:1.5px solid var(--bc-pencil); }
+body.adm-boceto .adm-home-hud-lab, body.adm-boceto .adm-home-hud-tramo span { color:#5a5a5a; }
+body.adm-boceto .adm-home-hud-c { border-color:var(--bc-ink); background:var(--bc-paper); }
+body.adm-boceto .adm-home-hud-c.on { background:var(--bc-ink); }
+body.adm-boceto .adm-home-hud-task input { accent-color:var(--bc-ink); }
+/* Piso: baldosas en perspectiva, trazo negro sobre blanco, con zócalo */
+body.adm-boceto .adm-home-ground {
+  display:block !important; position:relative; z-index:0; height:110px; margin:90px -16px 0; overflow:hidden;
+  border-top:2px solid var(--bc-ink); background:#fcfcfb; perspective:340px; perspective-origin:50% 0;
+}
+body.adm-boceto .adm-home-ground::before {
+  content:""; position:absolute; left:-100%; right:-100%; top:0; height:600px;
+  transform-origin:50% 0; transform:rotateX(68deg);
+  background-image:
+    linear-gradient(to bottom, rgba(20,20,20,.45) 1.5px, transparent 1.5px),
+    linear-gradient(to right, rgba(20,20,20,.45) 1.5px, transparent 1.5px);
+  background-size:100% 40px, 110px 40px;
+}
+/* Muebles de línea apoyados en el piso: planta a la izquierda, lámpara a la derecha */
+body.adm-boceto .adm-home-retro-wrap::before,
+body.adm-boceto .adm-home-retro-wrap::after {
+  content:""; position:absolute; bottom:40px; width:70px; height:120px; z-index:2; pointer-events:none;
+  background-repeat:no-repeat; background-position:bottom center; background-size:contain;
+}
+body.adm-boceto .adm-home-retro-wrap::before { left:40px; height:130px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 130' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg%3E%3Cpath d='M28 111v12h4'/%3E%3CanimateTransform attributeName='transform' type='rotate' values='16 28 111;-16 28 111;16 28 111' dur='1.2s' repeatCount='indefinite'/%3E%3C/g%3E%3Cg%3E%3Cpath d='M42 111v12h4'/%3E%3CanimateTransform attributeName='transform' type='rotate' values='-16 42 111;16 42 111;-16 42 111' dur='1.2s' repeatCount='indefinite'/%3E%3C/g%3E%3Cpath d='M20 82h30l-3 30H23z' fill='%23fff'/%3E%3Cpath d='M18 82h34'/%3E%3Ccircle cx='38' cy='95' r='1.6' fill='%23141414'/%3E%3Ccircle cx='44' cy='95' r='1.6' fill='%23141414'/%3E%3Cpath d='M38 101q3 2 6 0'/%3E%3Cg%3E%3Cpath d='M35 82V40M35 70c-8-6-16-6-22-2 6 6 15 7 22 2zM35 60c8-7 17-8 24-4-6 7-16 9-24 4zM35 48c-6-8-14-10-21-8 4 8 13 11 21 8zM35 40c3-10 10-16 18-17-2 9-9 15-18 17z' fill='%23fff'/%3E%3CanimateTransform attributeName='transform' type='rotate' values='-3 35 82;3 35 82;-3 35 82' dur='1.2s' repeatCount='indefinite'/%3E%3C/g%3E%3C/svg%3E"); }
+body.adm-boceto .adm-home-retro-wrap::after { right:56px; width:60px; height:160px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 160' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg%3E%3Cpath d='M24 139v13h4'/%3E%3CanimateTransform attributeName='transform' type='rotate' values='16 24 139;-16 24 139;16 24 139' dur='1.2s' repeatCount='indefinite'/%3E%3C/g%3E%3Cg%3E%3Cpath d='M36 139v13h4'/%3E%3CanimateTransform attributeName='transform' type='rotate' values='-16 36 139;16 36 139;-16 36 139' dur='1.2s' repeatCount='indefinite'/%3E%3C/g%3E%3Cpath d='M30 40v96M16 140c4-3 24-3 28 0'/%3E%3Cpath d='M18 140h24'/%3E%3Cg%3E%3Cpath d='M14 40 22 6h16l8 34z' fill='%23fff'/%3E%3Ccircle cx='32' cy='24' r='1.6' fill='%23141414'/%3E%3Ccircle cx='38' cy='24' r='1.6' fill='%23141414'/%3E%3Cpath d='M32 30q3 2 6 0'/%3E%3CanimateTransform attributeName='transform' type='translate' values='0 0;0 -1.5;0 0' dur='.6s' repeatCount='indefinite'/%3E%3C/g%3E%3C/svg%3E"); }
+body.adm-boceto .adm-home-retro-inner { z-index:1; }
+/* La planta y el velador caminan por el piso (22/12/2026): ida y vuelta, se dan
+   vuelta en cada punta y se bambolean al paso. Las patitas y los ojos están en
+   el SVG (animados con SMIL); el recorrido es translate/scale/rotate sueltos
+   para no pisar ningún transform. Con "reducir movimiento" quedan quietos. */
+@media (prefers-reduced-motion: no-preference) {
+  body.adm-boceto .adm-home-retro-wrap::before,
+  body.adm-boceto .adm-home-retro-wrap::after { --bcW: min(28vw, 340px); transform-origin:50% 100%;
+    animation: bcCamina 30s linear infinite, bcBambolea .6s ease-in-out infinite alternate; }
+  body.adm-boceto .adm-home-retro-wrap::after { animation-name: bcCaminaIzq, bcBambolea; animation-duration: 34s, .6s; }
+}
+@keyframes bcCamina { 0% { translate:0 0; scale:1 1; } 49.9% { translate:var(--bcW) 0; scale:1 1; }
+  50% { translate:var(--bcW) 0; scale:-1 1; } 99.9% { translate:0 0; scale:-1 1; } 100% { translate:0 0; scale:1 1; } }
+@keyframes bcCaminaIzq { 0% { translate:0 0; scale:-1 1; } 49.9% { translate:calc(var(--bcW) * -1) 0; scale:-1 1; }
+  50% { translate:calc(var(--bcW) * -1) 0; scale:1 1; } 99.9% { translate:0 0; scale:1 1; } 100% { translate:0 0; scale:-1 1; } }
+@keyframes bcBambolea { from { rotate:-3deg; } to { rotate:3deg; } }
+@media (prefers-reduced-motion: reduce) {
+  body.adm-boceto .adm-home-retro-wrap::before { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 120' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 82h30l-4 36H24z' fill='%23fff'/%3E%3Cpath d='M18 82h34' /%3E%3Cpath d='M35 82V40M35 70c-8-6-16-6-22-2 6 6 15 7 22 2zM35 60c8-7 17-8 24-4-6 7-16 9-24 4zM35 48c-6-8-14-10-21-8 4 8 13 11 21 8zM35 40c3-10 10-16 18-17-2 9-9 15-18 17z' fill='%23fff'/%3E%3C/svg%3E"); height:120px; }
+  body.adm-boceto .adm-home-retro-wrap::after { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 150' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 40 22 6h16l8 34z' fill='%23fff'/%3E%3Cpath d='M30 40v102M16 146c4-3 24-3 28 0' /%3E%3Cpath d='M18 146h24' /%3E%3C/svg%3E"); height:150px; }
+}
+@media (max-width:700px) { body.adm-boceto .adm-home-retro-wrap::before, body.adm-boceto .adm-home-retro-wrap::after { display:none; }
+  body.adm-boceto .adm-home-ground { margin-top:30px; height:80px; } }
+/* Respuesta al tocar (22/12/2026), en todos los temas del admin: los botones se
+   hunden un poco al apretarlos y las tarjetas que se pueden tocar se levantan al
+   pasar el mouse. Usa scale/translate sueltos para no pisar los transform que ya
+   tengan los elementos. Con "reducir movimiento" no hace nada. */
+@media (prefers-reduced-motion: no-preference) {
+  #adminView button, #adminView .adm-tab, #adminView .adm-home-tile-retro, #adminView .adm-home-hud-cell[onclick],
+  #adminView .deb-stat, #adminView .adm-kpi, #adminView .home-mod { transition: scale .12s ease, translate .18s ease, box-shadow .18s ease; }
+  #adminView button:active, #adminView .adm-tab:active { scale:.95; }
+  #adminView .adm-home-tile-retro:hover, #adminView .deb-stat:hover, #adminView .adm-kpi:hover { translate:0 -2px; }
+  #adminView .adm-home-tile-retro:active, #adminView .adm-home-hud-cell[onclick]:active { scale:.97; translate:0 0; }
+}
+/* Micrófono flotante: negro como la tele, en vez del verde */
+body.adm-boceto #voiceFab { background:var(--bc-ink) !important; border:2px solid var(--bc-ink) !important; }
+/* Modales y ventanas emergentes del admin (Tareas de hoy, etc.) */
+body.adm-boceto [style*="position:fixed"] > [style*="background:#fffaf1"],
+body.adm-boceto [style*="position:fixed"] > [style*="background:#fbf8f0"] { border:2px solid var(--bc-ink) !important; }
+
+/* ═══════════════════════════════════════════
    MODO OSCURO — Portal Profesionales
    Generado a partir de la paleta clara: mismos matices,
    invertidos. Se activa solo con [data-theme="dark"] en <html>.
@@ -1884,7 +2200,7 @@ body.adm-dark-invert, body.adm-dark-invert #adminView { background-color:#1c1e1b
 [data-theme="dark"] .tabs-older-toggle { color: #a39c88 !important; }
 [data-theme="dark"] .tabs-older-toggle:hover { color: #c9c3b0 !important; }
 [data-theme="dark"] .sync-indicator { background: #241f18 !important; color: #8f8873 !important; border-bottom: 1px solid #332f24 !important; }
-[data-theme="dark"] .period-tab.act-abril, .period-tab.act-mayo, .period-tab.act-junio, .period-tab.act-julio, .period-tab.act-agosto, .period-tab.act-septiembre, .period-tab.act-octubre, .period-tab.act-noviembre, .period-tab.act-diciembre, .period-tab.act-enero2027, .period-tab.act-febrero2027, .period-tab.act-marzo2027, .period-tab.act-abril2027, .period-tab.act-mayo2027, .period-tab.act-junio2027, .period-tab.act-julio2027, .period-tab.act-agosto2027, .period-tab.act-septiembre2027, .period-tab.act-octubre2027, .period-tab.act-noviembre2027, .period-tab.act-diciembre2027, .period-tab.act-historial { color: #f1ede2 !important ; border-bottom-color: #f1ede2 !important; }
+[data-theme="dark"] .period-tab.act-abril, [data-theme="dark"] .period-tab.act-mayo, [data-theme="dark"] .period-tab.act-junio, [data-theme="dark"] .period-tab.act-julio, [data-theme="dark"] .period-tab.act-agosto, [data-theme="dark"] .period-tab.act-septiembre, [data-theme="dark"] .period-tab.act-octubre, [data-theme="dark"] .period-tab.act-noviembre, [data-theme="dark"] .period-tab.act-diciembre, [data-theme="dark"] .period-tab.act-enero2027, [data-theme="dark"] .period-tab.act-febrero2027, [data-theme="dark"] .period-tab.act-marzo2027, [data-theme="dark"] .period-tab.act-abril2027, [data-theme="dark"] .period-tab.act-mayo2027, [data-theme="dark"] .period-tab.act-junio2027, [data-theme="dark"] .period-tab.act-julio2027, [data-theme="dark"] .period-tab.act-agosto2027, [data-theme="dark"] .period-tab.act-septiembre2027, [data-theme="dark"] .period-tab.act-octubre2027, [data-theme="dark"] .period-tab.act-noviembre2027, [data-theme="dark"] .period-tab.act-diciembre2027, [data-theme="dark"] .period-tab.act-historial { color: #f1ede2 !important ; border-bottom-color: #f1ede2 !important; }
 [data-theme="dark"] .tbadge { border: 1px solid #3a362c !important; }
 [data-theme="dark"] .tb-act { background: #26221a !important ; color: #4ade80 !important ; border-color: #1f6b3d !important; }
 [data-theme="dark"] .tb-ind { background: #26221a !important ; color: #c9c3b0 !important ; border-color: #3a362c !important; }
@@ -1892,28 +2208,28 @@ body.adm-dark-invert, body.adm-dark-invert #adminView { background-color:#1c1e1b
 [data-theme="dark"] .disclaimer { background: #241f18 !important ; border: 1px solid #3a362c !important ; border-left: 3px solid #f1ede2 !important ; color: #b0a990 !important; }
 [data-theme="dark"] .disclaimer strong { color: #f1ede2 !important; }
 [data-theme="dark"] .schip { background: #26221a !important ; border: 1px solid #3a362c !important; }
-[data-theme="dark"] .schip-abril, .schip-mayo, .schip-junio, .schip-julio, .schip-gastosa, .schip-gastosa-pend { background: #26221a !important; }
+[data-theme="dark"] .schip-abril, [data-theme="dark"] .schip-mayo, [data-theme="dark"] .schip-junio, [data-theme="dark"] .schip-julio, [data-theme="dark"] .schip-gastosa, [data-theme="dark"] .schip-gastosa-pend { background: #26221a !important; }
 [data-theme="dark"] .schip-lbl { color: #a39c88 !important; }
 [data-theme="dark"] .schip-val { color: #f1ede2 !important; }
-[data-theme="dark"] .schip-abril .schip-val, .schip-mayo .schip-val, .schip-junio .schip-val, .schip-julio .schip-val { color: #f1ede2 !important; }
+[data-theme="dark"] .schip-abril .schip-val, [data-theme="dark"] .schip-mayo .schip-val, [data-theme="dark"] .schip-junio .schip-val, [data-theme="dark"] .schip-julio .schip-val { color: #f1ede2 !important; }
 [data-theme="dark"] .schip-sub { color: #8f8873 !important; }
 [data-theme="dark"] .ch { background: #26221a !important ; border: 1px solid #3a362c !important ; border-left: 3px solid #3a362c !important; }
-[data-theme="dark"] .ch.abril, .ch.mayo, .ch.junio, .ch.julio { border-left-color: #f1ede2 !important; }
+[data-theme="dark"] .ch.abril, [data-theme="dark"] .ch.mayo, [data-theme="dark"] .ch.junio, [data-theme="dark"] .ch.julio { border-left-color: #f1ede2 !important; }
 [data-theme="dark"] .ch.total-row { background: #26221a !important ; border-color: #3a362c !important ; border-left: 3px solid #f1ede2 !important; }
 [data-theme="dark"] .ch-top { color: #a39c88 !important; }
 [data-theme="dark"] .chtag { background: #3a362c !important ; color: #c9c3b0 !important; }
-[data-theme="dark"] .chtag-gray, .chtag-green, .chtag-blue, .chtag-violet, .chtag-teal { background: #3a362c !important ; color: #c9c3b0 !important; }
+[data-theme="dark"] .chtag-gray, [data-theme="dark"] .chtag-green, [data-theme="dark"] .chtag-blue, [data-theme="dark"] .chtag-violet, [data-theme="dark"] .chtag-teal { background: #3a362c !important ; color: #c9c3b0 !important; }
 [data-theme="dark"] .ch.total-row .chtag { background: #123822 !important ; color: #4ade80 !important; }
 [data-theme="dark"] .chi { background: #26221a !important ; border: 1px solid #3a362c !important; }
 [data-theme="dark"] .chi-lbl { color: #8f8873 !important; }
 [data-theme="dark"] .chi-val { color: #f1ede2 !important; }
-[data-theme="dark"] .chi-val.ind-mayo, .chi-val.ind-junio, .chi-val.ind-julio, .chi-val.ind-agosto { color: #f1ede2 !important; }
+[data-theme="dark"] .chi-val.ind-mayo, [data-theme="dark"] .chi-val.ind-junio, [data-theme="dark"] .chi-val.ind-julio, [data-theme="dark"] .chi-val.ind-agosto { color: #f1ede2 !important; }
 [data-theme="dark"] .chi-val.total-v { color: #4ade80 !important; }
 [data-theme="dark"] .nota-pill { background: #26221a !important ; border: 1px solid #3a362c !important ; color: #c9c3b0 !important; }
 [data-theme="dark"] .sin-datos { color: #8f8873 !important; }
 [data-theme="dark"] .footer-note { color: #8f8873 !important; }
 [data-theme="dark"] .mp-section-label { color: #8f8873 !important; }
-[data-theme="dark"] .mp-section-label::before,.mp-section-label::after { background:#3a362c !important; }
+[data-theme="dark"] .mp-section-label::before, [data-theme="dark"] .mp-section-label::after { background:#3a362c !important; }
 [data-theme="dark"] .mp-card { background: #26221a !important ; border: 1px solid #3a362c !important; }
 [data-theme="dark"] .mp-card-dark { background: var(--co-card, #241f18) !important ; border: 1px solid rgba(241,237,226,.12) !important ; color: var(--co-ink, #f1ede2) !important; }
 [data-theme="dark"] .mp-label { color: #a39c88 !important; }
@@ -1965,7 +2281,7 @@ body.adm-dark-invert, body.adm-dark-invert #adminView { background-color:#1c1e1b
 [data-theme="dark"] .hist-dline-val.cm { color: rgba(241,237,226,.55) !important; }
 [data-theme="dark"] .hist-rule { border-top: 1px solid rgba(241,237,226,.15) !important; }
 [data-theme="dark"] .hist-neto-line { color: #f1ede2 !important; }
-[data-theme="dark"] .hist-empty, .hist-loading { color: #8f8873 !important; }
+[data-theme="dark"] .hist-empty, [data-theme="dark"] .hist-loading { color: #8f8873 !important; }
 [data-theme="dark"] .period-total { background: #26221a !important ; border: 1px solid #3a362c !important; }
 [data-theme="dark"] .pt-lbl { color: #a39c88 !important; }
 [data-theme="dark"] .pt-val { color: #f1ede2 !important; }
@@ -1987,7 +2303,7 @@ body.adm-dark-invert, body.adm-dark-invert #adminView { background-color:#1c1e1b
 [data-theme="dark"] .cl-status-icon { color: #4ade80 !important; }
 [data-theme="dark"] .cl-row.cl-pendiente .cl-date { color: #8f8873 !important; }
 [data-theme="dark"] .tab-neto { color: #a39c88 !important; }
-[data-theme="dark"] .period-tab.act-mayo .tab-neto, .period-tab.act-junio .tab-neto, .period-tab.act-julio .tab-neto, .period-tab.act-agosto .tab-neto, .period-tab.act-septiembre .tab-neto, .period-tab.act-octubre .tab-neto, .period-tab.act-noviembre .tab-neto, .period-tab.act-diciembre .tab-neto, .period-tab.act-enero2027 .tab-neto, .period-tab.act-febrero2027 .tab-neto, .period-tab.act-marzo2027 .tab-neto, .period-tab.act-abril2027 .tab-neto, .period-tab.act-mayo2027 .tab-neto, .period-tab.act-junio2027 .tab-neto, .period-tab.act-julio2027 .tab-neto, .period-tab.act-agosto2027 .tab-neto, .period-tab.act-septiembre2027 .tab-neto, .period-tab.act-octubre2027 .tab-neto, .period-tab.act-noviembre2027 .tab-neto, .period-tab.act-diciembre2027 .tab-neto { color: #f1ede2 !important; }
+[data-theme="dark"] .period-tab.act-mayo .tab-neto, [data-theme="dark"] .period-tab.act-junio .tab-neto, [data-theme="dark"] .period-tab.act-julio .tab-neto, [data-theme="dark"] .period-tab.act-agosto .tab-neto, [data-theme="dark"] .period-tab.act-septiembre .tab-neto, [data-theme="dark"] .period-tab.act-octubre .tab-neto, [data-theme="dark"] .period-tab.act-noviembre .tab-neto, [data-theme="dark"] .period-tab.act-diciembre .tab-neto, [data-theme="dark"] .period-tab.act-enero2027 .tab-neto, [data-theme="dark"] .period-tab.act-febrero2027 .tab-neto, [data-theme="dark"] .period-tab.act-marzo2027 .tab-neto, [data-theme="dark"] .period-tab.act-abril2027 .tab-neto, [data-theme="dark"] .period-tab.act-mayo2027 .tab-neto, [data-theme="dark"] .period-tab.act-junio2027 .tab-neto, [data-theme="dark"] .period-tab.act-julio2027 .tab-neto, [data-theme="dark"] .period-tab.act-agosto2027 .tab-neto, [data-theme="dark"] .period-tab.act-septiembre2027 .tab-neto, [data-theme="dark"] .period-tab.act-octubre2027 .tab-neto, [data-theme="dark"] .period-tab.act-noviembre2027 .tab-neto, [data-theme="dark"] .period-tab.act-diciembre2027 .tab-neto { color: #f1ede2 !important; }
 [data-theme="dark"] .field input::placeholder { color: rgba(241,237,226,0.3) !important; }
 [data-theme="dark"] .tab-pane { background: #241f18 !important; }
 [data-theme="dark"] .portal-card { border-color: #2f5744 !important; }
@@ -2057,6 +2373,106 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
 [data-theme="dark"] #loginView .btn-login { border-color:#04070f; box-shadow:0 4px 0 #04070f; }
 [data-theme="dark"] #loginView .btn-login:hover { box-shadow:0 6px 0 #04070f; }
 [data-theme="dark"] #loginView .btn-login:focus-visible { outline-color:#f7f1de; }
+/* ═══════════════════════════════════════════
+   MODO BOCETO — Login y Portal Profesionales (mismo dibujo de línea que el
+   admin: blanco con contorno de tinta negra). Es el tema del portal todo el
+   día: <html data-theme="boceto"> (desde 20/12/2026 ya no pasa al oscuro).
+   Las reglas del modo claro siguen aplicando (ningún js compara con "light"),
+   esto solo las pisa. Rojos, verdes y ámbar con significado no se tocan.
+   ═══════════════════════════════════════════ */
+html[data-theme="boceto"] {
+  --bc-ink:#141414; --bc-paper:#ffffff; --bc-wall:#f6f5f2; --bc-pencil:rgba(20,20,20,.16);
+  --bc-shadow:0 1px 0 rgba(20,20,20,.04), 0 8px 18px rgba(20,20,20,.07);
+  --iv0:#f6f5f2; --iv1:#ffffff; --iv2:rgba(20,20,20,.03); --iv3:rgba(20,20,20,.16);
+  --ink:#141414; --ink-lt:rgba(20,20,20,.5);
+  --co-bg:#f6f5f2; --co-card:#ffffff; --co-line:rgba(20,20,20,.16); --co-ink:#141414; --co-accent:#141414;
+}
+html[data-theme="boceto"] body {
+  background-color:var(--bc-wall);
+  background-image:radial-gradient(ellipse 70% 260px at 50% -40px, rgba(255,213,150,.38), transparent 75%);
+  background-attachment:fixed;
+}
+/* ── Login: pared blanca con luz arriba, tarjeta de línea, piso de baldosas ── */
+html[data-theme="boceto"] #loginBg { display:none; }
+html[data-theme="boceto"] #loginView::before { background:radial-gradient(ellipse 80% 300px at 50% -60px, rgba(255,213,150,.4), transparent 75%), var(--bc-wall); }
+html[data-theme="boceto"] #loginView::after {
+  left:-40%; right:-40%; height:120px; border-top:2.5px solid var(--bc-ink); background-color:#fcfcfb;
+  background-image:
+    repeating-linear-gradient(to bottom, transparent 0 34px, rgba(20,20,20,.4) 34px 36px),
+    repeating-linear-gradient(90deg, transparent 0 120px, rgba(20,20,20,.4) 120px 122px);
+  transform-origin:50% 100%; transform:perspective(260px) rotateX(48deg);
+}
+html[data-theme="boceto"] #loginView .login-card { background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow); }
+html[data-theme="boceto"] #loginView .logo-icon { background:var(--bc-ink); border-color:var(--bc-ink); box-shadow:none; }
+html[data-theme="boceto"] #loginView .logo-area h2 { color:var(--bc-ink) !important; }
+html[data-theme="boceto"] #loginView .logo-area p, html[data-theme="boceto"] #loginView .field label,
+html[data-theme="boceto"] #loginView .login-hint { color:#5a5a5a !important; }
+html[data-theme="boceto"] #loginView .field input { border-color:var(--bc-ink) !important; color:var(--bc-ink) !important; }
+html[data-theme="boceto"] #loginView .field input:focus { box-shadow:0 0 0 3px rgba(20,20,20,.15); }
+html[data-theme="boceto"] #loginView .btn-login { background:var(--bc-ink); color:#fff; border-color:var(--bc-ink); box-shadow:none; }
+html[data-theme="boceto"] #loginView .btn-login:hover { background:#333; box-shadow:none; transform:none; }
+html[data-theme="boceto"] #loginView .btn-login:active { transform:translateY(1px); box-shadow:none; }
+
+/* ── Portal: encabezado (era verde) como mueble blanco de contorno negro ── */
+html[data-theme="boceto"] #portalView .portal-header { background:var(--bc-paper); color:var(--bc-ink); border:2px solid var(--bc-ink); border-bottom-width:2px; }
+html[data-theme="boceto"] #portalView .portal-header .ph-info h3 { color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .portal-header .ph-info p { color:#5a5a5a; opacity:1; }
+html[data-theme="boceto"] #portalView .ph-avatar { background:var(--bc-paper); color:var(--bc-ink); border:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .portal-header .btn-logout,
+html[data-theme="boceto"] #portalView .portal-header .btn-refresh { background:var(--bc-paper); color:var(--bc-ink); border:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .portal-header .btn-logout:hover,
+html[data-theme="boceto"] #portalView .portal-header .btn-refresh:hover { background:#f0efeb; opacity:1; }
+html[data-theme="boceto"] #portalView .sync-indicator { background:transparent; border-bottom-color:var(--bc-pencil); }
+/* Hoja del portal: sin marco propio, los bloques llevan el contorno */
+html[data-theme="boceto"] #portalView .home-wrap,
+html[data-theme="boceto"] #portalView .portal-card,
+html[data-theme="boceto"] #portalView .tab-pane.active { background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+/* Inicio: meses, tarjeta de liquidación y módulos */
+html[data-theme="boceto"] #portalView .home-mes-pill { background:var(--bc-paper); border:1.5px solid var(--bc-ink); color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .home-mes-pill.active { background:var(--bc-ink); border-color:var(--bc-ink); color:#fff; }
+html[data-theme="boceto"] #portalView .home-stat-card,
+html[data-theme="boceto"] #portalView .home-mod,
+html[data-theme="boceto"] #portalView .mp-card, html[data-theme="boceto"] #portalView .mp-card-dark,
+html[data-theme="boceto"] #portalView .mp-link-card,
+html[data-theme="boceto"] #portalView .cheque-list,
+html[data-theme="boceto"] #portalView .period-total,
+html[data-theme="boceto"] #portalView .hist-newspaper,
+html[data-theme="boceto"] #portalView .conv-pcard,
+html[data-theme="boceto"] #portalView .adm-kpi {
+  background:var(--bc-paper) !important; border:2px solid var(--bc-ink) !important; box-shadow:var(--bc-shadow); }
+html[data-theme="boceto"] #portalView .home-stat-card:hover,
+html[data-theme="boceto"] #portalView .home-mod:hover { background:var(--bc-paper) !important; box-shadow:0 2px 0 rgba(20,20,20,.05), 0 14px 26px rgba(20,20,20,.12); }
+html[data-theme="boceto"] #portalView .home-mod-ico { background:var(--bc-paper) !important; border:2px solid var(--bc-ink); color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .home-mod-lbl { color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .home-footer { border-top-color:var(--bc-pencil); }
+html[data-theme="boceto"] #portalView .mp-chart-bar { background:rgba(20,20,20,.14); }
+html[data-theme="boceto"] #portalView .mp-chart-bar.current, html[data-theme="boceto"] #portalView .mp-bar-fill { background:var(--bc-ink); }
+/* Pestañas de períodos */
+html[data-theme="boceto"] #portalView .period-tabs-wrap, html[data-theme="boceto"] #portalView .period-tabs { background:transparent !important; }
+html[data-theme="boceto"] #portalView .period-tabs { border-bottom:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .period-tab[class*="act-"] { color:var(--bc-ink); border-bottom-color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .tbadge.tb-ant, html[data-theme="boceto"] #portalView .tbadge.tb-ind { background:var(--bc-paper); border-color:var(--bc-pencil); }
+/* Detalle del mes: filas a lápiz, separadores en blanco */
+html[data-theme="boceto"] #portalView .cl-row { border-bottom-color:rgba(20,20,20,.1); }
+html[data-theme="boceto"] #portalView .cl-row.cl-sep-row { background:var(--bc-paper); border-top-color:rgba(20,20,20,.1); }
+html[data-theme="boceto"] #portalView .mini-disc { background:var(--bc-paper); box-shadow:inset 0 0 0 1.5px rgba(20,20,20,.25); }
+/* Botones de comprobante / PDF (eran verdes): negros como la tele */
+html[data-theme="boceto"] #portalView .btn-pdf { background:var(--bc-ink); color:#fff; }
+html[data-theme="boceto"] #portalView .btn-pdf-mini { background:var(--bc-paper); border:1.5px solid var(--bc-ink); color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .cx-btn, html[data-theme="boceto"] #portalView .conv-input { background:var(--bc-paper); border:2px solid var(--bc-ink); }
+/* Historial: cabecera y total */
+html[data-theme="boceto"] #portalView .hist-masthead { background:var(--bc-paper); border-bottom:2px solid var(--bc-ink); }
+html[data-theme="boceto"] #portalView .hist-period-badge { background:var(--bc-paper); border-color:var(--bc-ink); }
+html[data-theme="boceto"] #portalView .hist-total-section { background:var(--bc-ink); }
+/* Estilos inline de los js del portal: crema → blanco, verde institucional → tinta */
+html[data-theme="boceto"] #portalView [style*="background:#fbf8f0"], html[data-theme="boceto"] #portalView [style*="background: #fbf8f0"],
+html[data-theme="boceto"] #portalView [style*="background:#f2ecda"], html[data-theme="boceto"] #portalView [style*="background:var(--co-card"] {
+  background:var(--bc-paper) !important; }
+html[data-theme="boceto"] #portalView [style*="border:1px solid var(--co-line"],
+html[data-theme="boceto"] #portalView [style*="border:1px solid #d9d0b8"] { border:2px solid var(--bc-ink) !important; }
+html[data-theme="boceto"] #portalView [style*="background:#1f3a2e"], html[data-theme="boceto"] #portalView [style*="background: #1f3a2e"] {
+  background:var(--bc-ink) !important; }
+html[data-theme="boceto"] #portalView th[style*="background:#fbf8f0"], html[data-theme="boceto"] #portalView td[style*="background:#fbf8f0"] { background:var(--bc-paper) !important; }
 </style>
 </head>
 <body>
@@ -2342,6 +2758,7 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px">
+      <button class="adm-theme-btn" id="admFondoBtn" onclick="admFondoCambiar()" title="Cambiar fondo" aria-label="Cambiar fondo">🖼️</button>
       <button class="adm-theme-btn" id="admThemeBtn" onclick="toggleAdmTheme()" title="Cambiar a modo oscuro">🌙</button>
       <button class="adm-hamburger" id="admHamburgerBtn" onclick="toggleAdmSidenav()" title="Menú">☰</button>
       <button class="btn-logout" id="admHomeBtn" onclick="renderAdmHome()" style="display:none">← Inicio</button>
@@ -2349,7 +2766,7 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
       <button id="btnChecklist" onclick="renderChecklist()" style="border:none;background:none;padding:0;font-family:inherit;cursor:pointer">
         <span id="checklistBtnInner" style="display:flex;align-items:center;gap:7px"></span>
       </button>
-      <button class="btn-refresh" id="adminRefreshBtn" title="Actualizar datos">↻</button>
+      <button class="btn-refresh" id="adminRefreshBtn" title="Actualizar: trae la versión nueva del panel si hay una, y si no, recarga los datos">↻ Actualizar</button>
       <button class="btn-logout" id="adminLogoutBtn">Salir ✕</button>
     </div>
   </div>
@@ -2360,6 +2777,7 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
       <div class="adm-sidenav-title">Módulos</div>
       <button class="adm-sidenav-btn" id="adm-sidenav-debitos"     onclick="renderDebitos()"><i data-lucide="alert-triangle" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Débitos</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-redsom"     onclick="renderSeguimientoRedsom()"><i data-lucide="stethoscope" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Seguimiento REDSOM</button>
+      <button class="adm-sidenav-btn" id="adm-sidenav-cobro"      onclick="renderSeguimientoCobro()"><i data-lucide="hand-coins" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Seguimiento de cobro</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-pendientes" onclick="renderPendientes()"><i data-lucide="clipboard-list" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Pendientes</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-gastospagos" onclick="renderGastosPagos()"><i data-lucide="wallet" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Gastos y Pagos</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-conciliacion"   onclick="renderConciliacion()"><i data-lucide="scale" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Conciliación bancaria</button>
@@ -2373,8 +2791,11 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
       <button class="adm-sidenav-btn" id="adm-sidenav-prestamos" onclick="abrirSdVista('prestamos')"><i data-lucide="building-2" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Préstamos Casa</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-fondoceot" onclick="abrirSdVista('fondoceot')"><i data-lucide="landmark" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Fondo CEOT</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-gastoequipo" onclick="abrirSdVista('gastoequipo')"><i data-lucide="settings" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Gasto de Equipos</button>
+      <button class="adm-sidenav-btn" id="adm-sidenav-gastodestiempo" onclick="abrirGastoDestiempo()"><i data-lucide="calendar-minus" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Gasto a destiempo</button>
+      <button class="adm-sidenav-btn" id="adm-sidenav-encuestastv" onclick="abrirEncuestasTv()"><i data-lucide="tv" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Encuestas en vivo</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-licencias" onclick="renderLicencias()"><i data-lucide="calendar-heart" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Licencias</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-cxprog" onclick="renderCxProgramadas()"><i data-lucide="calendar-clock" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Cirugías programadas</button>
+      <button class="adm-sidenav-btn" id="adm-sidenav-ctrlcx" onclick="renderControlCx()"><i data-lucide="list-checks" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Control de cirugías</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-convenios" onclick="renderConvenios()"><i data-lucide="file-check" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Convenios</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-protocolos" onclick="renderProtocolosNun()"><i data-lucide="clipboard-check" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Protocolos NUN</button>
       <button class="adm-sidenav-btn" id="adm-sidenav-estadisticas" onclick="renderEstadisticasCeot()"><i data-lucide="line-chart" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px" stroke-width="2"></i>Estadísticas CEOT</button>
@@ -2535,37 +2956,52 @@ body, .login-card, .portal-card, .home-wrap, .cheque-list, .hist-newspaper,
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/portal-render.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/backup.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/admin-home.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/gastos-obra.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/coberturas.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/convenios-datos.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/convenios.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/cirugias.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/presentacion.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/sueldo-b.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/retencion-reporte.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/dla.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/redsom.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/conciliacion.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/nun-data.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/accesos-debitos.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/protocolos-nun.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/tareas-hoy.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/estadisticas.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/estadisticas-export.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/estadisticas-todo-pdf.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/buzon.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/gastos-casa.js?v=2026-12-10-aporte-delacolina-3m"></script>
-<script src="js/notas.js?v=2026-12-10-aporte-delacolina-3m"></script>
+<script src="js/datos.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/portal-render.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/backup.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/admin-home.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gastos-pagos.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gastos-obra.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/coberturas.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/convenios-datos.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/convenios.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/cirugias.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/control-cx.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/presentacion.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/sueldo-b.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/aguinaldo.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/retiro-efectivo.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/fondo-laparoscopico.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gasto-equipo-anual.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gasto-equipo-anual-viz.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/encuestas-tv.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/importador-pasos.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/retencion-reporte.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/fondo-iibb.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/dla.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/redsom.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/seguimiento-cobro.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/conciliacion.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/nun-data.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/accesos-debitos.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/protocolos-nun-motor.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/protocolos-nun.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/tareas-hoy.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/estadisticas.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/estadisticas-export.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/estadisticas-general-pdf.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/buzon.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/gastos-casa.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/notas.js?v=2026-12-22-aporte-delacolina-3m"></script>
+<script src="js/movimiento.js?v=2026-12-22-aporte-delacolina-3m"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -2769,6 +3205,8 @@ var VOICE_COMANDOS = [
   // Módulos genéricos
   { match: /debito/,             resp: "Abriendo Débitos",
     accion: function(){ renderDebitos(); } },
+  { match: /cobr(o|ar|anza)|pendiente de cobro|falta cobrar/, resp: "Abriendo seguimiento de cobro",
+    accion: function(){ renderSeguimientoCobro(); } },
   { match: /redsom/,             resp: "Abriendo seguimiento REDSOM",
     accion: function(){ renderSeguimientoRedsom(); } },
   { match: /pendiente/,          resp: "Abriendo Pendientes",
@@ -2779,6 +3217,10 @@ var VOICE_COMANDOS = [
     accion: function(){ renderCpsm(); } },
   { match: /checklist|tareas/,   resp: "Abriendo el checklist",
     accion: function(){ renderChecklist(); } },
+  { match: /encuesta/,           resp: "Abriendo encuestas en vivo",
+    accion: function(){ abrirEncuestasTv(); } },
+  { match: /destiempo/,          resp: "Abriendo gasto a destiempo",
+    accion: function(){ abrirGastoDestiempo(); } },
   { match: /importar/,           resp: "Abriendo importación",
     accion: function(){ abrirImportModal(); } },
   { match: /menu/,               resp: null,
@@ -3263,19 +3705,48 @@ function toggleAdmSidenav() {
   if (ov) ov.classList.toggle("open", open);
 }
 
-function aplicarAdmTheme(dark) {
-  document.body.classList.toggle("adm-dark-invert", dark);
+// Tres temas del admin, en ronda con el botón del encabezado:
+// boceto (casa dibujada: blanco con contorno negro) → claro → oscuro → boceto.
+// Boceto es el tema por defecto (pedido de Marcelo, 18/12/2026): se usa
+// mientras no haya una elección guardada en ceot_admin_tema. El viejo
+// ceot_admin_dark ya no decide el arranque, solo se sigue escribiendo.
+var ADM_TEMAS = ["boceto", "claro", "oscuro"];
+var ADM_TEMA_BTN = {
+  boceto: { ico: "☀️", tit: "Cambiar a modo claro" },
+  claro:  { ico: "🌙", tit: "Cambiar a modo oscuro" },
+  oscuro: { ico: "✏️", tit: "Cambiar a modo boceto (dibujo de línea)" }
+};
+function aplicarAdmTema(tema) {
+  if (ADM_TEMAS.indexOf(tema) < 0) tema = "claro";
+  document.body.classList.toggle("adm-dark-invert", tema === "oscuro");
+  document.body.classList.toggle("adm-boceto", tema === "boceto");
   var btn = document.getElementById("admThemeBtn");
   if (btn) {
-    btn.textContent = dark ? "☀️" : "🌙";
-    btn.title = dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+    btn.textContent = ADM_TEMA_BTN[tema].ico;
+    btn.title = ADM_TEMA_BTN[tema].tit;
   }
 }
+function admTemaActual() {
+  if (document.body.classList.contains("adm-boceto")) return "boceto";
+  return document.body.classList.contains("adm-dark-invert") ? "oscuro" : "claro";
+}
+function admTemaGuardado() {
+  try {
+    var t = localStorage.getItem("ceot_admin_tema");
+    return ADM_TEMAS.indexOf(t) >= 0 ? t : "boceto";
+  } catch (e) { return "boceto"; }
+}
+// Compatibilidad: quien llame con true/false sigue eligiendo oscuro/claro.
+function aplicarAdmTheme(dark) { aplicarAdmTema(dark ? "oscuro" : "claro"); }
 
 function toggleAdmTheme() {
-  var dark = !document.body.classList.contains("adm-dark-invert");
-  aplicarAdmTheme(dark);
-  try { localStorage.setItem("ceot_admin_dark", dark ? "1" : "0"); } catch (e) {}
+  var i = ADM_TEMAS.indexOf(admTemaActual());
+  var tema = ADM_TEMAS[(i + 1) % ADM_TEMAS.length];
+  aplicarAdmTema(tema);
+  try {
+    localStorage.setItem("ceot_admin_tema", tema);
+    localStorage.setItem("ceot_admin_dark", tema === "oscuro" ? "1" : "0");
+  } catch (e) {}
 }
 
 function renderTotalCeot() {
@@ -3358,7 +3829,7 @@ function renderTotalCeot() {
 function admDesactivarSidebar() {
   window.scrollTo(0, 0);
   if (typeof admSubtabsLimpiar === "function") admSubtabsLimpiar();
-  ["debitos","accesos","pendientes","gastospagos","conciliacion","facturas","totalceot","sueldob","cpsm","redsom","aporteceot","sueldodirector","gastosa","inv","prestamos","fondoceot","gastoequipo","licencias","estadisticas","gastoscasa","convenios","cxprog"].forEach(function(k) {
+  ["debitos","accesos","pendientes","gastospagos","conciliacion","facturas","totalceot","sueldob","cpsm","redsom","aporteceot","sueldodirector","gastosa","inv","prestamos","fondoceot","gastoequipo","licencias","estadisticas","gastoscasa","convenios","cxprog","ctrlcx","cobro"].forEach(function(k) {
     var b = document.getElementById("adm-sidenav-" + k);
     if (b) b.className = "adm-sidenav-btn";
   });
@@ -3481,10 +3952,10 @@ function renderAdminPanel(periodo) {
     html += '<div class="adm-br-row" style="background:rgba(202,138,4,.1)"><span class="adm-br-lbl">Gastos A (÷ 13)<span style="font-size:.68rem;color:rgba(32,36,31,.4);font-weight:400">' + gaLabelMesAdm + '</span></span><span class="adm-br-val" style="color:#92610f">− ' + fmt(totGA) + '</span></div>';
   }
   if (tienePrestamo && totPrestamo > 0) {
-    html += '<div class="adm-br-row" style="background:rgba(177,58,44,.14)"><span class="adm-br-lbl">Préstamo Casa</span><span class="adm-br-val" style="color:#b13a2c">− ' + fmt(totPrestamo) + '</span></div>';
+    html += '<div class="adm-br-row" style="background:rgba(177,58,44,.14)"><span class="adm-br-lbl">' + prestamoTituloPeriodo(periodo) + '</span><span class="adm-br-val" style="color:#b13a2c">− ' + fmt(totPrestamo) + '</span></div>';
   }
   if (tienePrestamo && totPrestamoCredito > 0) {
-    html += '<div class="adm-br-row" style="background:rgba(22,163,74,.12)"><span class="adm-br-lbl">Préstamo Casa (reintegro)</span><span class="adm-br-val" style="color:#16a34a">+ ' + fmt(totPrestamoCredito) + '</span></div>';
+    html += '<div class="adm-br-row" style="background:rgba(22,163,74,.12)"><span class="adm-br-lbl">' + prestamoTituloPeriodo(periodo) + ' (a favor)</span><span class="adm-br-val" style="color:#16a34a">+ ' + fmt(totPrestamoCredito) + '</span></div>';
   }
   if (tieneAporte && totAporte > 0) {
     html += '<div class="adm-br-row" style="background:rgba(124,58,237,.14)"><span class="adm-br-lbl">Retención Ganancias</span><span class="adm-br-val" style="color:#6d28d9">− ' + fmt(totAporte) + '</span></div>';
@@ -3541,10 +4012,15 @@ function renderAdminPanel(periodo) {
     html += '<tr data-doc="' + r.doc.apellido + '">';
     html += '<td>' + r.doc.apellido + (c.pendiente ? ' <span class="adm-est-badge">est</span>' : '') + '</td>';
     var prestamoAnot = '';
-    if (tienePrestamo && c.prestamoCasa > 0) {
+    if (tienePrestamo && !c.prestamoCasaTorre && c.prestamoCasa > 0) {
       prestamoAnot = ' <span style="font-size:.58rem;color:#b13a2c">(-' + fmt(c.prestamoCasa) + ' · cuota ' + c.prestamoCasaCuota + ')</span>';
-    } else if (tienePrestamo && c.prestamoCasa < 0) {
+    } else if (tienePrestamo && !c.prestamoCasaTorre && c.prestamoCasa < 0) {
       prestamoAnot = ' <span style="font-size:.58rem;color:#16a34a">(+' + fmt(-c.prestamoCasa) + ' · reintegro ' + c.prestamoCasaCuota + ')</span>';
+    } else if (tienePrestamo) {
+      // Con reintegro de la torre: una anotación por línea (préstamo / torre).
+      prestamoAnot = prestamoLineas(c.prestamoCasa, c.prestamoCasaCuota, c.prestamoCasaTorre).map(function(l) {
+        return ' <span style="font-size:.58rem;color:' + (l.monto > 0 ? '#b13a2c' : '#16a34a') + '">(' + (l.monto > 0 ? '-' : '+') + fmt(Math.abs(l.monto)) + ' · ' + l.txt + ')</span>';
+      }).join('');
     }
     html += '<td>' + fmt(c.colonBruto) + prestamoAnot + '</td>';
     html += '<td>' + (c.osdePendiente
@@ -3747,13 +4223,10 @@ async function entrarConSesion(resp, esRestauracion) {
 
   // Login admin
   if (resp.role === "admin") {
-    // El horario automático (oscuro 20:00–06:59) es solo para el Portal
-    // Profesionales — en el admin el tema se guarda por preferencia manual
-    // (botón en el header), no por hora.
+    // El tema fijo del Portal Profesionales (boceto) no rige en el admin:
+    // ahí el tema se guarda por preferencia manual (botón en el header).
     document.documentElement.setAttribute("data-theme", "light");
-    var admDarkGuardado = false;
-    try { admDarkGuardado = localStorage.getItem("ceot_admin_dark") === "1"; } catch (e) {}
-    aplicarAdmTheme(admDarkGuardado);
+    aplicarAdmTema(admTemaGuardado());
     document.getElementById("loginView").style.display  = "none";
     document.getElementById("adminView").style.display  = "block";
     accCargarCustom();
@@ -3976,15 +4449,24 @@ document.getElementById("adminLogoutBtn").addEventListener("click", function() {
   document.getElementById("adminView").style.display = "none";
   document.getElementById("loginView").style.display = "block";
   aplicarAdmTheme(false);
-  var h = new Date().getHours();
-  document.documentElement.setAttribute("data-theme", (h >= 20 || h < 7) ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", temaPortalPorHora());
 });
 document.getElementById("adminRefreshBtn").addEventListener("click", async function() {
   var btn = this;
-  btn.disabled = true; btn.textContent = "⏳";
+  btn.disabled = true; btn.textContent = "⏳ Actualizando…";
+  // Si hay una versión nueva publicada, recargar el panel entero (sin caché).
+  try {
+    var rv = await fetch("version.txt?_=" + Date.now(), { cache: "no-store" });
+    var ver = rv.ok ? (await rv.text()).trim() : "";
+    if (ver && window.CEOT_BUILD && ver !== window.CEOT_BUILD) {
+      btn.textContent = "⬆ Cargando versión nueva…";
+      window.location.href = location.pathname + "?v=" + Date.now();
+      return;
+    }
+  } catch (e) {}
   await Promise.all([cargarGastosARemoto(), cargarLiquidacionRemota(), cargarAportePctRemoto(), cargarAporteCerradosRemoto(), cargarNominaRemota()]);
   renderAdminPanel(adminPeriodoAct);
-  btn.disabled = false; btn.textContent = "↻";
+  btn.disabled = false; btn.textContent = "↻ Actualizar";
 });
 document.getElementById("usernameInput").addEventListener("keypress", function(e){ if(e.key==="Enter") handleLogin(); });
 document.getElementById("passwordInput").addEventListener("keypress", function(e){ if(e.key==="Enter") handleLogin(); });
@@ -4137,13 +4619,13 @@ async function renderAporteCeot() {
     // — pedido de Marcelo, 11/09/2026: "que se vea reflejado en el acumulado".
     var invData = invAcumuladoProfesionalData();
     var interesCells = socios.map(function(d) { return '<td style="color:#1f3a2e">' + fmt((invData.acum[d.apellido] || {}).interes || 0) + '</td>'; }).join("");
-    var interesRow = '<tr><td>+ Intereses (plazos fijos)</td>' + interesCells + '<td style="color:#1f3a2e">' + fmt(invData.totInt) + '</td><td></td></tr>';
+    var interesRow = '<tr><td style="white-space:nowrap">+ Intereses (plazos fijos)</td>' + interesCells + '<td style="color:#1f3a2e">' + fmt(invData.totInt) + '</td><td></td></tr>';
     // Usos del fondo (ej. préstamo de De la Colina a la casa, 02/12/2026 —
     // retUsosHtml en js/retencion-reporte.js): se restan del TOTAL REAL.
     var usado = retUsadoPorApellido();
     var totUsado = socios.reduce(function(t, d) { return t + (usado[d.apellido] || 0); }, 0);
     var usoRow = totUsado > 0
-      ? '<tr><td>− Usado del fondo (préstamos)</td>' + socios.map(function(d) { var v = usado[d.apellido] || 0; return '<td style="color:#b13a2c">' + (v ? '− ' + fmt(v) : '—') + '</td>'; }).join("") + '<td style="color:#b13a2c">− ' + fmt(totUsado) + '</td><td></td></tr>'
+      ? '<tr><td style="white-space:nowrap">− Usado del fondo (préstamos)</td>' + socios.map(function(d) { var v = usado[d.apellido] || 0; return '<td style="color:#b13a2c;white-space:nowrap">' + (v ? '− ' + fmt(v) : '—') + '</td>'; }).join("") + '<td style="color:#b13a2c;white-space:nowrap">− ' + fmt(totUsado) + '</td><td></td></tr>'
       : '';
     // Lo ya pagado de Ganancias (vencimientos tildados en "Reparto del fondo",
     // incidenciaPagadoPorApellido en accesos-debitos.js) también salió del
@@ -4151,20 +4633,44 @@ async function renderAporteCeot() {
     var pagadoGan = (typeof incidenciaPagadoPorApellido === "function") ? incidenciaPagadoPorApellido() : {};
     var totPagadoGan = socios.reduce(function(t, d) { return t + (pagadoGan[d.apellido] || 0); }, 0);
     var pagGanRow = totPagadoGan > 0
-      ? '<tr><td>− Pagado de Ganancias</td>' + socios.map(function(d) { var v = pagadoGan[d.apellido] || 0; return '<td style="color:#b13a2c">' + (v ? '− ' + fmt(v) : '—') + '</td>'; }).join("") + '<td style="color:#b13a2c">− ' + fmt(totPagadoGan) + '</td><td></td></tr>'
+      ? '<tr><td style="white-space:nowrap">− Pagado de Ganancias</td>' + socios.map(function(d) { var v = pagadoGan[d.apellido] || 0; return '<td style="color:#b13a2c;white-space:nowrap">' + (v ? '− ' + fmt(v) : '—') + '</td>'; }).join("") + '<td style="color:#b13a2c;white-space:nowrap">− ' + fmt(totPagadoGan) + '</td><td></td></tr>'
       : '';
     var totalRealCells = socios.map(function(d) { return '<td style="font-weight:700">' + fmt(acumulado[d.apellido] + ((invData.acum[d.apellido] || {}).interes || 0) - (usado[d.apellido] || 0) - (pagadoGan[d.apellido] || 0)) + '</td>'; }).join("");
     var totalRealRow = '<tr class="adm-totals"><td>TOTAL REAL</td>' + totalRealCells + '<td style="font-weight:700">' + fmt(totalGeneral + invData.totInt - totUsado - totPagadoGan) + '</td><td></td></tr>';
+    // Lo que resta pagar de Ganancias (vencimientos sin tildar) y el REMANENTE:
+    // TOTAL REAL − resta pagar = lo que le quedaría a cada uno en el fondo una
+    // vez pagado todo el plan, con lo retenido hasta hoy (sin la retención que
+    // falta de los meses que vienen). Pedido de Marcelo, 11/12/2026.
+    var pyr = (typeof incidenciaPagadoYRestaPorApellido === "function") ? incidenciaPagadoYRestaPorApellido() : {};
+    var restaGan = {}, totResta = 0, totRemanente = 0;
+    socios.forEach(function(d) { restaGan[d.apellido] = (pyr[d.apellido] || {}).resta || 0; totResta += restaGan[d.apellido]; });
+    var remCell = function(v) {
+      return '<td style="font-weight:700;white-space:nowrap;color:' + (v >= 0 ? '#1d6b62' : '#b13a2c') + '">' + (v >= 0 ? fmt(v) : '− ' + fmt(-v)) + '</td>';
+    };
+    var restaRow = totResta > 0
+      ? '<tr><td style="white-space:nowrap">− Resta pagar</td>' + socios.map(function(d) { var v = restaGan[d.apellido]; return '<td style="color:#b13a2c;white-space:nowrap">' + (v ? '− ' + fmt(v) : '—') + '</td>'; }).join("") + '<td style="color:#b13a2c;white-space:nowrap">− ' + fmt(totResta) + '</td><td></td></tr>'
+      : '';
+    var remanenteCells = socios.map(function(d) {
+      var v = acumulado[d.apellido] + ((invData.acum[d.apellido] || {}).interes || 0) - (usado[d.apellido] || 0) - (pagadoGan[d.apellido] || 0) - restaGan[d.apellido];
+      totRemanente += v;
+      return remCell(v);
+    }).join("");
+    var remanenteRow = totResta > 0
+      ? '<tr class="adm-totals"><td style="white-space:nowrap" title="TOTAL REAL − Resta pagar: lo que le queda a cada uno pagado todo el plan">REMANENTE</td>' + remanenteCells + remCell(totRemanente) + '<td></td></tr>'
+      : '';
 
     // Un CEM duplicado infla la retención del mes sin dejar rastro en la tabla
     // (el monto entra mezclado con los cheques Colón). Se avisa por período.
     var avisosCem = APORTE_CEOT_DESDE.map(cemDuplicadoAvisoHtml).join("");
 
     regHtml = avisosCem
-      + '<div class="adm-sec-title" style="margin-top:20px">Registro mensual — montos de Retención Ganancias</div>'
-      + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Período</th>' + theadCols + '<th>Total Retenido</th><th>Estado</th></tr></thead>'
-      + '<tbody>' + tbodyRows + acumRow + interesRow + usoRow + pagGanRow + totalRealRow + '</tbody></table></div>'
-      + '<div style="font-size:.65rem;color:rgba(32,36,31,.35);padding:6px 2px 0 2px">⚑ Mientras un mes esté abierto, sus montos se recalculan solos con el % vigente de cada profesional (y con los importes que vayas cargando). "Cerrar mes" guarda una foto del % de ese momento — de ahí en más ese mes ya no se mueve aunque después cambies porcentajes. "Reabrir" vuelve a usar el % vigente. Los montos mostrados (y el ACUMULADO) son los devengados de la liquidación: la retención entera del período, esté o no acreditado todavía cada cheque en el banco — es el número que va al contador para Ganancias. TOTAL REAL suma además los intereses ya generados por los plazos fijos de la sección Inversiones y resta los usos del fondo (préstamos) y lo ya pagado de Ganancias (vencimientos tildados en Reparto del fondo).</div>'
+      + '<div class="adm-sec-title" style="margin-top:20px">Registro mensual — montos de Retención Ganancias (en $)</div>'
+      // Tabla compacta (pedido de Marcelo, 11/12/2026: no entraba en una
+      // pantalla): sin el "$" en cada celda —va en el título— y con menos
+      // relleno (clase .aporte-reg-table).
+      + ('<div class="adm-table-wrap"><table class="adm-table aporte-reg-table"><thead><tr><th>Período</th>' + theadCols + '<th>Total Retenido</th><th>Estado</th></tr></thead>'
+      + '<tbody>' + tbodyRows + acumRow + interesRow + usoRow + pagGanRow + totalRealRow + restaRow + remanenteRow + '</tbody></table></div>').replace(/\$[\s\u00a0]?/g, '')
+      + '<div style="font-size:.65rem;color:rgba(32,36,31,.35);padding:6px 2px 0 2px">⚑ Mientras un mes esté abierto, sus montos se recalculan solos con el % vigente de cada profesional (y con los importes que vayas cargando). "Cerrar mes" guarda una foto del % de ese momento — de ahí en más ese mes ya no se mueve aunque después cambies porcentajes. "Reabrir" vuelve a usar el % vigente. Los montos mostrados (y el ACUMULADO) son los devengados de la liquidación: la retención entera del período, esté o no acreditado todavía cada cheque en el banco — es el número que va al contador para Ganancias. TOTAL REAL suma además los intereses ya generados por los plazos fijos de la sección Inversiones y resta los usos del fondo (préstamos) y lo ya pagado de Ganancias (vencimientos tildados en Reparto del fondo). RESTA PAGAR = lo que falta pagar de Ganancias (vencimientos sin tildar). REMANENTE = TOTAL REAL − resta pagar: lo que le quedaría a cada uno pagado todo el plan, con lo retenido hasta hoy — no cuenta la retención de los meses que vienen.</div>'
       + '<div class="cpsm-btn-row" style="margin-top:10px">'
       +   '<button class="cpsm-dl-btn" style="display:inline-block" onclick="actionFeedback(this); descargarPDFAporteCeot()">⬇ Descargar PDF — detalle y total</button>'
       + '</div>' + retRepControlesHtml() + retUsosHtml();
@@ -8358,8 +8864,9 @@ function transfIndivTexto(periodo, doc) {
   if (c.esLab) L.push('  ' + pad('CPSM (5%)', 38) + padL('EXENTO', 18));
   else fila('CPSM (5%)', c.cpsm, '- ');
   if (c.ga) fila('Gastos A', c.ga, '- ');
-  if (c.prestamoCasa > 0) fila('Prestamo Casa (' + c.prestamoCasaCuota + ')', c.prestamoCasa, '- ');
-  if (c.prestamoCasa < 0) fila('Prestamo Casa reintegro (' + c.prestamoCasaCuota + ')', -c.prestamoCasa, '+ ');
+  prestamoLineas(c.prestamoCasa, c.prestamoCasaCuota, c.prestamoCasaTorre).forEach(function(l) {
+    fila(l.txt.replace(/é/g, 'e').replace(' · ', ' '), Math.abs(l.monto), l.monto > 0 ? '- ' : '+ ');
+  });
   if (c.aporteCeot > 0) fila('Retencion Ganancias (' + pctRetTxt(c.pctAporte) + ')', c.aporteCeot, '- ');
   if (c.cm > 0) fila('Centro Medico', c.cm, '+ ');
   else if (c.cmPendiente) L.push('  ' + pad('Centro Medico', 38) + padL('pendiente', 18) + (c.cmFecha ? '  (' + c.cmFecha + ')' : ''));
@@ -8379,8 +8886,10 @@ function transfIndivTexto(periodo, doc) {
       if (d.retencion) notas.push('Ret.Gan ' + money(d.retencion));
       if (d.iibb) notas.push('IIBB ' + money(d.iibb));
       if (d.cpsm) notas.push('CPSM ' + money(d.cpsm));
-      if (d.prestamo > 0) notas.push('Prestamo ' + money(d.prestamo));
-      if (d.prestamo < 0) notas.push('Reintegro ' + money(-d.prestamo));
+      // Con reintegro de la torre, el monto del cheque 1 es préstamo + torre juntos.
+      var _pTorre = !!prestamoCasaCalc(periodo, doc.apellido).torre;
+      if (d.prestamo > 0) notas.push((_pTorre ? 'Prestamo + torre ' : 'Prestamo ') + money(d.prestamo));
+      if (d.prestamo < 0) notas.push((_pTorre ? 'Prestamo + torre a favor ' : 'Reintegro ') + money(-d.prestamo));
       L.push('  ' + pad(d.fecha, 42) + padL(money(d.bruto), 16) + padL(desc ? '-' + money(desc) : '', 16)
         + padL(money(d.neto), 16) + padL(money(d.acumulado), 16) + (notas.length ? '   ' + notas.join(' / ') : ''));
     });
@@ -8504,10 +9013,16 @@ function prestAportesResumenHtml() {
   // Préstamos que NO financian el 2º aporte CPSM (ej. Mercadolibre de Bruni):
   // también son aportes de capital del socio, por cuotaPersonal × cuotas.
   // Los CPSM (principal/León/Mazzola) ya están dentro del 2º aporte.
-  var PREST_CPSM_IDS = ['principal', 'leon', 'mazzola'];
+  // OJO: el de Mazzola se cargó desde la pantalla y quedó con id 'psu6vr5l';
+  // por eso también se reconoce por tag (si no, se sumaba dos veces: 2º aporte
+  // CPSM + préstamo como aporte extra).
+  var PREST_CPSM_IDS = ['principal', 'leon', 'mazzola', 'psu6vr5l'];
+  var esPrestCpsm = function (p) {
+    return PREST_CPSM_IDS.indexOf(p.id) !== -1 || /maz+ol|le[oó]n/i.test(p.tag || '');
+  };
   var prestExtra = {}; // socio -> { monto, tags[] }
   ((typeof PRESTAMOS_CASA !== 'undefined') ? PRESTAMOS_CASA : []).forEach(function (p) {
-    if (!p || PREST_CPSM_IDS.indexOf(p.id) !== -1) return;
+    if (!p || esPrestCpsm(p)) return;
     var monto = prestamoTotalPorSocio(p);
     if (!monto) return;
     (p.socios || []).forEach(function (s) {
@@ -8516,7 +9031,7 @@ function prestAportesResumenHtml() {
       e.tags.push((p.tag || 'Préstamo') + ' ' + p.cuotas + ' × ' + fmt(p.cuotaPersonal) + ((p.cambios || []).length ? ' (con cambios de cuota)' : ''));
     });
   });
-  var tot = { p: 0, s: 0, c: 0, t: 0, q: 0, o: 0, g: 0, T: 0, X: 0 };
+  var tot = { p: 0, s: 0, c: 0, t: 0, q: 0, v: 0, o: 0, g: 0, T: 0, X: 0 };
   var th = 'style="text-align:right"';
   // 1º aporte de Garmendia (US$): queda registrado en su fila, pero es un
   // ingreso a CEOT que se reparte en partes iguales entre los otros socios
@@ -8531,7 +9046,7 @@ function prestAportesResumenHtml() {
     var extra = prestExtra[r.k] || { monto: 0, tags: [] };
     var rep = r.k === 'GARMENDIA' ? -garmArs : parteGarm;
     var total = n(r.total) + extra.monto + rep;
-    tot.p += primer; tot.s += n(r.segundo); tot.t += n(r.tercer); tot.q += n(r.cuarto); tot.o += extra.monto; tot.g += rep; tot.T += total;
+    tot.p += primer; tot.s += n(r.segundo); tot.t += n(r.tercer); tot.q += n(r.cuarto); tot.v += n(r.quinto); tot.o += extra.monto; tot.g += rep; tot.T += total;
     if (r.segundoCpsm) tot.c += n(r.segundo);
     var sinCpsm = total - (r.segundoCpsm ? n(r.segundo) : 0);
     tot.X += sinCpsm;
@@ -8540,12 +9055,14 @@ function prestAportesResumenHtml() {
     if (n(r.segundo)) dev.push(r.segundoCpsm ? '2º por cuotas CPSM' : '2º sin definir');
     if (n(r.tercer)) dev.push('3º sin definir');
     if (n(r.cuarto)) dev.push('4º sin definir');
+    if (n(r.quinto)) dev.push('5º sin definir');
     if (extra.monto) dev.push(extra.tags.join(', ') + ' sin definir');
     return '<tr><td style="font-weight:700">' + r.n + '</td>'
       + '<td class="ipt-num">' + fmt(primer) + '</td>'
       + '<td class="ipt-num">' + (n(r.segundo) ? fmt(r.segundo) + (r.segundoCpsm ? ' <span style="font-size:.6rem;font-weight:700;color:#1d6b62">CPSM</span>' : '') : '—') + '</td>'
       + '<td class="ipt-num">' + (n(r.tercer) ? fmt(r.tercer) : '—') + '</td>'
       + '<td class="ipt-num">' + (n(r.cuarto) ? fmt(r.cuarto) : '—') + '</td>'
+      + '<td class="ipt-num">' + (n(r.quinto) ? fmt(r.quinto) : '—') + '</td>'
       + '<td class="ipt-num">' + (extra.monto ? fmt(extra.monto) + '<div style="font-size:.6rem;color:rgba(32,36,31,.55)">' + extra.tags.join('<br>') + '</div>' : '—') + '</td>'
       + '<td class="ipt-num" style="color:' + (rep < 0 ? '#b13a2c' : '#1d6b62') + '">' + (rep ? (rep < 0 ? '− ' + fmt(-rep) : '+ ' + fmt(rep)) : '—') + '</td>'
       + '<td class="ipt-num" style="font-weight:800">' + fmt(total) + '</td>'
@@ -8555,13 +9072,14 @@ function prestAportesResumenHtml() {
   return '<div style="margin-top:22px;font-weight:700;font-size:.85rem">Aportes de capital — resumen completo</div>'
     + '<div style="font-size:.68rem;color:rgba(32,36,31,.5);margin:3px 0 8px">Solo lectura; se editan en Gastos Casa. La marca CPSM es el 2º aporte financiado con préstamo, que se devuelve por las cuotas de arriba. Los demás préstamos de arriba (ej. Mercadolibre) suman como aporte del socio (cuota × cuotas), sin CPSM. El 1º aporte de Garmendia (US$) es un ingreso a CEOT: se le descuenta a ella y se reparte en partes iguales entre los otros ' + nOtros + ' socios (' + fmt(parteGarm) + ' cada uno). El resto todavía no tiene criterio de devolución.</div>'
     + '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>'
-    +   '<th>Profesional</th><th ' + th + '>1er aporte</th><th ' + th + '>2º aporte</th><th ' + th + '>3er aporte</th><th ' + th + '>4º aporte</th><th ' + th + '>Préstamos (no CPSM)</th><th ' + th + '>Reparto 1º Garmendia</th><th ' + th + '>Total</th><th ' + th + '>Aportes sin CPSM</th><th>Devolución</th>'
+    +   '<th>Profesional</th><th ' + th + '>1er aporte</th><th ' + th + '>2º aporte</th><th ' + th + '>3er aporte</th><th ' + th + '>4º aporte</th><th ' + th + '>5º aporte</th><th ' + th + '>Préstamos (no CPSM)</th><th ' + th + '>Reparto 1º Garmendia</th><th ' + th + '>Total</th><th ' + th + '>Aportes sin CPSM</th><th>Devolución</th>'
     + '</tr></thead><tbody>' + rows + '</tbody><tfoot><tr class="adm-totals">'
     +   '<td style="text-align:right;font-weight:800">Total general</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.p) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.s) + '<div style="font-size:.6rem;color:#1d6b62">CPSM ' + fmt(tot.c) + '</div></td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.t) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.q) + '</td>'
+    +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.v) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.o) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.g) + '</td>'
     +   '<td class="ipt-num" style="font-weight:800">' + fmt(tot.T) + '</td><td class="ipt-num" style="font-weight:800;color:#1d6b62">' + fmt(tot.X) + '</td><td></td>'
@@ -8788,14 +9306,19 @@ function fondoCeotAyudantiaSectionHtml() {
   // importar-liquidacion.js), no se listan.
   var periodos = Object.keys(CEOT_AYUD_CRUZADA).filter(function(p) {
     var e = CEOT_AYUD_CRUZADA[p] || {};
-    return (e.osde || 0) || (e.dif || 0) || (e.sinEsp && e.sinEsp.length);
+    return (e.osde || 0) || (e.dif || 0) || (e.chequeOsde || 0) || (e.chequeColon || 0) || (e.sinEsp && e.sinEsp.length);
   }).sort(function(a, b) { return fcOrdenPeriodo(a) - fcOrdenPeriodo(b); });
   var granTotal = ceotAyudCruzadaTotal();
   var acumulado = 0;
   var filas = periodos.map(function(p) {
     var e = CEOT_AYUD_CRUZADA[p] || {};
-    var tot = (e.osde||0) + (e.dif||0);
+    // Desde que el fondo se separa de los cheques (FONDO_CEOT_SEPARA_DESDE) cuenta
+    // lo separado; antes, lo anotado de la facturación (ceotAyudCruzadaIngreso).
+    var tot = ceotAyudCruzadaIngreso(e);
     acumulado += tot;
+    var separado = e.separa
+      ? fmt((e.chequeOsde||0) + (e.chequeColon||0)) + '<div style="font-size:.6rem;color:rgba(32,36,31,.5)">OSDE ' + (e.chequeOsde != null ? fmt(e.chequeOsde) : 'falta') + ' · Colón ' + (e.chequeColon != null ? fmt(e.chequeColon) : 'falta') + '</div>'
+      : '<span style="color:rgba(32,36,31,.4)" title="Antes de separarse: el cheque se repartió entero">—</span>';
     var detalle = (e.detalle||[]).map(function(d) {
       return ayudCruzadaDetalleQuien(d) + ': ' + fmt(d.importe) + ' (' + d.os + (d.paciente ? ', ' + d.paciente : '') + ')';
     }).join('<br>');
@@ -8805,6 +9328,7 @@ function fondoCeotAyudantiaSectionHtml() {
     return '<tr><td style="text-transform:capitalize">' + p.replace('-', ' ') + '</td>' +
       '<td class="ipt-num">' + fmt(e.osde||0) + '</td>' +
       '<td class="ipt-num">' + fmt(e.dif||0) + '</td>' +
+      '<td class="ipt-num">' + separado + '</td>' +
       '<td class="ipt-num" style="font-weight:800">' + fmt(tot) + '</td>' +
       '<td class="ipt-num" style="font-weight:800;color:#1f3a2e">' + fmt(acumulado) + '</td>' +
       '<td style="font-size:.65rem;color:rgba(32,36,31,.6);text-align:left">' + (detalle || '—') + sinEsp + '</td></tr>';
@@ -8817,9 +9341,9 @@ function fondoCeotAyudantiaSectionHtml() {
       + '<div style="font-family:ui-monospace,Menlo,monospace;font-weight:800;font-size:' + (grande ? '1.35rem' : '1.05rem') + ';color:' + color + '">' + val + '</div></div>';
   };
   var ingresosHtml = periodos.length
-    ? '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Período</th><th>OSDE</th><th>Diferidos</th><th>Total</th><th>Acumulado</th><th>Detalle</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
+    ? '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Período</th><th>Facturado OSDE</th><th>Facturado Diferidos</th><th>Separado de los cheques</th><th>Ingresa al fondo</th><th>Acumulado</th><th>Detalle</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
     : '<div style="font-size:.75rem;color:rgba(32,36,31,.5);font-style:italic">Todavía no se detectó ninguna ayudantía cruzada al importar una liquidación (ni casos sin ESP/AY1 identificable).</div>';
-  return '<div style="font-size:.7rem;color:rgba(32,36,31,.55);margin-bottom:10px">Cada vez que se importa una liquidación (CEOT.xlsx/.txt) y se detecta un AY2 de Bruni/De la Colina/Garmendia/Perlasco cuyo ESP o AY1 es del equipo contrario o cualquier AY2 de De la Colina (regla fija), ese importe queda registrado acá en vez de pagarse al AY2. Se actualiza solo.</div>'
+  return '<div style="font-size:.7rem;color:rgba(32,36,31,.55);margin-bottom:10px">Cada vez que se importa una liquidación (CEOT.xlsx/.txt) y se detecta un AY2 de Bruni/De la Colina/Garmendia/Perlasco cuyo ESP o AY1 es del equipo contrario o cualquier AY2 de De la Colina (regla fija), ese importe queda registrado acá en vez de pagarse al AY2. Se actualiza solo. Desde la liquidación que se carga en ' + periodoNombre(FONDO_CEOT_SEPARA_DESDE) + ', su parte de cada cheque (OSDE y Colón) se separa antes del reparto y no se le paga a nadie: lo que ingresa al fondo es esa plata (columna «Separado de los cheques»). En los períodos anteriores el cheque se repartió entero y se anotaba lo facturado.</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">'
     +   tarjeta('Saldo disponible', fmt(saldo), saldo >= 0 ? '#1f3a2e' : '#b13a2c', true)
     +   tarjeta('Ingresado (ayudantías)', fmt(granTotal), '#20241f')
@@ -9487,26 +10011,26 @@ function descargarPDFAporteCeot() {
                  today.getFullYear();
 
   var socios   = DOCTORES.filter(function(d) { return APORTE_CEOT_PCT[d.apellido] !== null; });
-  var meses    = APORTE_CEOT_DESDE;
-  var colProf  = LM;             // "Profesional" — alineado a la izquierda
-  var colPct   = LM + 62;        // "%" — alineado a la derecha
-  var colMes0  = LM + 70;        // arranque de las columnas de meses
-  var mesW     = 28;
-  var colTotal = colMes0 + meses.length * mesW + 22; // "Total retenido" — alineado a la derecha
-
-  function pintarHeader(y) {
-    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
-    doc.setTextColor(0, 0, 0);
-    doc.text("Profesional", colProf, y);
-    doc.text("%", colPct, y, { align: "right" });
-    meses.forEach(function(p, i) {
-      var lbl = p.charAt(0).toUpperCase() + p.slice(1, 4) + ".";
-      doc.text(lbl, colMes0 + i * mesW + mesW - 3, y, { align: "right" });
+  // Antes se dibujaban los 17 períodos (ago/26–dic/27) de corrido y todo lo que
+  // pasaba de febrero (incluida la columna "Total retenido") quedaba fuera de la
+  // hoja. Ahora: solo los períodos con retención cargada, en tramos de hasta 7
+  // columnas; el total va en el último tramo.
+  var retDe = {};   // apellido -> [monto por período]
+  socios.forEach(function(d) {
+    retDe[d.apellido] = APORTE_CEOT_DESDE.map(function(p) {
+      var c = calcularNetoLocal(p, d);
+      return c ? (c.aporteCeot || 0) : 0;
     });
-    doc.text("Total retenido", colTotal, y, { align: "right" });
-    doc.setDrawColor(31, 58, 46);
-    doc.line(LM, y + 2.5, RM, y + 2.5);
-  }
+  });
+  var idxMeses = [];
+  APORTE_CEOT_DESDE.forEach(function(p, i) {
+    if (socios.some(function(d) { return retDe[d.apellido][i] > 0; })) idxMeses.push(i);
+  });
+  var POR_TRAMO = 7, tramos = [];
+  for (var t = 0; t < idxMeses.length; t += POR_TRAMO) tramos.push(idxMeses.slice(t, t + POR_TRAMO));
+  if (!tramos.length) tramos.push([]);
+  var colProf = LM, colPct = LM + 62, colMes0 = LM + 70, mesW = 25;
+  function totalProf(d) { return retDe[d.apellido].reduce(function(s, v) { return s + v; }, 0); }
 
   // ── Encabezado ──
   doc.setFillColor(31, 58, 46);
@@ -9521,56 +10045,172 @@ function descargarPDFAporteCeot() {
   doc.text("Emitido: " + todayStr, LM, 40);
 
   var y = 48;
-  pintarHeader(y);
-  y += 8;
-
-  var totalPorMes  = meses.map(function() { return 0; });
-  var totalGeneral = 0;
-
-  socios.forEach(function(d) {
-    if (y > 190) { doc.addPage(); y = 25; pintarHeader(y); y += 8; }
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+  function saltoSi(lim, pintar) {
+    if (y > lim) { doc.addPage(); y = 20; if (pintar) pintar(); }
+  }
+  function titulo(txt) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(31, 58, 46);
+    doc.text(txt, LM, y);
     doc.setTextColor(0, 0, 0);
-    doc.text(d.nombre, colProf, y);
-    doc.text((Math.round(getAporteCeotPct(d.apellido) * 1000) / 10) + "%", colPct, y, { align: "right" });
+    y += 6;
+  }
 
-    var acumProf = 0;
-    meses.forEach(function(p, i) {
-      var c = calcularNetoLocal(p, d);
-      var x = colMes0 + i * mesW + mesW - 3;
-      var montoRetenido = c ? (c.aporteCeot || 0) : 0;
-      if (c && montoRetenido) {
-        doc.text(fmtPDF(montoRetenido), x, y, { align: "right" });
-        acumProf += montoRetenido;
-        totalPorMes[i] += montoRetenido;
-      } else {
-        doc.setTextColor(150, 150, 150);
-        doc.text("—", x, y, { align: "right" });
-        doc.setTextColor(0, 0, 0);
+  // ── 1) Retenido por período ──
+  var totalGeneral = 0;
+  socios.forEach(function(d) { totalGeneral += totalProf(d); });
+  tramos.forEach(function(meses, ti) {
+    var ultimo = ti === tramos.length - 1;
+    var colTotal = colMes0 + meses.length * mesW + 24;
+    function pintarHeader() {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text("Profesional", colProf, y);
+      doc.text("%", colPct, y, { align: "right" });
+      meses.forEach(function(mi, i) {
+        var p = APORTE_CEOT_DESDE[mi];
+        var lbl = p.charAt(0).toUpperCase() + p.slice(1, 3) + "/" + (/2027$/.test(p) ? "27" : "26");
+        doc.text(lbl, colMes0 + i * mesW + mesW - 2, y, { align: "right" });
+      });
+      if (ultimo) doc.text("Total retenido", colTotal, y, { align: "right" });
+      doc.setDrawColor(31, 58, 46);
+      doc.line(LM, y + 2.5, ultimo ? Math.max(colTotal, colMes0 + 40) : colMes0 + meses.length * mesW, y + 2.5);
+      y += 8;
+    }
+    saltoSi(165);
+    titulo(tramos.length > 1 ? "Retenido por período (" + (ti + 1) + "/" + tramos.length + ")" : "Retenido por período");
+    pintarHeader();
+    var totMes = meses.map(function() { return 0; });
+    socios.forEach(function(d) {
+      saltoSi(190, pintarHeader);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+      doc.text(d.nombre, colProf, y);
+      doc.text((Math.round(getAporteCeotPct(d.apellido) * 1000) / 10) + "%", colPct, y, { align: "right" });
+      meses.forEach(function(mi, i) {
+        var v = retDe[d.apellido][mi], x = colMes0 + i * mesW + mesW - 2;
+        totMes[i] += v;
+        if (v) doc.text(fmtPDF(v), x, y, { align: "right" });
+        else { doc.setTextColor(150, 150, 150); doc.text("—", x, y, { align: "right" }); doc.setTextColor(0, 0, 0); }
+      });
+      if (ultimo) {
+        doc.setFont("helvetica", "bold");
+        doc.text(fmtPDF(totalProf(d)), colTotal, y, { align: "right" });
       }
+      y += 6.5;
     });
-    totalGeneral += acumProf;
-    doc.setFont("helvetica", "bold");
-    doc.text(fmtPDF(acumProf), colTotal, y, { align: "right" });
-    y += 7;
+    // Fila de totales
+    saltoSi(190, pintarHeader);
+    doc.setDrawColor(31, 58, 46);
+    doc.line(LM, y - 3.5, ultimo ? Math.max(colTotal, colMes0 + 40) : colMes0 + meses.length * mesW, y - 3.5);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+    doc.text(ultimo ? "TOTAL RETENIDO" : "Total del período", colProf, y + 1);
+    meses.forEach(function(mi, i) { doc.text(fmtPDF(totMes[i]), colMes0 + i * mesW + mesW - 2, y + 1, { align: "right" }); });
+    if (ultimo) {
+      doc.setTextColor(31, 58, 46);
+      doc.text(fmtPDF(totalGeneral), colTotal, y + 1, { align: "right" });
+      doc.setTextColor(0, 0, 0);
+    }
+    y += 12;
   });
 
-  y += 2;
-  doc.setDrawColor(31, 58, 46);
-  doc.line(LM, y, RM, y);
-  y += 6;
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
-  doc.text("TOTAL RETENIDO — todos los profesionales, todos los períodos", colProf, y);
-  doc.setTextColor(31, 58, 46);
-  doc.text(fmtPDF(totalGeneral), colTotal, y, { align: "right" });
-  doc.setTextColor(0, 0, 0);
+  // ── 2) Pago de Ganancias: cuánto paga cada uno, cuánto falta, hasta dónde cubre ──
+  // Misma cuenta que el reporte individual y "Reparto del fondo"
+  // (retRepCobertura): juntado hoy = retención YA acreditada + intereses de
+  // plazos fijos − usos del fondo − vencimientos ya pagados; total a pagar = lo
+  // que le toca de cada vencimiento del plan.
+  var X2 = { ret: 112, pag: 142, ya: 168, junt: 196, falta: 226, cub: 232 };
+  function pintarHeader2() {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.3); doc.setTextColor(0, 0, 0);
+    doc.text("Profesional", LM, y);
+    doc.text("Total retenido", X2.ret, y, { align: "right" });
+    doc.text("Total a pagar", X2.pag, y, { align: "right" });
+    doc.text("Ya pagado", X2.ya, y, { align: "right" });
+    doc.text("Juntado hoy", X2.junt, y, { align: "right" });
+    doc.text("Falta juntar", X2.falta, y, { align: "right" });
+    doc.text("Cubierto hoy hasta", X2.cub, y);
+    doc.setDrawColor(31, 58, 46);
+    doc.line(LM, y + 2.5, RM, y + 2.5);
+    y += 8;
+  }
+  function cubreCorto(n, total) {
+    if (n <= 0) return "Ningún vencimiento";
+    if (n >= total) return "Todo el plan (" + incidenciaMesCorto(total - 1) + ")";
+    return incidenciaMesCorto(n - 1);
+  }
+  var hayPlan = typeof retRepCobertura === "function";
+  if (hayPlan) {
+    // Si la tabla entera entra en una hoja, que no quede partida entre dos.
+    var altoT2 = 22 + socios.length * 9.5;
+    saltoSi(altoT2 < 170 ? 195 - altoT2 : 150);
+    titulo("Pago de Ganancias — cuánto tiene que pagar cada uno y cuánto le falta juntar");
+    pintarHeader2();
+    var T = { ret: 0, pag: 0, ya: 0, junt: 0, falta: 0 }, hayAlAcreditar = false;
+    socios.forEach(function(d, i) {
+      saltoSi(185, pintarHeader2);
+      var cob = null;
+      try { cob = retRepCobertura(d); } catch (e) { cob = null; }
+      var ret = totalProf(d);
+      T.ret += ret;
+      var dosSub = cob && cob.n < cob.totalPlan && cob.nTodo > cob.n;
+      if (i % 2 === 0) { doc.setFillColor(248, 247, 242); doc.rect(LM, y - 4.2, RM - LM, dosSub ? 11.6 : 8.6, "F"); }
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(0, 0, 0);
+      doc.text(d.nombre, LM, y);
+      doc.text(fmtPDF(ret), X2.ret, y, { align: "right" });
+      if (!cob) {
+        doc.setTextColor(130, 130, 130); doc.setFontSize(7.8);
+        doc.text("no participa del reparto del fondo", X2.cub, y);
+        doc.setTextColor(0, 0, 0);
+        y += 8.6;
+        return;
+      }
+      var plan = 0, ya = 0, pend = 0;
+      cob.calOrig.forEach(function(v, k) { plan += v; if (cob.pagos[k]) ya += v; else pend += v; });
+      var falta = Math.max(0, pend - cob.acum);
+      T.pag += plan; T.ya += ya; T.junt += cob.acum; T.falta += falta;
+      doc.text(fmtPDF(plan), X2.pag, y, { align: "right" });
+      doc.text(ya ? fmtPDF(ya) : "—", X2.ya, y, { align: "right" });
+      doc.text(fmtPDF(cob.acum), X2.junt, y, { align: "right" });
+      doc.setFont("helvetica", "bold");
+      if (falta > 0) doc.setTextColor(177, 58, 44); else doc.setTextColor(22, 107, 58);
+      doc.text(falta > 0 ? fmtPDF(falta) : "$ 0", X2.falta, y, { align: "right" });
+      var todo = cob.n >= cob.totalPlan;
+      if (todo) doc.setTextColor(22, 107, 58); else if (cob.n > 0) doc.setTextColor(31, 58, 46); else doc.setTextColor(177, 58, 44);
+      doc.text(cubreCorto(cob.n, cob.totalPlan), X2.cub, y);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(6.8); doc.setTextColor(110, 110, 110);
+      var sub = [];
+      if (!todo) sub.push("próximo " + incidenciaMesCorto(cob.n) + ": faltan " + fmtPDF(cob.proxFalta));
+      if (cob.nTodo > cob.n) { sub.push("al acreditar " + fmtPDF(cob.pendiente) + ": " + cubreCorto(cob.nTodo, cob.totalPlan)); hayAlAcreditar = true; }
+      sub.forEach(function(t, k) { doc.text(t, X2.cub, y + 3.3 + k * 3); });
+      if (falta > 0 && cob.pendiente > 0) {
+        var faltaTodo = Math.max(0, falta - cob.pendiente);
+        doc.text("con pendientes: " + fmtPDF(faltaTodo), X2.falta, y + 3.3, { align: "right" });
+      }
+      doc.setTextColor(0, 0, 0);
+      y += sub.length > 1 ? 11.6 : 8.6;
+    });
+    saltoSi(190, pintarHeader2);
+    doc.setDrawColor(31, 58, 46);
+    doc.line(LM, y - 4.2, RM, y - 4.2);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(8.8);
+    doc.text("TOTAL", LM, y + 1);
+    doc.text(fmtPDF(T.ret), X2.ret, y + 1, { align: "right" });
+    doc.text(fmtPDF(T.pag), X2.pag, y + 1, { align: "right" });
+    doc.text(T.ya ? fmtPDF(T.ya) : "—", X2.ya, y + 1, { align: "right" });
+    doc.text(fmtPDF(T.junt), X2.junt, y + 1, { align: "right" });
+    doc.setTextColor(177, 58, 44);
+    doc.text(fmtPDF(T.falta), X2.falta, y + 1, { align: "right" });
+    doc.setTextColor(0, 0, 0);
+    y += 10;
+  }
 
-  y += 10;
-  doc.setFont("helvetica", "italic"); doc.setFontSize(7.5);
+  saltoSi(185);
+  doc.setFont("helvetica", "italic"); doc.setFontSize(7.2);
   doc.setTextColor(120, 120, 120);
-  doc.text("% = porcentaje vigente al momento de emitir este PDF (default 15% desde Agosto 2026, editable por profesional). Importes retenidos según la liquidación de cada período. \"—\" = período sin importes cargados todavía.", LM, y);
+  var nota = "% = porcentaje vigente al emitir este PDF. Retenido = honorarios del período × % según la liquidación de cada mes (esté o no acreditado el cheque); \"—\" = sin importes. "
+    + (hayPlan ? "Total a pagar = lo que le toca a cada uno de todos los vencimientos del plan de Ganancias. Juntado hoy = retención ya acreditada + intereses de plazos fijos - usos del fondo - vencimientos ya pagados. "
+      + "Falta juntar = total a pagar - ya pagado - juntado hoy. Cubierto hoy hasta = último vencimiento que alcanza a pagar con lo juntado hoy (mismo cálculo que el reporte individual)"
+      + (hayAlAcreditar ? "; debajo, hasta dónde llegaría al acreditarse los cheques que faltan del período." : ".") : "");
+  doc.text(doc.splitTextToSize(nota, RM - LM), LM, y);
   doc.setTextColor(0, 0, 0);
-
   var fname = "RetencionGanancias_" + today.getFullYear() + "-" +
               String(today.getMonth() + 1).padStart(2, "0") + "-" +
               String(today.getDate()).padStart(2, "0") + ".pdf";
@@ -9690,7 +10330,7 @@ async function restaurarAporteCeotPct() {
     <div class="imp-hdr">
       <div>
         <h3>Importar Liquidación</h3>
-        <p>Procesar CEOT.xlsx + ART.xlsx → Sheet</p>
+        <p>Archivos del mes → cheques → Sheet</p>
       </div>
       <button class="imp-close" onclick="cerrarImportModal()">✕</button>
     </div>
@@ -9698,7 +10338,7 @@ async function restaurarAporteCeotPct() {
 
       <!-- Mes -->
       <div class="imp-field">
-        <label class="imp-label">Mes a importar <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(facturación del archivo CEOT — afecta OSDE y Diferidos; los cheques Colón usan otro selector más abajo)</span></label>
+        <label class="imp-label">Mes a importar <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(facturación del archivo CEOT — se elige solo al subirlo)</span></label>
         <select id="impMes" class="imp-select" onchange="impMesCambioManual()">
           <option value="mayo">Mayo 26</option>
           <option value="junio">Junio 26</option>
@@ -9724,6 +10364,83 @@ async function restaurarAporteCeotPct() {
         <div id="impMesAviso" class="imp-mes-aviso"></div>
       </div>
 
+      <!-- Los otros dos meses salen solos (Colón ~2 meses después del "Mes a importar";
+           CM según la fecha de hoy). Se pueden cambiar acá. -->
+      <details class="imp-details imp-meses-otros" id="impMesesOtros">
+        <summary>Cambiar el mes de los cheques Colón o del Centro Médico</summary>
+        <div class="imp-field">
+          <label class="imp-label">Mes real de depósito (Cheques Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(diferido ~2 meses vs. "Mes a importar")</span></label>
+          <select id="impMesColon" class="imp-select">
+            <option value="mayo">Mayo 26</option>
+            <option value="junio">Junio 26</option>
+            <option value="julio">Julio 26</option>
+            <option value="agosto">Agosto 26</option>
+            <option value="septiembre" selected>Septiembre 26</option>
+            <option value="octubre">Octubre 26</option>
+            <option value="noviembre">Noviembre 26</option>
+            <option value="diciembre">Diciembre 26</option>
+            <option value="enero2027">Enero 27</option>
+            <option value="febrero2027">Febrero 27</option>
+            <option value="marzo2027">Marzo 27</option>
+            <option value="abril2027">Abril 27</option>
+            <option value="mayo2027">Mayo 27</option>
+            <option value="junio2027">Junio 27</option>
+            <option value="julio2027">Julio 27</option>
+            <option value="agosto2027">Agosto 27</option>
+            <option value="septiembre2027">Septiembre 27</option>
+            <option value="octubre2027">Octubre 27</option>
+            <option value="noviembre2027">Noviembre 27</option>
+            <option value="diciembre2027">Diciembre 27</option>
+          </select>
+        </div>
+
+      <div class="imp-field">
+        <label class="imp-label">Mes CM</label>
+        <select id="impMesCM" class="imp-select" onchange="cmAvisoActualizar()">
+          <option value="mayo">Liquid. Abril &rarr; acredita Mayo 26</option>
+          <option value="junio">Liquid. Mayo &rarr; acredita Junio 26</option>
+          <option value="julio">Liquid. Junio &rarr; acredita Julio 26</option>
+          <option value="agosto">Liquid. Julio &rarr; acredita Agosto 26</option>
+          <option value="septiembre">Liquid. Agosto &rarr; acredita Septiembre 26</option>
+          <option value="octubre">Liquid. Septiembre &rarr; acredita Octubre 26</option>
+          <option value="noviembre">Liquid. Octubre &rarr; acredita Noviembre 26</option>
+          <option value="diciembre">Liquid. Noviembre &rarr; acredita Diciembre 26</option>
+          <option value="enero2027">Liquid. Diciembre &rarr; acredita Enero 27</option>
+          <option value="febrero2027">Liquid. Enero &rarr; acredita Febrero 27</option>
+          <option value="marzo2027">Liquid. Febrero &rarr; acredita Marzo 27</option>
+          <option value="abril2027">Liquid. Marzo &rarr; acredita Abril 27</option>
+          <option value="mayo2027">Liquid. Abril &rarr; acredita Mayo 27</option>
+          <option value="junio2027">Liquid. Mayo &rarr; acredita Junio 27</option>
+          <option value="julio2027">Liquid. Junio &rarr; acredita Julio 27</option>
+          <option value="agosto2027">Liquid. Julio &rarr; acredita Agosto 27</option>
+          <option value="septiembre2027">Liquid. Agosto &rarr; acredita Septiembre 27</option>
+          <option value="octubre2027">Liquid. Septiembre &rarr; acredita Octubre 27</option>
+          <option value="noviembre2027">Liquid. Octubre &rarr; acredita Noviembre 27</option>
+          <option value="diciembre2027">Liquid. Noviembre &rarr; acredita Diciembre 27</option>
+        </select>
+      </div>
+      </details>
+
+      <!-- Pasos: todo sigue en la misma pantalla; se muestra un paso a la vez. -->
+      <div class="imp-pasos" id="impPasos">
+        <button type="button" class="imp-paso-btn" id="impPasoBtn1" onclick="impIrPaso(1)"><span><b>1</b> Archivos</span><small id="impPasoEst1"></small></button>
+        <button type="button" class="imp-paso-btn" id="impPasoBtn2" onclick="impIrPaso(2)"><span><b>2</b> Cheques</span><small id="impPasoEst2"></small></button>
+        <button type="button" class="imp-paso-btn" id="impPasoBtn3" onclick="impIrPaso(3)"><span><b>3</b> Revisar y cargar</span><small id="impPasoEst3"></small></button>
+      </div>
+
+      <!-- ═══ PASO 1 — ARCHIVOS ═══ -->
+      <div class="imp-paso" id="impPaso1">
+      <div id="impDrop" class="imp-drop" tabindex="0" role="button"
+           onclick="document.getElementById('impDropInput').click()"
+           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('impDropInput').click()}">
+        <div class="imp-drop-t">Soltá acá todos los archivos del mes</div>
+        <div class="imp-drop-s">CEOT (.xlsx o .txt), ART, factura Colón (PDF), CSV del Centro Médico y el detalle de liquidación DLQ de la clínica (PDF, completa Storz solo) — o tocá para elegirlos</div>
+      </div>
+      <input type="file" id="impDropInput" multiple accept=".xlsx,.xls,.txt,.csv,.pdf" style="display:none" onchange="impDropElegidos(this)">
+      <div id="impDropLista" class="imp-drop-lista"></div>
+
+      <details class="imp-details" id="impUnoPorUno">
+        <summary>Elegir archivo por archivo</summary>
       <!-- Archivos -->
       <div class="imp-field">
         <label class="imp-label">Archivo CEOT (.xlsx o .txt)</label>
@@ -9733,6 +10450,12 @@ async function restaurarAporteCeotPct() {
         <label class="imp-label">Archivo ART.xlsx <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional)</span></label>
         <input type="file" id="fileART" accept=".xlsx,.xls,.csv" class="imp-file-input" onchange="detectarTotalART().then(autoProcesarArchivos)">
       </div>
+      <div class="imp-field">
+        <label class="imp-label">Archivos CM <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(CSV, selección múltiple)</span></label>
+        <input type="file" id="fileCM" accept=".csv" multiple class="imp-file-input" onchange="procesarCentroMedico()">
+      </div>
+      <button id="btnProcesarArchivos" class="imp-btn-primary" onclick="procesarArchivosImport()">Procesar archivos ▸</button>
+      </details>
       <div class="imp-field" id="impArtTotalRow" style="display:none">
         <label class="imp-label" style="font-size:0.65rem;color:rgba(32,36,31,.45);font-weight:500">Total ART — verificar y corregir si es necesario</label>
         <input type="text" id="impArtManual" oninput="impArtManualCambio()" placeholder="$ importe total ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
@@ -9740,8 +10463,10 @@ async function restaurarAporteCeotPct() {
         <input type="text" id="impArtGasManual" oninput="impArtManualCambio()" placeholder="$ gastos de equipo ART" style="width:100%;padding:8px 12px;border:1.5px solid #d1d5db;border-radius:7px;font-size:0.95rem;font-family:inherit">
       </div>
 
-      <button id="btnProcesarArchivos" class="imp-btn-primary" onclick="procesarArchivosImport()">Procesar archivos ▸</button>
       <div id="impError" class="imp-error"></div>
+
+      <div id="impCMError" class="imp-error"></div>
+
 
       <!-- Otros gastos del mes: plantilla persistente (Storz, etc.), no depende de
            haber procesado un archivo — se puede gestionar en cualquier momento. -->
@@ -9764,9 +10489,101 @@ async function restaurarAporteCeotPct() {
       </div>
       <button class="imp-btn-gray" onclick="gastosExtraAbrirFormNuevo()" style="margin-top:8px">+ Agregar gasto nuevo</button>
 
-      <!-- Gasto a destiempo: se carga después de importar, sin volver a subir archivos. -->
+
+      <button type="button" class="imp-btn-primary imp-btn-sig" onclick="impIrPaso(2)">Siguiente: cheques ▸</button>
+      </div>
+
+      <!-- ═══ PASO 2 — CHEQUES ═══ -->
+      <div class="imp-paso" id="impPaso2" style="display:none">
+      <div id="impPaso2Vacio" class="imp-paso-vacio">Primero subí el archivo CEOT en el paso 1: con él se arman los cheques Colón.</div>
+      <!-- STEP 2 — visible tras procesar -->
+      <div id="impStep2" style="display:none">
+        <hr class="imp-sep">
+        <div class="imp-sec-title">Cheques</div>
+        <div class="imp-field">
+          <label class="imp-label">Cheque OSDE</label>
+          <input type="text" id="impChqOSDE" class="imp-input" placeholder="Importe bruto $">
+        </div>
+        <div id="impColonFields"></div>
+        <div id="impChequesRestMsg" class="imp-sheet-msg" style="display:none;margin-top:6px"></div>
+
+        <hr class="imp-sep">
+        <div class="imp-sec-title">Factura Clínica Colón (PDF)</div>
+        <div class="imp-field">
+          <label class="imp-label">Archivo Factura (PDF, Clínica Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional — aplica Derechos Adscriptos y Plan Swiss Medical automático)</span></label>
+          <input type="file" id="fileFAC" accept=".pdf" class="imp-file-input" onchange="facBuzonLimpiar();facCargarPDF(this.files[0])">
+          <button type="button" id="facBuzonBtn" onclick="facBuzonListar(this)" style="margin-top:6px;cursor:pointer;font-family:inherit;font-size:.74rem;font-weight:700;padding:4px 12px;border-radius:8px;border:1px solid rgba(32,36,31,.25);background:#fff;color:#1f3a2e">📥 Traer del Buzón</button>
+          <div id="facBuzonPick"></div>
+        </div>
+        <div id="facWarnings"></div>
+        <div id="facResumen"></div>
+
+      </div>
+
+      <!-- SECCIÓN CENTRO MÉDICO -->
       <hr class="imp-sep">
-      <details class="imp-details">
+      <div class="imp-sec-title">Centro Médico — Total acreditado</div>
+      <div id="impCMAviso" style="font-size:.7rem;line-height:1.45;color:#1f3a2e;background:rgba(29,107,98,.08);border-left:3px solid #1d6b62;border-radius:0 4px 4px 0;padding:7px 10px;margin:-2px 0 10px 0"></div>
+      <div class="imp-field">
+        <label class="imp-label">Total real acreditado (CEM) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(obligatorio para grabar — se reparte este monto por el % de cada uno según los CSV)</span></label>
+        <input type="text" inputmode="decimal" id="impCMTotalReal" class="imp-input" placeholder="Importe $ del depósito real">
+      </div>
+      <button type="button" class="imp-btn-primary imp-btn-sig" onclick="impIrPaso(3)">Siguiente: revisar y cargar ▸</button>
+      </div>
+
+      <!-- ═══ PASO 3 — REVISAR Y CARGAR ═══ -->
+      <div class="imp-paso" id="impPaso3" style="display:none">
+      <div id="impPaso3Vacio" class="imp-paso-vacio">Todavía no hay nada calculado: subí el archivo CEOT (o los CSV del Centro Médico) en el paso 1.</div>
+      <!-- Se muestra junto con los cheques (impStep2), tras procesar el CEOT. -->
+      <div id="impPaso3Dist" style="display:none">
+        <div class="imp-sec-title">Distribución calculada</div>
+        <div class="imp-table-wrap">
+          <table class="imp-table" id="impPreviewTable">
+            <thead>
+              <tr>
+                <th style="text-align:left">Profesional</th>
+                <th>% OSDE</th>
+                <th>Diferidos $</th>
+                <th>% Dif.</th>
+              </tr>
+            </thead>
+            <tbody id="impPreviewBody"></tbody>
+          </table>
+        </div>
+        <div id="impDebitosMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
+        <div id="impRedsomMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
+        <div id="impCobroMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
+
+        <!-- Resultados -->
+        <div id="impResultados" style="display:none">
+          <hr class="imp-sep">
+          <div class="imp-sec-title">Resultado final</div>
+          <div id="impResultBody"></div>
+        </div>
+      </div>
+      <div id="impCMResultados" style="display:none">
+        <div id="impCMNotaTotal" style="font-size:.68rem;color:#1f3a2e;margin-bottom:6px"></div>
+        <div class="imp-table-wrap" style="margin-top:10px">
+          <table class="imp-table">
+            <thead>
+              <tr>
+                <th style="text-align:left">Profesional</th>
+                <th>Importe neto</th>
+                <th>%</th>
+              </tr>
+            </thead>
+            <tbody id="impCMBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      </div>
+
+      <!-- ═══ GASTO A DESTIEMPO — pantalla aparte: no es parte de la importación del mes ═══ -->
+      <div class="imp-paso" id="impPasoGD" style="display:none">
+      <button type="button" class="imp-volver" id="gdVolverBtn" onclick="gdVolver()">◂ Volver a la importación</button>
+      <!-- Gasto a destiempo: se carga después de importar, sin volver a subir archivos. -->
+      <details class="imp-details" id="gdDetails" open>
       <summary>Gasto a destiempo <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(un monto por profesional, se descuenta de los cheques Colón que falten acreditar o de una acreditación CM)</span></summary>
       <div class="imp-field">
         <label class="imp-label">Concepto</label>
@@ -9803,134 +10620,8 @@ async function restaurarAporteCeotPct() {
       <div id="gdHistorial"></div>
       </details>
 
-      <!-- STEP 2 — visible tras procesar -->
-      <div id="impStep2" style="display:none">
-        <hr class="imp-sep">
-        <div class="imp-sec-title">Distribución calculada</div>
-        <div class="imp-table-wrap">
-          <table class="imp-table" id="impPreviewTable">
-            <thead>
-              <tr>
-                <th style="text-align:left">Profesional</th>
-                <th>% OSDE</th>
-                <th>Diferidos $</th>
-                <th>% Dif.</th>
-              </tr>
-            </thead>
-            <tbody id="impPreviewBody"></tbody>
-          </table>
-        </div>
-        <div id="impDebitosMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
-        <div id="impRedsomMsg" class="imp-sheet-msg" style="display:none;margin-top:8px"></div>
-
-        <hr class="imp-sep">
-        <div class="imp-sec-title">Cheques</div>
-        <div class="imp-field">
-          <label class="imp-label">Cheque OSDE</label>
-          <input type="text" id="impChqOSDE" class="imp-input" placeholder="Importe bruto $">
-        </div>
-        <div id="impColonFields"></div>
-        <div id="impChequesRestMsg" class="imp-sheet-msg" style="display:none;margin-top:6px"></div>
-
-        <hr class="imp-sep">
-        <div class="imp-sec-title">Factura Clínica Colón (PDF)</div>
-        <div class="imp-field">
-          <label class="imp-label">Archivo Factura (PDF, Clínica Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(opcional — aplica Derechos Adscriptos y Plan Swiss Medical automático)</span></label>
-          <input type="file" id="fileFAC" accept=".pdf" class="imp-file-input" onchange="facBuzonLimpiar();facCargarPDF(this.files[0])">
-          <button type="button" id="facBuzonBtn" onclick="facBuzonListar(this)" style="margin-top:6px;cursor:pointer;font-family:inherit;font-size:.74rem;font-weight:700;padding:4px 12px;border-radius:8px;border:1px solid rgba(32,36,31,.25);background:#fff;color:#1f3a2e">📥 Traer del Buzón</button>
-          <div id="facBuzonPick"></div>
-        </div>
-        <div id="facWarnings"></div>
-        <div id="facResumen"></div>
-
-        <div class="imp-field">
-          <label class="imp-label">Mes real de depósito (Cheques Colón) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(diferido ~2 meses vs. "Mes a importar")</span></label>
-          <select id="impMesColon" class="imp-select">
-            <option value="mayo">Mayo 26</option>
-            <option value="junio">Junio 26</option>
-            <option value="julio">Julio 26</option>
-            <option value="agosto">Agosto 26</option>
-            <option value="septiembre" selected>Septiembre 26</option>
-            <option value="octubre">Octubre 26</option>
-            <option value="noviembre">Noviembre 26</option>
-            <option value="diciembre">Diciembre 26</option>
-            <option value="enero2027">Enero 27</option>
-            <option value="febrero2027">Febrero 27</option>
-            <option value="marzo2027">Marzo 27</option>
-            <option value="abril2027">Abril 27</option>
-            <option value="mayo2027">Mayo 27</option>
-            <option value="junio2027">Junio 27</option>
-            <option value="julio2027">Julio 27</option>
-            <option value="agosto2027">Agosto 27</option>
-            <option value="septiembre2027">Septiembre 27</option>
-            <option value="octubre2027">Octubre 27</option>
-            <option value="noviembre2027">Noviembre 27</option>
-            <option value="diciembre2027">Diciembre 27</option>
-          </select>
-        </div>
-
-        <!-- Resultados -->
-        <div id="impResultados" style="display:none">
-          <hr class="imp-sep">
-          <div class="imp-sec-title">Resultado final</div>
-          <div id="impResultBody"></div>
-        </div>
       </div>
-
-      <!-- SECCIÓN CENTRO MÉDICO -->
-      <hr class="imp-sep" style="margin-top:20px">
-      <div class="imp-sec-title">Centro Médico — Acreditaciones</div>
-      <div class="imp-field">
-        <label class="imp-label">Mes CM</label>
-        <select id="impMesCM" class="imp-select" onchange="cmAvisoActualizar()">
-          <option value="mayo">Liquid. Abril &rarr; acredita Mayo 26</option>
-          <option value="junio">Liquid. Mayo &rarr; acredita Junio 26</option>
-          <option value="julio">Liquid. Junio &rarr; acredita Julio 26</option>
-          <option value="agosto">Liquid. Julio &rarr; acredita Agosto 26</option>
-          <option value="septiembre">Liquid. Agosto &rarr; acredita Septiembre 26</option>
-          <option value="octubre">Liquid. Septiembre &rarr; acredita Octubre 26</option>
-          <option value="noviembre">Liquid. Octubre &rarr; acredita Noviembre 26</option>
-          <option value="diciembre">Liquid. Noviembre &rarr; acredita Diciembre 26</option>
-          <option value="enero2027">Liquid. Diciembre &rarr; acredita Enero 27</option>
-          <option value="febrero2027">Liquid. Enero &rarr; acredita Febrero 27</option>
-          <option value="marzo2027">Liquid. Febrero &rarr; acredita Marzo 27</option>
-          <option value="abril2027">Liquid. Marzo &rarr; acredita Abril 27</option>
-          <option value="mayo2027">Liquid. Abril &rarr; acredita Mayo 27</option>
-          <option value="junio2027">Liquid. Mayo &rarr; acredita Junio 27</option>
-          <option value="julio2027">Liquid. Junio &rarr; acredita Julio 27</option>
-          <option value="agosto2027">Liquid. Julio &rarr; acredita Agosto 27</option>
-          <option value="septiembre2027">Liquid. Agosto &rarr; acredita Septiembre 27</option>
-          <option value="octubre2027">Liquid. Septiembre &rarr; acredita Octubre 27</option>
-          <option value="noviembre2027">Liquid. Octubre &rarr; acredita Noviembre 27</option>
-          <option value="diciembre2027">Liquid. Noviembre &rarr; acredita Diciembre 27</option>
-        </select>
-      </div>
-      <div id="impCMAviso" style="font-size:.7rem;line-height:1.45;color:#1f3a2e;background:rgba(29,107,98,.08);border-left:3px solid #1d6b62;border-radius:0 4px 4px 0;padding:7px 10px;margin:-2px 0 10px 0"></div>
-      <div class="imp-field">
-        <label class="imp-label">Archivos CM <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(CSV, selección múltiple)</span></label>
-        <input type="file" id="fileCM" accept=".csv" multiple class="imp-file-input" onchange="procesarCentroMedico()">
-      </div>
-      <div class="imp-field">
-        <label class="imp-label">Total real acreditado (CEM) <span style="color:rgba(32,36,31,.35);font-weight:400;text-transform:none;letter-spacing:0">(obligatorio para grabar — se reparte este monto por el % de cada uno según los CSV)</span></label>
-        <input type="text" inputmode="decimal" id="impCMTotalReal" class="imp-input" placeholder="Importe $ del depósito real">
-      </div>
-      <div id="impCMError" class="imp-error"></div>
-
-      <div id="impCMResultados" style="display:none">
-        <div id="impCMNotaTotal" style="font-size:.68rem;color:#1f3a2e;margin-bottom:6px"></div>
-        <div class="imp-table-wrap" style="margin-top:10px">
-          <table class="imp-table">
-            <thead>
-              <tr>
-                <th style="text-align:left">Profesional</th>
-                <th>Importe neto</th>
-                <th>%</th>
-              </tr>
-            </thead>
-            <tbody id="impCMBody"></tbody>
-          </table>
-        </div>
-      </div>
+      <div class="imp-gd-link" id="impGdLink"><a href="javascript:void(0)" onclick="impIrPaso('GD')">Gasto a destiempo (descontar un gasto de cheques ya importados) →</a></div>
 
       <!-- Un solo botón para grabar todo lo que esté listo (siempre visible abajo). -->
       <div id="impCargaBar" class="imp-carga-bar">
@@ -10065,8 +10756,11 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-10-aporte-delacolina-3m';
+  var CURRENT_BUILD = '2026-12-22-aporte-delacolina-3m';
+  window.CEOT_BUILD = CURRENT_BUILD;
   function mostrarBannerActualizacion() {
+    var rb = document.getElementById('adminRefreshBtn');
+    if (rb && !rb.disabled) { rb.classList.add('hay-version'); rb.textContent = '⬆ Versión nueva'; }
     if (document.getElementById('updBanner')) return;
     var b = document.createElement('div');
     b.id = 'updBanner';

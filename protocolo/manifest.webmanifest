@@ -1,0 +1,16 @@
+{
+  "name": "CEOT · Revisión de protocolo",
+  "short_name": "Protocolo CEOT",
+  "description": "Foto del protocolo quirúrgico → código NUN 6ª ed. y normas primarias y secundarias que suman.",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2ecda",
+  "theme_color": "#1c1c1e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

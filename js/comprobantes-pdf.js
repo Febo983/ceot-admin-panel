@@ -141,8 +141,9 @@ function descargarComprobanteHistorial(pid) {
     fila("CPSM (5%)", c.cpsm, { prefix:"- ", color:[180,0,0] });
   }
   if (c.ga)          fila("Gastos A", c.ga, { prefix:"- ", color:[180,0,0] });
-  if (c.prestamoCasa > 0) fila("Préstamo Casa (" + c.prestamoCasaCuota + ")", c.prestamoCasa, { prefix:"- ", color:[180,0,0] });
-  if (c.prestamoCasa < 0) fila("Préstamo Casa · reintegro (" + c.prestamoCasaCuota + ")", -c.prestamoCasa, { prefix:"+ ", color:[0,120,0] });
+  prestamoLineas(c.prestamoCasa, c.prestamoCasaCuota, c.prestamoCasaTorre).forEach(function(l) {
+    fila(l.txt, Math.abs(l.monto), l.monto > 0 ? { prefix:"- ", color:[180,0,0] } : { prefix:"+ ", color:[0,120,0] });
+  });
   if (c.aporteCeot > 0) fila("Retención Ganancias (" + pctRetTxt(c.pctAporte) + ")", c.aporteCeot, { prefix:"- ", color:[180,0,0] });
   if (c.cm > 0)      fila("Centro Médico" + (c.cmAlFinal ? " (liquid. " + c.cmLiq + ", " + c.cmFechaFin + ")" : ""), c.cm, { prefix:"+ ", color:[0,120,0] });
 

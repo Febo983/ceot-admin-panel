@@ -19,7 +19,7 @@
 var ACCESOS_DATA = [
   // ── Finanzas
   { id:1, cat:"casa", title:"Gastos casa y liquidaciones Clínica", desc:"Control de liquidaciones y estado de cheques",               url:"https://docs.google.com/spreadsheets/d/1NjHxZTUy3hVinrhR09Cq22gjcMiHQuSG8P4sSIPJa98/edit?usp=sharing" },
-  { id:3, cat:"casa", title:"Gastos y Sueldos",         desc:"Gastos fijos y planillas de sueldos del personal",           url:"https://docs.google.com/spreadsheets/d/1BjKNOWI4TpijG_56XFbSVz1u5QNWVQE53SD5gA1LPAc/edit?usp=sharing" },
+  { id:3, cat:"casa", title:"Gastos y Sueldos (archivo)", desc:"Planilla vieja, solo consulta: desde dic. 2026 se carga en Gastos y Pagos", url:"https://docs.google.com/spreadsheets/d/1BjKNOWI4TpijG_56XFbSVz1u5QNWVQE53SD5gA1LPAc/edit?usp=sharing" },
   { id:4, cat:"casa", title:"Caja Gerling",             desc:"Seguimiento y control de la caja Gerling",                   url:"https://docs.google.com/spreadsheets/d/13IYGUkv2FjZ8aGUxVuly7uL14b6MyQI4C9YiISXxHUY/edit?usp=drive_link" },
   { id:6, cat:"clinica", title:"Valores Convenios",        desc:"Honorarios NUN por complejidad, por convenio y obra social",  url:"https://valores-convenios-ceot-2026.netlify.app/", fn:"renderConvenios()" },  // abre el módulo Convenios (la página de Netlify quedó en desuso)
   // ── Clínica
@@ -157,6 +157,17 @@ function accCargarCustom() {
       saved.forEach(function(a) {
         if (a.id === 15 && /evoluciones-ceot\.netlify\.app/.test(a.url || "")) { a.url = "https://ceot-dictado.netlify.app/"; evoViejo = true; }
       });
+      // 21/12/2026: la planilla "Gastos y Sueldos" quedó en desuso (todo se carga
+      // en Gastos y Pagos). Se marca como archivo también en lo ya guardado, solo
+      // si sigue con el título de siempre (si Marcelo lo renombró, se respeta).
+      var gsArch = false;
+      saved.forEach(function(a) {
+        if (a.id === 3 && a.title === "Gastos y Sueldos") {
+          a.title = "Gastos y Sueldos (archivo)";
+          a.desc = "Planilla vieja, solo consulta: desde dic. 2026 se carga en Gastos y Pagos";
+          gsArch = true;
+        }
+      });
       // Agregar defaults que no estén en el localStorage (nuevos accesos agregados en el código)
       var savedIds = saved.map(function(a) { return a.id; });
       ACCESOS_DATA.forEach(function(def) {
@@ -166,7 +177,7 @@ function accCargarCustom() {
         if (def.fn) saved[idx].fn = def.fn; else delete saved[idx].fn;
       });
       ACCESOS_DATA = saved;
-      if (evoViejo || sacoRetirados) accGuardarTodo();   // lo sube al guardado compartido si la sesión es admin
+      if (evoViejo || sacoRetirados || gsArch) accGuardarTodo();   // lo sube al guardado compartido si la sesión es admin
       accNextId = Math.max.apply(null, ACCESOS_DATA.map(function(a){return a.id;}))+1;
       return;
     }
@@ -1885,13 +1896,26 @@ function incidenciaFondoWrapHtml(plan) {
 // fondo). Lo usa el TOTAL REAL de Retención Ganancias para mostrar lo que de
 // verdad queda en el fondo de cada uno. Pedido de Marcelo, 08/12/2026.
 function incidenciaPagadoPorApellido() {
+  var r = incidenciaPagadoYRestaPorApellido(), out = {};
+  Object.keys(r).forEach(function(ap) { out[ap] = r[ap].pagado; });
+  return out;
+}
+
+// Por apellido: lo ya pagado (vencimientos tildados) y lo que resta pagar
+// (vencimientos sin tildar) del calendario de Ganancias, con el mismo reparto
+// que la tabla de Reparto del fondo. "Resta" lo usa la fila REMANENTE de
+// Retención Ganancias: TOTAL REAL − lo que falta pagar = lo que le quedaría a
+// cada uno pagado todo el plan. Pedido de Marcelo, 11/12/2026.
+function incidenciaPagadoYRestaPorApellido() {
   var plan = incidenciaPlanCargar(), pagos = incidenciaPagosCargar(), out = {};
   var nc = plan.nc || 0, na = plan.na || 0;
   incidenciaApellidos().forEach(function(ap) {
     var pct = INCIDENCIA_FONDO_PCT[ap] || 0, pctAnt = incidenciaAnticipoPct(ap);
     var cal = incidenciaCalendario(Math.round((plan.inm || 0) * pct), Math.round((plan.d30 || 0) * pct),
       Math.round((plan.cuota || 0) * pct), nc, Math.round((plan.ant || 0) * pctAnt), na);
-    out[ap] = cal.reduce(function(t, v, i) { return t + (pagos[i] ? v : 0); }, 0);
+    var o = { pagado: 0, resta: 0 };
+    cal.forEach(function(v, i) { if (pagos[i]) o.pagado += v; else o.resta += v; });
+    out[ap] = o;
   });
   return out;
 }

@@ -79,9 +79,13 @@ function bzNuevos() {
   (buzonDatos.liq || []).forEach(function (l) { if (bzEsNuevo(l, v, "liq")) out.liq++; });
   return out;
 }
-function bzMarcarVisto(clave) {
+// "hasta" = el ts de la respuesta que se mostró (hora del servidor), no la hora de esta PC:
+// así un mail que entra mientras se mira la pantalla, o un reloj adelantado, no lo marcan como visto.
+function bzMarcarVisto(clave, hasta) {
+  if (!hasta) return;
   var v = bzVisto() || {};
-  v[clave] = new Date().toISOString();
+  if (v[clave] && v[clave] >= hasta) return;   // nunca se retrocede
+  v[clave] = hasta;
   bzGuardarVisto(v);
   bzActualizarAvisos();
 }
@@ -189,10 +193,17 @@ function bzHtmlDocs(v) {
         +   '<div style="font-size:.78rem;font-weight:600;word-break:break-word">' + bzEsc(d.archivo) + (nuevo ? bzPill("NUEVO", "#1f3a2e", "#fff") : "") + '</div>'
         +   '<div style="font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzEsc(d.asunto) + ' · ' + bzFecha(d.fecha) + ' · ' + bzTam(d.bytes) + '</div>'
         + '</div>'
+        + (typeof fiibbEsVepIibb === "function" && fiibbEsVepIibb(d.archivo)
+            ? (fiibbVepEnSaldoInicial(d.archivo)
+                ? '<span title="Ese mes ya está incluido en el saldo inicial del Fondo IIBB" style="font-size:.68rem;font-weight:700;color:rgba(32,36,31,.5);white-space:nowrap">✓ en saldo inicial</span>'
+              : fiibbPagoDeArchivo(d.archivo)
+                ? '<span title="Ya registrado en Liquidación → Fondo IIBB" style="font-size:.68rem;font-weight:700;color:#1a7a50;white-space:nowrap">✓ en Fondo IIBB</span>'
+                : '<button style="' + BZ_BTN + '" title="Cargar este pago en Liquidación → Fondo IIBB" onclick="fiibbDesdeBuzon(\'' + bzEsc(d.id) + '\', this)">→ Fondo IIBB</button>')
+            : '')
         + '<button style="' + BZ_BTN + '" onclick="bzBajarDoc(\'' + bzEsc(d.id) + '\', this)">⬇</button>'
         + '</div>';
     }).join("");
-    var res = '<details ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var res = '<details data-bz-key="docs:' + bzEsc(p) + '" ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none">'
       +   '<span style="font-size:.9rem;font-weight:800">' + bzMesLargo(p) + '</span>'
       +   '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>'
@@ -220,22 +231,84 @@ function bzTemasMios(c) {
   return BZ_MIOS.filter(function (t) { return t.rx.test(ult) || t.rx.test(c.asunto || ""); }).map(function (t) { return t.k; });
 }
 
+// DNI de un mensaje: el que sacó el script o, si no, un número de 7-8 cifras en el asunto
+// ("PEREZ JUAN 12345678- AUTORIZAR RNM" no lo trae en el campo dni).
+function bzDniDe(m) {
+  var d = String(m.dni || "").replace(/\D/g, "");
+  if (d.length >= 7 && d.length <= 8) return d;
+  var x = String(m.asunto || "").match(/(?:^|\D)(\d{7,8})(?!\d)/);
+  return x ? x[1] : "";
+}
+// "URGENTE - Perez Juan, Perez Juan" → "Perez Juan"
+function bzNombreLimpio(n) {
+  var s = String(n || "").split(/\s[-–]\s/).pop().trim();   // saca "URGENTE - ", "05/11 - ", "AUDITORIA - "…
+  var p = s.split(/\s*,\s*/);
+  return (p.length === 2 && p[0].toLowerCase() === p[1].toLowerCase()) ? p[0] : s;
+}
+// Nombre para la tarjeta: a veces el script toma como "paciente" el asunto entero
+// ("AVISAR TURNO RMN : PEREZ JUAN 12345678- …"). Se prefiere el nombre más corto sin
+// números, primero de los mensajes con el DNI en el campo propio (asunto con formato REDSOM).
+// "avisar turno al pte PEREZ JUAN 12345678- autorizar rnm" → "PEREZ JUAN"
+function bzNombreDeAsunto(a) {
+  var m = String(a || "").match(/^(.*?)(\d{7,8})(?!\d)/);
+  if (!m) return "";
+  var t = m[1].split(/[:\-–]\s*/).pop().trim();
+  var may = t.match(/(?:[A-ZÁÉÍÓÚÑÜ]{2,}\s*)+$/);   // el tramo final en mayúsculas, si lo hay
+  return (may && may[0].trim().split(/\s+/).length >= 2 ? may[0] : t).trim();
+}
+function bzNombreCaso(msgs) {
+  var nombres = function (soloConDni) {
+    return msgs.filter(function (m) { return m.paciente && (!soloConDni || m.dni); })
+      .map(function (m) { return bzNombreLimpio(m.paciente).trim(); })
+      .filter(function (n) { return !/\d/.test(n) && n.split(/\s+/).length >= 2; })
+      .sort(function (a, b) { return a.length - b.length; });
+  };
+  var n = nombres(true)[0] || nombres(false)[0];
+  if (n) return n;
+  var deAsunto = msgs.map(function (m) { return bzNombreDeAsunto(m.asunto); })
+    .filter(function (x) { return x.split(/\s+/).length >= 2; })
+    .sort(function (a, b) { return a.length - b.length; })[0];
+  if (deAsunto) return deAsunto;
+  var ref = msgs.filter(function (m) { return m.paciente; })[0];
+  return ref ? bzNombreLimpio(ref.paciente) : "";
+}
+function bzOrdenMsgs(msgs) { return msgs.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; }); }   // el más nuevo primero
+
+// Un caso = un paciente: se juntan todas las conversaciones de Gmail con el mismo DNI.
+// Las que no tienen DNI quedan solas, como antes (una por conversación).
 function bzCasos() {
   var q = buzonBusca.trim().toLowerCase();
   var v = bzVisto();
-  var por = {};
+  var porHilo = {};
   buzonDatos.sini.forEach(function (s) {
-    var o = por[s.hilo] || (por[s.hilo] = { hilo: s.hilo, msgs: [], link: s.link });
+    var o = porHilo[s.hilo] || (porHilo[s.hilo] = { hilo: s.hilo, msgs: [], link: s.link });
     o.msgs.push(s);
   });
-  var casos = Object.keys(por).map(function (k) {
-    var c = por[k];
-    c.msgs.sort(function (a, b) { return a.fecha < b.fecha ? 1 : -1; });   // el más nuevo primero
-    var ref = c.msgs.filter(function (m) { return m.paciente || m.dni; })[0] || c.msgs[0];
-    c.paciente = ref.paciente; c.dni = ref.dni; c.asunto = ref.asunto;
+  var porPac = {};
+  Object.keys(porHilo).forEach(function (k) {
+    var h = porHilo[k];
+    bzOrdenMsgs(h.msgs);
+    h.asunto = h.msgs[0].asunto;
+    h.ultima = h.msgs[0].fecha;
+    h.mios = bzTemasMios(h);   // "para mí" se decide por el último mensaje de cada conversación
+    h.dni = "";
+    h.msgs.some(function (m) { return (h.dni = bzDniDe(m)); });
+    var key = h.dni ? "dni:" + h.dni : "hilo:" + h.hilo;
+    var c = porPac[key] || (porPac[key] = { key: key, dni: h.dni, hilos: [], msgs: [] });
+    c.hilos.push(h);
+    c.msgs = c.msgs.concat(h.msgs);
+  });
+  var casos = Object.keys(porPac).map(function (k) {
+    var c = porPac[k];
+    bzOrdenMsgs(c.msgs);
+    c.hilos.sort(function (a, b) { return a.ultima < b.ultima ? 1 : -1; });
+    c.paciente = bzNombreCaso(c.msgs);
+    c.asunto = c.hilos[0].asunto;
     c.ultima = c.msgs[0].fecha;
     c.nuevos = c.msgs.filter(function (m) { return bzEsNuevo(m, v, "sini"); }).length;
-    c.mios = bzTemasMios(c);
+    c.mios = BZ_MIOS.map(function (t) { return t.k; }).filter(function (kk) {
+      return c.hilos.some(function (h) { return h.mios.indexOf(kk) !== -1; });
+    });
     return c;
   });
   casos = casos.filter(function (c) {
@@ -253,6 +326,7 @@ function bzHtmlSini(v) {
   var casos = bzCasos();
   if (!casos.length) return '<div style="font-size:.8rem;color:var(--co-ink-dim,#6b6a5a)">' + (buzonSoloNuevos || buzonSoloMios || buzonBusca ? 'No hay casos con ese filtro.' : 'Todavía no hay mensajes del Equipo de Análisis de Siniestros cargados.') + '</div>';
   return casos.slice(0, 120).map(function (c) {
+    var varios = c.hilos.length > 1;
     var msgs = c.msgs.map(function (m) {
       var nuevo = bzEsNuevo(m, v, "sini");
       var adj = (m.adj || []).map(function (a) {
@@ -260,23 +334,26 @@ function bzHtmlSini(v) {
       }).join("");
       return '<div style="padding:8px 0;border-top:1px solid var(--co-line,#d9d0b8)">'
         + '<div style="font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzFecha(m.fecha) + ' · ' + bzEsc(String(m.de).replace(/<.*$/, "").trim() || m.de) + (nuevo ? bzPill("NUEVO", "#b13a2c", "#fff") : "") + (m.urg ? bzPill("URGENTE", "#8a1f11", "#fff") : "") + '</div>'
+        + (varios ? '<div style="font-size:.68rem;font-weight:700;margin-top:2px">' + bzEsc(m.asunto) + '</div>' : '')
         + '<div style="font-size:.78rem;white-space:pre-wrap;word-break:break-word;margin-top:3px">' + bzEsc(m.cuerpo) + '</div>'
         + (adj ? '<div>' + adj + '</div>' : '')
         + '</div>';
     }).join("");
     var mio = c.mios.length > 0;
-    return '<details ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    return '<details data-bz-key="sini:' + bzEsc(c.key) + '" ' + (c.nuevos ? 'open' : '') + ' style="background:' + (mio ? 'linear-gradient(' + BZ_MIO_BG + ',' + BZ_MIO_BG + '),var(--co-card,#fbf8f0)' : 'var(--co-card,#fbf8f0)') + ';border:1px solid ' + (c.nuevos ? '#b13a2c' : (mio ? BZ_MIO_COL : 'var(--co-line,#d9d0b8)')) + ';' + (mio ? 'border-left:5px solid ' + BZ_MIO_COL + ';' : '') + 'border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-      +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto) + '</span>'
+      +   '<span style="font-size:.86rem;font-weight:800">' + bzEsc(c.paciente || c.asunto || '(sin asunto)') + '</span>'
       +   (c.dni ? '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">DNI ' + bzEsc(c.dni) + '</span>' : '')
       +   (mio ? bzPill('PARA MÍ · ' + c.mios.join(' · '), BZ_MIO_COL, "#fff") : "")
       +   (c.nuevos ? bzPill(c.nuevos + ' nuevo' + (c.nuevos > 1 ? 's' : ''), "#b13a2c", "#fff") : "")
       +   (c.msgs.some(function (m) { return m.urg; }) ? bzPill("URGENTE", "#8a1f11", "#fff") : "")
       +   '<span style="margin-left:auto;font-size:.66rem;color:var(--co-ink-dim,#6b6a5a)">' + bzFecha(c.ultima) + ' · ' + c.msgs.length + (c.msgs.length === 1 ? ' mensaje' : ' mensajes') + '</span>'
       + '</summary>'
-      + '<div style="font-size:.68rem;color:var(--co-ink-dim,#6b6a5a);margin-top:4px">' + bzEsc(c.asunto) + '</div>'
+      + '<div style="font-size:.68rem;color:var(--co-ink-dim,#6b6a5a);margin-top:4px">' + (varios ? c.hilos.length + ' conversaciones de este paciente' : bzEsc(c.asunto)) + '</div>'
       + msgs
-      + '<div style="margin-top:6px"><a href="' + bzEsc(bzGmailLink(c.link)) + '" target="_blank" rel="noopener" style="font-size:.7rem;color:#1d4ed8">Abrir la conversación en Gmail ↗</a></div>'
+      + '<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px">' + c.hilos.map(function (h) {
+          return '<a href="' + bzEsc(bzGmailLink(h.link)) + '" target="_blank" rel="noopener" style="font-size:.7rem;color:#1d4ed8">' + (varios ? 'Gmail ↗ ' + bzEsc(h.asunto) : 'Abrir la conversación en Gmail ↗') + '</a>';
+        }).join('') + '</div>'
       + '</details>';
   }).join("") + (casos.length > 120 ? '<div style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">Se muestran los 120 casos más recientes: usá el buscador para ver los demás.</div>' : '');
 }
@@ -284,6 +361,286 @@ function bzHtmlSini(v) {
 var BZ_LIQ_TIPOS = { FAC: "Factura al profesional", MCC: "Movimientos de cuenta corriente", DPR: "Detalle de prestaciones", DLQ: "Detalle de liquidación", DLA: "Detalle de liquidación ampliada" };
 var BZ_LIQ_ORDEN = ["FAC", "DLQ", "DLA", "DPR", "MCC"];
 function bzLiqMesLargo(per) { return bzMesLargo(String(per).slice(0, 4) + "-" + String(per).slice(4)); }
+
+// ── Resumen mes por mes de la cuenta CEOT (9042P) ──────────────────
+// Pedido de Marcelo, 15/12/2026. Junta en una tabla los dos PDF de cada mes:
+//   · Detalle ampliado (DLA): bruto, descuentos, honorarios y gastos de equipo
+//     (lo lee dlaLeerPdf, de dla.js).
+//   · Detalle de liquidación (DLQ): cobertura de egresos (torre, expensas…) y el
+//     saldo final a cobrar (lo lee geaDlqLeer, de gasto-equipo-anual.js).
+// Lo leído se guarda en este navegador con la "firma" de cada archivo (fecha de
+// proceso + tamaño): si la clínica reemplaza el PDF de un mes, se vuelve a leer.
+var BZ_RES_KEY = "ceot_bz_resumen_liq";
+var bzResCorriendo = false, bzResEstado = "", bzResAbierto = "", bzResDlaSync = false;
+// El detalle ampliado (DLA) NO se guarda acá: va al registro del CPSM (ceot_dla, de dla.js),
+// que se sincroniza entre dispositivos. Este caché solo guarda los DLQ y los errores de lectura.
+function bzResDla() { return typeof dlaCargar === "function" ? dlaCargar() : {}; }
+function bzResCache() { try { return JSON.parse(localStorage.getItem(BZ_RES_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function bzResGuardar(o) { try { localStorage.setItem(BZ_RES_KEY, JSON.stringify(o)); } catch (e) {} }
+// Al corregir un lector se sube su versión acá: lo leído con el anterior se vuelve a leer.
+var BZ_RES_LECTOR = { DLQ: "2" };   // DLQ 2: no se confunde con renglones en cero (15/12/2026)
+function bzResFirma(l) {
+  if (!l) return "";
+  var f = (l.proc || "") + "|" + (l.bytes || "");
+  return BZ_RES_LECTOR[l.tipo] ? BZ_RES_LECTOR[l.tipo] + "|" + f : f;
+}
+// { AAAAMM: { dla: item del buzón, dlq: item del buzón } } de la cuenta 9042P
+function bzResArchivos() {
+  var out = {};
+  (buzonDatos && buzonDatos.liq || []).forEach(function (l) {
+    if (l.cta !== "9042P" || (l.tipo !== "DLA" && l.tipo !== "DLQ")) return;
+    (out[l.per] = out[l.per] || {})[l.tipo.toLowerCase()] = l;
+  });
+  return out;
+}
+async function bzResLeer(l) {
+  var j = await bzPedir({ accion: "bzliq", id: l.per + "|" + l.cta + "|" + l.tipo });
+  var bin = atob(j.b64), u8 = new Uint8Array(bin.length);
+  for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  return { u8: u8, name: j.name || (l.tipo + l.cta + l.per + ".pdf") };
+}
+// Lee los PDF que falten o hayan cambiado; va repintando la tabla a medida que avanza.
+async function bzResActualizar() {
+  if (bzResCorriendo || !buzonDatos) return;
+  var compartido = typeof dlaDesactualizado === "function" && typeof dlaGuardar === "function";
+  if (compartido && !bzResDlaSync && typeof syncPull === "function") {
+    // Primero lo que ya tienen guardado los otros dispositivos, para no pisarlo ni volver a bajarlo.
+    bzResCorriendo = true; bzResEstado = "Buscando los honorarios ya guardados…"; bzResRepintar();
+    await new Promise(function (ok) {
+      var listo = false, fin = function () { if (!listo) { listo = true; ok(); } };
+      syncPull(DLA_K, null, null, fin);
+      setTimeout(fin, 6000);
+    });
+    bzResDlaSync = true; bzResCorriendo = false; bzResEstado = "";
+  }
+  var arch = bzResArchivos(), cache = bzResCache(), pend = [];
+  if (compartido) bzResMigrarDla(arch, cache);
+  var R = bzResDla();
+  Object.keys(arch).forEach(function (per) {
+    var l = arch[per].dla, c = cache[per] && cache[per].dla;
+    // Un ampliado que no se pudo leer no se reintenta hasta que la clínica lo cambie.
+    if (l && compartido && dlaDesactualizado(R[per], l) && !(c && c.error && c.firma === bzResFirma(l))) pend.push(l);
+    l = arch[per].dlq; c = cache[per] && cache[per].dlq;
+    if (l && (!c || c.firma !== bzResFirma(l))) pend.push(l);
+  });
+  if (!pend.length) return;
+  if (!window.pdfjsLib || typeof dlaLeerPdf !== "function" || typeof geaDlqLeer !== "function") {
+    bzResEstado = "No se pueden leer los PDF (falta pdf.js): recargá la página."; bzResRepintar(); return;
+  }
+  bzResCorriendo = true;
+  var cortado = "", dlaCambio = false;
+  pend.sort(function (a, b) { return a.per < b.per ? 1 : -1; });   // los meses más nuevos primero
+  for (var i = 0; i < pend.length; i++) {
+    var l = pend[i], t = l.tipo.toLowerCase();
+    bzResEstado = "Leyendo " + (i + 1) + " de " + pend.length + ": " + (t === "dla" ? "detalle ampliado" : "detalle de liquidación") + " de " + bzLiqMesLargo(l.per) + "…";
+    bzResRepintar();
+    var reg = { firma: bzResFirma(l) };
+    try {
+      var f = await bzResLeer(l);
+      if (t === "dla") {
+        var d = await dlaLeerPdf(f.u8, f.name);
+        if (d.periodo && d.periodo !== l.per) d.avisos.push("el PDF dice " + bzLiqMesLargo(d.periodo));
+        if (d.campos.honorarios === undefined) reg.error = "no se pudo leer";
+        else {
+          var R2 = dlaCargar();   // releído recién: puede haber cambiado mientras se bajaba el PDF
+          R2[l.per] = dlaRegistroDeBuzon(d, f.name, l);
+          dlaGuardar(R2);
+          dlaCambio = true;
+          reg = null;   // guardado en el registro del CPSM; acá no queda nada
+        }
+      } else {
+        var r = await geaDlqLeer(f.u8, f.name);
+        if (r.error) reg.error = r.error;
+        reg.saldoMes = r.saldoMes; reg.saldoAnterior = r.saldoAnterior; reg.tesoreria = r.tesoreria;
+        reg.cobertura = r.cobertura; reg.items = r.items; reg.saldoFinal = r.saldoFinal; reg.avisos = r.avisos || [];
+      }
+    } catch (e) {
+      if (/sesi[oó]n venci|unauthorized|permiso/i.test(e.message)) {   // sin sesión fallan todos: se corta acá
+        cortado = "No se pudieron leer los PDF: la sesión venció. Volvé a entrar y abrí de nuevo esta pestaña.";
+        break;
+      }
+      reg.error = e.message; reg.reintentar = true;
+    }
+    cache = bzResCache();
+    var prev = cache[l.per] && cache[l.per][t];
+    if (!reg) {
+      if (prev) { delete cache[l.per][t]; bzResGuardar(cache); }
+    } else if (!(reg.reintentar && prev && !prev.error)) {
+      // Un error de red no pisa lo que ya estaba leído; se reintenta en la próxima pasada.
+      if (reg.reintentar) reg.firma = "";
+      (cache[l.per] = cache[l.per] || {})[t] = reg;
+      bzResGuardar(cache);
+    }
+  }
+  bzResCorriendo = false;
+  bzResEstado = cortado;
+  if (dlaCambio && typeof dlaAvisarCambios === "function") dlaAvisarCambios();
+  bzResRepintar();
+}
+function bzResMigrarDla(arch, cache) {
+  var R = dlaCargar(), cambio = false, cambioCache = false;
+  Object.keys(cache).forEach(function (per) {
+    var c = cache[per].dla;
+    if (!c) return;
+    var l = arch[per] && arch[per].dla;
+    if (c.campos && !c.error && c.campos.honorarios !== undefined && l && c.firma === bzResFirma(l) && dlaDesactualizado(R[per], l)) {
+      R[per] = dlaRegistroDeBuzon({ campos: c.campos, avisos: c.avisos || [] }, l.tipo + l.cta + l.per + ".pdf", l);
+      cambio = true;
+    }
+    if (!c.error) { delete cache[per].dla; cambioCache = true; }
+  });
+  if (cambio) { dlaGuardar(R); if (typeof dlaAvisarCambios === "function") dlaAvisarCambios(); }
+  if (cambioCache) bzResGuardar(cache);
+}
+function bzResRepintar() {
+  var box = document.getElementById("bzLiqResumen");
+  if (box) box.innerHTML = bzHtmlResumen();
+}
+function bzResToggle(per) { bzResAbierto = bzResAbierto === per ? "" : per; bzResRepintar(); }
+
+// Cobertura de egresos del DLQ por concepto (mismo criterio que geaDlqParsear).
+function bzResEgresos(Q) {
+  if (Q.cobertura == null) return {};
+  var o = { compra: 0, torre: 0, expensas: 0, otros: 0 };
+  (Q.items || []).forEach(function (it) {
+    var k = String(it.c || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, "");
+    o[/compraequipo/.test(k) ? "compra" : /torre/.test(k) ? "torre" : /expensa/.test(k) ? "expensas" : "otros"] += it.imp;
+  });
+  return o;
+}
+// Columnas de la tabla: [clave, título, grupo, de dónde sale, tooltip]
+var BZ_RES_COLS = [
+  ["bruta", "Bruto", "", "dla"],
+  ["gastosGenerales", "Gastos generales", "Descuentos", "dla"],
+  ["contribExtra", "↳ Contrib. extraord.", "Descuentos", "dla", "Ya está incluida en los gastos generales"],
+  ["recupero", "Recupero gastos propios", "Descuentos", "dla"],
+  ["impuestos", "Impuestos", "Descuentos", "dla"],
+  ["descuentos", "Total", "Descuentos", "dla"],
+  ["honorarios", "Honorarios", "", "dla"],
+  ["gastosEquipo", "Gastos de equipo", "", "dla"],
+  ["compra", "Cuota torre", "Cobertura de egresos", "egr", "Compra Equipo Laparoscopía"],
+  ["torre", "Gasto torre", "Cobertura de egresos", "egr", "Gastos Torre Laparoscopía"],
+  ["expensas", "Expensas", "Cobertura de egresos", "egr"],
+  ["otros", "Otros", "Cobertura de egresos", "egr", "Otros renglones de la cobertura de egresos"],
+  ["cobertura", "Total", "Cobertura de egresos", "dlq"],
+  ["saldo", "Saldo final a cobrar", "", "dlq"]
+];
+
+function bzHtmlResumen() {
+  var fmt = typeof dlaFmt === "function" ? dlaFmt : function (n) { return n == null ? "—" : String(n); };
+  var arch = bzResArchivos(), cache = bzResCache(), R = bzResDla();
+  var pers = Object.keys(arch).sort().reverse();
+  var dim = "color:var(--co-ink-dim,#6b6a5a)", linea = "1px solid var(--co-line,#d9d0b8)";
+  var h = '<div style="background:var(--co-card,#fbf8f0);border:' + linea + ';border-radius:10px;padding:10px 12px;margin-bottom:14px">'
+    + '<div style="font-size:.9rem;font-weight:800">Resumen mes por mes · Individual CEOT (9042P)</div>'
+    + '<div style="font-size:.68rem;' + dim + ';margin:2px 0 8px">Del detalle ampliado: bruto, descuentos, honorarios y gastos de equipo (los mismos honorarios que usa el CPSM). Del detalle de liquidación: cobertura de egresos (torre, expensas…) y saldo final a cobrar. Tocá un mes para ver el detalle.</div>';
+  if (bzResEstado) h += '<div style="font-size:.72rem;' + dim + ';margin-bottom:6px">' + bzEsc(bzResEstado) + '</div>';
+  if (!pers.length) return h + '<div style="font-size:.76rem;' + dim + '">Todavía no hay detalles de liquidación de la cuenta CEOT en el buzón.</div></div>';
+
+  // Datos de cada mes, ya combinados
+  var filas = pers.map(function (per) {
+    var c = cache[per] || {}, a = arch[per];
+    var dla = R[per] || null;   // registro compartido con el CPSM (puede venir de un PDF cargado a mano)
+    var dlaErr = !dla && a.dla && c.dla && c.dla.error && c.dla.firma === bzResFirma(a.dla) ? c.dla.error : "";
+    var dlq = c.dlq && c.dlq.firma === bzResFirma(a.dlq) ? c.dlq : null;
+    var C = dla || {};
+    var Q = dlq && !dlq.error ? dlq : {};
+    var E = bzResEgresos(Q);
+    var val = {};
+    BZ_RES_COLS.forEach(function (col) {
+      var k = col[0];
+      val[k] = col[3] === "dla" ? C[k] : col[3] === "egr" ? E[k] : (k === "saldo" ? (Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes) : Q[k]);
+      if (typeof val[k] !== "number") val[k] = null;
+    });
+    var avisos = [];
+    if (!dla) avisos.push(!a.dla ? "falta el detalle ampliado" : dlaErr ? "detalle ampliado: " + dlaErr : "detalle ampliado sin leer todavía");
+    if (!a.dlq) avisos.push("falta el detalle de liquidación"); else if (!dlq) avisos.push("detalle de liquidación sin leer todavía"); else if (dlq.error) avisos.push("detalle de liquidación: " + dlq.error);
+    [dla, dlq].forEach(function (x) { if (x && x.avisos) avisos = avisos.concat(x.avisos); });
+    var vacio = Object.keys(val).every(function (k) { return val[k] == null; });
+    var motivo = "";
+    if (vacio) {
+      var sinLeer = (a.dla && !dla && !dlaErr) || (a.dlq && !dlq);
+      motivo = sinLeer && bzResCorriendo ? "Leyendo…" : avisos.join(" · ");
+    }
+    return { per: per, C: C, Q: Q, val: val, avisos: avisos, vacio: vacio, motivo: motivo };
+  });
+  // "Otros" egresos solo si algún mes tiene
+  var cols = BZ_RES_COLS.filter(function (col) { return col[0] !== "otros" || filas.some(function (f) { return Math.abs(f.val.otros || 0) >= 0.005; }); });
+
+  var fijo = "position:sticky;left:0;z-index:1;background:var(--co-card,#fbf8f0);";
+  var thBase = "padding:5px 6px;font-size:.62rem;text-transform:uppercase;letter-spacing:.3px;" + dim + ";white-space:nowrap;";
+  var grupos = [], g;
+  cols.forEach(function (col) {
+    if (g && g.t === col[2]) g.n++; else grupos.push(g = { t: col[2], n: 1 });
+  });
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums"><thead>'
+    + '<tr><th rowspan="2" style="' + thBase + fijo + 'text-align:left;vertical-align:bottom;border-bottom:' + linea + '">Mes</th>'
+    + grupos.map(function (x) {
+        return x.t ? '<th colspan="' + x.n + '" style="' + thBase + 'text-align:center;border-bottom:' + linea + ';border-left:' + linea + ';border-right:' + linea + '">' + x.t + '</th>'
+                   : '<th colspan="' + x.n + '"></th>';
+      }).join("") + '</tr><tr>'
+    + cols.map(function (col, i) {
+        var borde = col[2] && (i === 0 || cols[i - 1][2] !== col[2]) ? 'border-left:' + linea + ';' : '';
+        if (col[2] && (i === cols.length - 1 || cols[i + 1][2] !== col[2])) borde += 'border-right:' + linea + ';';
+        return '<th style="' + thBase + 'text-align:right;border-bottom:' + linea + ';' + borde + '"' + (col[4] ? ' title="' + bzEsc(col[4]) + '"' : '') + '>' + col[1] + '</th>';
+      }).join("") + '</tr></thead><tbody>';
+
+  var celda = function (n, col, extra) {
+    var fuerte = col[0] === "honorarios" || col[0] === "saldo" || col[1] === "Total";
+    return '<td style="padding:5px 6px;text-align:right;white-space:nowrap;' + (fuerte ? 'font-weight:700;' : '') + (col[0] === "contribExtra" ? dim + ';font-style:italic;' : '') + (extra || '') + '">'
+      + (n == null ? '<span style="' + dim + '">—</span>' : fmt(n)) + '</td>';
+  };
+  var anioAct = "", tot = null;
+  var filaTotal = function () {
+    if (!tot) return "";
+    var cuantos = (tot.n === tot.meses || !tot.n) ? tot.meses + (tot.meses === 1 ? ' mes' : ' meses') : tot.n + ' de ' + tot.meses + ' meses con datos';
+    return '<tr style="font-weight:800;background:rgba(31,58,46,.07)"><td style="padding:5px 6px;white-space:nowrap;' + fijo + 'background:#ecebe0">Total ' + anioAct + ' <span style="font-weight:400;font-size:.64rem;' + dim + '">(' + cuantos + ')</span></td>'
+      + (tot.n ? cols.map(function (col) { return col[0] === "saldo" ? '<td></td>' : celda(tot[col[0]], col); }).join("")
+               : '<td colspan="' + cols.length + '" style="padding:5px 6px;font-weight:400;font-size:.7rem;font-style:italic;' + dim + '">Sin datos leídos todavía.</td>') + '</tr>';
+  };
+  filas.forEach(function (f) {
+    var anio = f.per.slice(0, 4);
+    if (anio !== anioAct) { h += filaTotal(); anioAct = anio; tot = { n: 0, meses: 0 }; }
+    tot.meses++;
+    if (!f.vacio) tot.n++;
+    cols.forEach(function (col) { if (f.val[col[0]] != null) tot[col[0]] = (tot[col[0]] || 0) + f.val[col[0]]; });
+    var abierto = bzResAbierto === f.per;
+    h += '<tr onclick="bzResToggle(\'' + f.per + '\')" style="cursor:pointer;border-top:' + linea + (abierto ? ';background:rgba(31,58,46,.05)' : '') + '">'
+      + '<td style="padding:5px 6px;font-weight:700;white-space:nowrap;' + fijo + '">' + (abierto ? '▾ ' : '▸ ') + bzLiqMesLargo(f.per)
+      + (f.avisos.length ? ' <span title="' + bzEsc(f.avisos.join(" · ")) + '" style="color:#b45309">⚠</span>' : '') + '</td>'
+      + (f.vacio
+          ? '<td colspan="' + cols.length + '" style="padding:5px 6px;font-size:.7rem;font-style:italic;' + dim + '">' + bzEsc(f.motivo) + '</td>'
+          : cols.map(function (col) { return celda(f.val[col[0]], col); }).join("")) + '</tr>';
+    if (abierto) h += '<tr><td colspan="' + (cols.length + 1) + '" style="padding:6px 8px 10px;background:rgba(31,58,46,.03)"><div style="position:sticky;left:8px;width:min(900px,calc(100vw - 90px))">' + bzHtmlResumenDetalle(f.C, f.Q, f.avisos, fmt) + '</div></td></tr>';
+  });
+  h += filaTotal() + '</tbody></table></div>';
+  return h + '</div>';
+}
+function bzHtmlResumenDetalle(C, Q, avisos, fmt) {
+  var fila = function (txt, n, niv, fuerte) {
+    return '<tr><td style="padding:2px 6px 2px ' + (6 + niv * 16) + 'px;' + (fuerte ? 'font-weight:700' : '') + '">' + bzEsc(txt) + '</td><td style="padding:2px 6px;text-align:right;white-space:nowrap;' + (fuerte ? 'font-weight:700' : '') + '">' + fmt(n) + '</td></tr>';
+  };
+  var tit = function (t) { return '<div style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--co-ink-dim,#6b6a5a);margin-bottom:3px">' + t + '</div>'; };
+  var izq = tit("Detalle ampliado"), filas = "";
+  (typeof DLA_DETALLE !== "undefined" ? DLA_DETALLE : []).forEach(function (d) {
+    if (C[d[0]] !== undefined) filas += fila(d[1], C[d[0]], d[2], d[2] === 0);
+  });
+  izq += filas ? '<table style="width:100%;border-collapse:collapse;font-size:.72rem">' + filas + '</table>' : '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a)">Sin datos.</div>';
+  var der = tit("Detalle de liquidación");
+  if (Q.cobertura == null && Q.saldoFinal == null && Q.saldoMes == null) der += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a)">Sin datos.</div>';
+  else {
+    filas = "";
+    if (Q.saldoAnterior != null) filas += fila("Saldo anterior", Q.saldoAnterior, 0);
+    if (Q.tesoreria != null) filas += fila("Acreditaciones en tesorería", Q.tesoreria, 0);
+    if (Q.cobertura != null) filas += fila("Cobertura de egresos", Q.cobertura, 0, true);
+    (Q.items || []).forEach(function (it) { filas += fila(it.c, it.imp, 1); });
+    var saldo = Q.saldoFinal != null ? Q.saldoFinal : Q.saldoMes;
+    if (saldo != null) filas += fila("Saldo final a cobrar", saldo, 0, true);
+    der += '<table style="width:100%;border-collapse:collapse;font-size:.72rem">' + filas + '</table>';
+  }
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">' + '<div>' + izq + '</div><div>' + der + '</div></div>'
+    + (avisos.length ? '<div style="font-size:.68rem;color:#b45309;margin-top:6px">⚠ ' + bzEsc(avisos.join(" · ")) + '</div>' : '');
+}
 
 function bzHtmlLiq(v) {
   var items = buzonDatos.liq || [];
@@ -308,7 +665,7 @@ function bzHtmlLiq(v) {
           + '<button style="' + BZ_BTN + '" onclick="bzBajarLiq(\'' + bzEsc(id) + '\', this)">⬇</button></div>';
       }).join("") + '</div>';
     };
-    var res = '<details ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
+    var res = '<details data-bz-key="liq:' + bzEsc(per) + '" ' + (abierto ? 'open' : '') + ' style="background:var(--co-card,#fbf8f0);border:1px solid var(--co-line,#d9d0b8);border-radius:10px;padding:10px 12px;margin-bottom:10px">'
       + '<summary style="cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none">'
       +   '<span style="font-size:.9rem;font-weight:800">' + bzLiqMesLargo(per) + '</span>'
       +   '<span style="font-size:.7rem;color:var(--co-ink-dim,#6b6a5a)">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>'
@@ -374,6 +731,7 @@ function bzPintar() {
       + '<div id="bzLista">' + bzHtmlSini(v) + '</div>';
   } else if (buzonVista === "liq") {
     html += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">Archivos de "Liquidación actual" de coloncc.com.ar, individual (CEOT) y grupal, por mes. Se actualizan solos cuando la clínica los sube.</div>'
+      + '<div id="bzLiqResumen">' + bzHtmlResumen() + '</div>'
       + '<div id="bzLista">' + bzHtmlLiq(v) + '</div>';
   } else {
     html += '<div style="font-size:.72rem;color:var(--co-ink-dim,#6b6a5a);margin-bottom:10px">PDFs que manda la contadora, ordenados por el período del asunto (o por el mes en que llegaron si el asunto no lo dice).</div>'
@@ -381,6 +739,7 @@ function bzPintar() {
   }
   html += '</div>';
   cont.innerHTML = html;
+  if (buzonVista === "liq") bzResActualizar();   // lee los PDF nuevos o cambiados, si hay
 }
 function bzBuscar(q) {
   buzonBusca = q || "";
@@ -395,7 +754,17 @@ function bzCambiarVista(v) {
   bzMarcarVistoLuego(v);
 }
 // Se marca como visto lo que ya se mostró; los "NUEVO" de esta pantalla quedan resaltados hasta que salga de ella.
-function bzMarcarVistoLuego(clave) { setTimeout(function () { bzMarcarVisto(clave); }, 4000); }
+// Si en esos 4 segundos cambia de pestaña o se va del buzón, la sección que dejó no se marca.
+var buzonVistoTimer = null;
+function bzMarcarVistoLuego(clave) {
+  clearTimeout(buzonVistoTimer);
+  var hasta = buzonDatos && buzonDatos.ts;
+  buzonVistoTimer = setTimeout(function () {
+    buzonVistoTimer = null;
+    if (buzonVista !== clave || !document.getElementById("bzLista")) return;
+    bzMarcarVisto(clave, hasta);
+  }, 4000);
+}
 
 async function renderBuzon(forzar) {
   if (forzar === undefined) buzonSolo = "";   // entrar desde el mosaico = módulo completo; los links directos y los botones internos pasan true
@@ -481,12 +850,23 @@ async function bzSondear() {
   if (document.hidden) return;
   try { await bzCargar(); } catch (e) { return; }
   bzActualizarAvisos();
-  // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos.
+  // Lo que se trae solo apenas aparece: Detalle ART → Seguimiento de cobro, y
+  // VEP de IIBB → precargado en Fondo IIBB (se registra recién al confirmar).
+  try { if (typeof cobroDprAuto === "function") cobroDprAuto(); } catch (e) {}
+  try { if (typeof fiibbVepAuto === "function") fiibbVepAuto(); } catch (e) {}
+  // Si está mirando el buzón, se refresca la lista conservando qué casos/meses tenía abiertos
+  // (por paciente o mes, no por posición: un caso nuevo arriba corre a todos los demás).
+  // Los que aparecen por primera vez quedan como los pinta bzPintar (abiertos si traen novedades).
   if (document.getElementById("bzLista")) {
     var abiertos = {};
-    document.querySelectorAll("#bzLista details").forEach(function (d, i) { abiertos[i] = d.open; });
+    document.querySelectorAll("#bzLista details[data-bz-key]").forEach(function (d) { abiertos[d.getAttribute("data-bz-key")] = d.open; });
+    var busca = document.getElementById("bzBusca"), conFoco = busca && document.activeElement === busca;
     bzPintar();
-    document.querySelectorAll("#bzLista details").forEach(function (d, i) { if (abiertos[i] != null) d.open = abiertos[i]; });
+    document.querySelectorAll("#bzLista details[data-bz-key]").forEach(function (d) {
+      var k = d.getAttribute("data-bz-key");
+      if (abiertos.hasOwnProperty(k)) d.open = abiertos[k];
+    });
+    if (conFoco && (busca = document.getElementById("bzBusca"))) { busca.focus(); busca.setSelectionRange(busca.value.length, busca.value.length); }
   }
 }
 function bzIniciar() {
