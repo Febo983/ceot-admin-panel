@@ -592,7 +592,7 @@
     },
     {
       "ruta": "js/horarios-consultorios.js",
-      "rol": "Horarios de consultorios: grilla semanal (lunes a viernes) con las dos sedes (14 de julio y Consul 11) y los profesionales por hora de entrada; tocar un nombre marca sus turnos (ceot_horarios_sel). Editable (agregar, cambiar, borrar turnos; ceot_horarios_consultorios con syncPush/syncPull, base en HC_HORARIOS) y PDF A4 apaisado de la semana o de una sola sede.",
+      "rol": "Horarios de consultorios: grilla semanal (lunes a viernes) con las dos sedes (14 de julio y Consul 11) y los profesionales por hora de entrada; tocar un nombre marca sus turnos (ceot_horarios_sel). Editable (agregar, cambiar, borrar turnos; ceot_horarios_consultorios con syncPush/syncPull, base en HC_HORARIOS) y PDF A4 apaisado de la semana o de una sola sede. Sección "Consultorios libres" (22/12/2026): por sede, cuántos consultorios quedan libres en cada franja del día, buscador "¿Hay lugar?" y PDF; cantidad y horario de cada sede en ceot_horarios_sedes (14 de julio: 4 consultorios, 8 a 16).",
       "lineas": 242
     }
   ],

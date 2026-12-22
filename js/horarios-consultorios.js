@@ -32,6 +32,44 @@ var HC_SEL_KEY = "ceot_horarios_sel";
 var HC_KEY = "ceot_horarios_consultorios";
 var _hcPushT = 0, _hcPulled = false, _hcEditando = false, _hcEditIdx = -1;
 
+// Consultorios por sede y horario de apertura (para "Consultorios libres").
+// 22/12/2026: 14 de julio tiene 4 consultorios y abre de 8 a 16 (dato de
+// Marcelo). Consul 11 todavía sin cargar (n = 0 → no se calcula). Editable en
+// modo edición; se guarda en ceot_horarios_sedes y se sincroniza.
+var HC_CFG_KEY = "ceot_horarios_sedes";
+var HC_CFG_BASE = { J: { n: 4, a: "8", b: "16" }, C: { n: 0, a: "8", b: "20" } };
+var _hcSedeLib = "J", _hcPulledCfg = false;
+function hcCfg() {
+  var c = {};
+  try { c = JSON.parse(localStorage.getItem(HC_CFG_KEY) || "{}") || {}; } catch (e) {}
+  var out = {};
+  Object.keys(HC_CFG_BASE).forEach(function (k) { out[k] = Object.assign({}, HC_CFG_BASE[k], c[k] || {}); });
+  return out;
+}
+function hcCfgGuardar(c) {
+  localStorage.setItem(HC_CFG_KEY, JSON.stringify(c));
+  if (typeof syncPush === "function") syncPush(HC_CFG_KEY);
+}
+// Tramos del día con cuántos consultorios quedan libres: [{a,b,libres,quienes}]
+// (a/b en horas decimales; libres < 0 = más profesionales que consultorios).
+function hcLibres(T, d, s, cfg) {
+  var c = cfg[s], A = hcHrs(c.a), B = hcHrs(c.b), cortes = [A, B];
+  var ev = T.filter(function (t) { return t.d === d && t.s === s; });
+  ev.forEach(function (t) { [hcHrs(t.a), hcHrs(t.b)].forEach(function (h) { if (h > A && h < B) cortes.push(h); }); });
+  cortes = cortes.filter(function (h, i, arr) { return arr.indexOf(h) === i; }).sort(function (x, y) { return x - y; });
+  var out = [];
+  for (var i = 0; i < cortes.length - 1; i++) {
+    var a = cortes[i], b = cortes[i + 1], m = (a + b) / 2;
+    var q = ev.filter(function (t) { return hcHrs(t.a) <= m && m < hcHrs(t.b); }).map(function (t) { return t.n; });
+    var lib = c.n - q.length, ult = out[out.length - 1];
+    if (ult && ult.libres === lib) { ult.b = b; q.forEach(function (n) { if (ult.quienes.indexOf(n) < 0) ult.quienes.push(n); }); }
+    else out.push({ a: a, b: b, libres: lib, quienes: q });
+  }
+  return out;
+}
+function hcHora(h) { var m = Math.round((h % 1) * 60); return Math.floor(h) + (m ? ":" + ("0" + m).slice(-2) : ""); }
+function hcLibTxt(n, total) { return n < 0 ? "faltan " + (-n) : n === 0 ? "lleno" : n === total ? "todos libres" : n + (n === 1 ? " libre" : " libres"); }
+
 function hcHrs(t) { var p = String(t).split(":"); return +p[0] + (+p[1] || 0) / 60; }
 function hcTurnosBase() {
   function nom(n) { return n.split(" ").map(function (w, i) { return w.length > 2 || !i ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase(); }).join(" "); }
@@ -103,6 +141,23 @@ function hcEstilos() {
     R + ".hc-form .hc-msg{flex-basis:100%;font-size:.8rem;color:#b13a2c;min-height:1em}" +
     R + ".hc-form button.borrar{color:#b13a2c;border-color:#b13a2c;box-shadow:0 3px 0 #b13a2c}" +
     R + ".hc-edit li:hover{outline:2px dashed var(--hc-ink)}" + R + "li.edit{background:var(--hc-mark)}" +
+    R + ".hc-lib{margin-top:26px}" +
+    R + ".hc-lib h3.hc-st{font-size:1.25rem;font-weight:800;margin:0 0 4px;color:var(--hc-ink)}" +
+    R + ".hc-libdia{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;background:var(--hc-paper);border:2px solid var(--hc-ink);border-radius:12px;padding:10px 12px;margin-bottom:8px}" +
+    R + ".hc-libdia>b{font-size:.95rem;padding-top:4px}" +
+    R + ".hc-barra{display:flex;height:30px;border:2px solid var(--hc-ink);border-radius:8px;overflow:hidden}" +
+    R + ".hc-barra div{display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;border-right:1.5px solid var(--hc-ink);white-space:nowrap;overflow:hidden;min-width:0}" +
+    R + ".hc-barra div:last-child{border-right:0}" +
+    R + ".l0{background:#141414;color:#fff}" + R + ".lneg{background:#b13a2c;color:#fff}" + R + ".l1{background:#fff3b0}" + R + ".l2{background:#ffe14d}" + R + ".lall{background:#fff}" +
+    R + ".hc-libtxt{font-size:.82rem;margin-top:6px;line-height:1.6}" +
+    R + ".hc-libtxt span{display:inline-block;margin-right:12px;white-space:nowrap}" +
+    R + ".hc-libtxt .neg{color:#b13a2c;font-weight:700}" +
+    R + ".hc-eje{display:flex;justify-content:space-between;font-size:.68rem;color:var(--hc-dim);margin-top:2px}" +
+    R + ".hc-busca{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:end;background:var(--hc-paper);border:2px solid var(--hc-ink);border-radius:12px;box-shadow:0 4px 0 var(--hc-ink);padding:10px 12px;margin:10px 0 14px}" +
+    R + ".hc-busca label{display:flex;flex-direction:column;gap:3px;font-size:.75rem;font-weight:700}" +
+    R + ".hc-busca input,.hc-busca select{font:inherit;font-size:.9rem;padding:6px 8px;border:2px solid var(--hc-ink);border-radius:9px;background:#fff;color:var(--hc-ink);min-height:36px}" +
+    R + ".hc-busca output{flex-basis:100%;font-size:.88rem;font-weight:600}" +
+    "@media(max-width:600px){" + R + ".hc-libdia{grid-template-columns:minmax(0,1fr)}}" +
     "@media(max-width:1000px){" + R + ".hc-semana{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}" +
     "[data-theme=dark] " + R + "h2.hc-tit,[data-theme=dark] " + R + ".hc-lead,[data-theme=dark] " + R + ".hc-ref{color:#f1ede2}";
   document.head.appendChild(st);
@@ -115,7 +170,8 @@ function renderHorariosConsultorios() {
   if (sb) sb.className = "adm-sidenav-btn active";
   hcEstilos();
   hcPull();
-  var T = hcTurnos();
+  if (!_hcPulledCfg && typeof syncPull === "function") { _hcPulledCfg = true; syncPull(HC_CFG_KEY, function () { if (document.getElementById("hcAdmin") && !_hcEditando) renderHorariosConsultorios(); }); }
+  var T = hcTurnos(), cfg = hcCfg();
   var pros = [];
   T.forEach(function (t) { if (pros.indexOf(t.n) < 0) pros.push(t.n); });
   pros.sort(function (x, y) { return x.localeCompare(y, "es"); });
@@ -146,7 +202,8 @@ function renderHorariosConsultorios() {
           + '</div>';
       }).join("") + '</section>';
     }).join("")
-    + '</div><div class="hc-ref"><span><i></i>14 de julio</span><span><i class="n"></i>Consul 11</span></div></div>';
+    + '</div><div class="hc-ref"><span><i></i>14 de julio</span><span><i class="n"></i>Consul 11</span></div>'
+    + hcLibresHtml(T, cfg) + '</div>';
   document.getElementById("adm-content").innerHTML = html;
 
   var raiz = document.getElementById("hcAdmin"), sel = null;
@@ -163,6 +220,13 @@ function renderHorariosConsultorios() {
       var k = a.dataset.hca;
       if (k === "editar") { _hcEditando = !_hcEditando; _hcEditIdx = -1; renderHorariosConsultorios(); }
       else if (k === "pdf") hcPdf(a.dataset.sede || "");
+      else if (k === "pdflib") hcPdfLibres(_hcSedeLib);
+      else if (k === "sedelib") { _hcSedeLib = a.dataset.sede; renderHorariosConsultorios(); var w = document.getElementById("hcLib"); if (w) w.scrollIntoView({ block: "start" }); }
+      else if (k === "cfg") {
+        var c = hcCfg(), sd = a.dataset.sede, n = parseInt(document.getElementById("hcCfgN" + sd).value, 10), ca = document.getElementById("hcCfgA" + sd).value, cb = document.getElementById("hcCfgB" + sd).value;
+        if (!(n >= 0) || !ca || !cb || hcHrs(cb) <= hcHrs(ca)) { alert("Revisá la cantidad de consultorios y el horario (el cierre tiene que ser después de la apertura)."); return; }
+        c[sd] = { n: n, a: hcDeInput(ca), b: hcDeInput(cb) }; hcCfgGuardar(c); renderHorariosConsultorios();
+      }
       else if (k === "cancelar") { _hcEditIdx = -1; renderHorariosConsultorios(); }
       else if (k === "borrar" && _hcEditIdx >= 0) {
         var t = T[_hcEditIdx];
@@ -188,7 +252,106 @@ function renderHorariosConsultorios() {
     if (_hcEditIdx >= 0) T[_hcEditIdx] = nuevo; else T.push(nuevo);
     hcGuardar(T); _hcEditIdx = -1; renderHorariosConsultorios();
   });
+  var bq = document.getElementById("hcBusca");
+  if (bq) {
+    var buscar = function () {
+      var d = document.getElementById("hcBd").value, a = document.getElementById("hcBa").value, b = document.getElementById("hcBb").value, o = document.getElementById("hcBo");
+      if (!a || !b || hcHrs(b) <= hcHrs(a)) { o.textContent = "Elegí desde y hasta."; return; }
+      o.textContent = hcBuscarTxt(T, cfg, _hcSedeLib, d, hcHrs(a), hcHrs(b));
+    };
+    bq.addEventListener("input", buscar); bq.addEventListener("change", buscar); buscar();
+  }
   pintar();
+}
+
+// ── Consultorios libres ──────────────────────────────────────────────
+function hcLibresHtml(T, cfg) {
+  var sedes = Object.keys(HC_SEDES).filter(function (k) { return cfg[k].n > 0; });
+  if (sedes.indexOf(_hcSedeLib) < 0) _hcSedeLib = sedes[0] || "J";
+  var s = _hcSedeLib, c = cfg[s];
+  var h = '<section class="hc-lib" id="hcLib"><h3 class="hc-st">Consultorios libres</h3>';
+  if (_hcEditando) {
+    h += '<div class="hc-form" style="margin-top:8px">' + Object.keys(HC_SEDES).map(function (k) {
+      return '<label>' + HC_SEDES[k] + ': consultorios<input id="hcCfgN' + k + '" type="number" min="0" max="20" value="' + cfg[k].n + '" style="width:80px"></label>'
+        + '<label>abre<input id="hcCfgA' + k + '" type="time" value="' + hcAInput(cfg[k].a) + '"></label>'
+        + '<label>cierra<input id="hcCfgB' + k + '" type="time" value="' + hcAInput(cfg[k].b) + '"></label>'
+        + '<button type="button" data-hca="cfg" data-sede="' + k + '">Guardar ' + HC_SEDES[k] + '</button><div style="flex-basis:100%"></div>';
+    }).join("") + '<div class="hc-msg" style="color:var(--hc-dim)">Con 0 consultorios, esa sede no se muestra en esta sección.</div></div>';
+  }
+  if (!sedes.length) return h + '<p class="hc-lead">Cargá en modo edición cuántos consultorios tiene cada sede.</p></section>';
+  h += '<p class="hc-lead">' + hcEsc(HC_SEDES[s]) + ': ' + c.n + ' consultorios, abierto de ' + hcEsc(c.a) + ' a ' + hcEsc(c.b) + ' hs. Se recalcula solo cuando cambian los turnos.</p>'
+    + '<div class="hc-bar">' + (sedes.length > 1 ? sedes.map(function (k) { return '<button type="button" data-hca="sedelib" data-sede="' + k + '" class="' + (k === s ? 'on' : '') + '">' + HC_SEDES[k] + '</button>'; }).join("") : '')
+    + '<button type="button" data-hca="pdflib">📄 PDF consultorios libres</button></div>'
+    + '<form class="hc-busca" id="hcBusca" onsubmit="return false"><b style="flex-basis:100%;font-size:.9rem">¿Hay lugar?</b>'
+    + '<label>Día<select id="hcBd">' + Object.keys(HC_DIAS).map(function (d) { return '<option value="' + d + '">' + HC_DIAS[d] + '</option>'; }).join("") + '</select></label>'
+    + '<label>Desde<input id="hcBa" type="time" value="' + hcAInput(c.a) + '"></label><label>Hasta<input id="hcBb" type="time" value="' + hcAInput(Math.min(hcHrs(c.a) + 2, hcHrs(c.b)) === hcHrs(c.a) + 2 ? hcHora(hcHrs(c.a) + 2) : c.b) + '"></label>'
+    + '<output id="hcBo"></output></form>';
+  var A = hcHrs(c.a), B = hcHrs(c.b);
+  h += Object.keys(HC_DIAS).map(function (d) {
+    var tr = hcLibres(T, d, s, cfg);
+    var barra = tr.map(function (x) {
+      var cls = x.libres < 0 ? "lneg" : x.libres === 0 ? "l0" : x.libres === c.n ? "lall" : x.libres === 1 ? "l1" : "l2";
+      return '<div class="' + cls + '" style="flex:' + (x.b - x.a) + '" title="' + hcHora(x.a) + ' a ' + hcHora(x.b) + ': ' + hcLibTxt(x.libres, c.n) + (x.quienes.length ? ' (' + hcEsc(x.quienes.join(", ")) + ')' : '') + '">' + (x.b - x.a >= 1 ? (x.libres > 0 ? x.libres : x.libres === 0 ? '—' : '+' + (-x.libres)) : '') + '</div>';
+    }).join("");
+    var txt = tr.map(function (x) {
+      return '<span class="' + (x.libres < 0 ? 'neg' : '') + '"><b>' + hcHora(x.a) + ' a ' + hcHora(x.b) + '</b>: ' + hcLibTxt(x.libres, c.n) + '</span>';
+    }).join("");
+    var marcas = []; for (var t = Math.ceil(A); t <= B; t += 2) marcas.push('<span>' + t + '</span>');
+    return '<div class="hc-libdia"><b>' + HC_DIAS[d] + '</b><div><div class="hc-barra">' + barra + '</div><div class="hc-eje">' + marcas.join("") + '</div><div class="hc-libtxt">' + txt + '</div></div></div>';
+  }).join("");
+  return h + '<div class="hc-ref"><span><i style="background:#ffe14d"></i>2 o más libres</span><span><i style="background:#fff3b0"></i>1 libre</span><span><i class="n"></i>lleno</span><span><i style="background:#b13a2c;border-color:#b13a2c"></i>más profesionales que consultorios</span></div></section>';
+}
+function hcBuscarTxt(T, cfg, s, d, a, b) {
+  var tr = hcLibres(T, d, s, cfg).filter(function (x) { return x.b > a && x.a < b; });
+  var c = cfg[s];
+  if (a < hcHrs(c.a) || b > hcHrs(c.b)) return "⚠️ " + HC_SEDES[s] + " abre de " + c.a + " a " + c.b + " hs.";
+  var min = Math.min.apply(null, tr.map(function (x) { return x.libres; }));
+  if (min > 0) return "✅ Sí: el " + HC_DIAS[d].toLowerCase() + " de " + hcHora(a) + " a " + hcHora(b) + " queda" + (min === 1 ? " 1 consultorio libre" : "n " + min + " consultorios libres") + " en " + HC_SEDES[s] + " todo ese rato.";
+  var llenos = [];
+  tr.filter(function (x) { return x.libres <= 0; }).forEach(function (x) {
+    var i = Math.max(x.a, a), f = Math.min(x.b, b), u = llenos[llenos.length - 1];
+    if (u && u[1] === i) u[1] = f; else llenos.push([i, f]);
+  });
+  llenos = llenos.map(function (r) { return hcHora(r[0]) + " a " + hcHora(r[1]); });
+  return "❌ No: en " + HC_SEDES[s] + " está lleno de " + llenos.join(", ") + ".";
+}
+function hcPdfLibres(s) {
+  if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
+  var T = hcTurnos(), cfg = hcCfg(), c = cfg[s];
+  if (!c || !(c.n > 0)) return;
+  var doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  var M = 14, W = 297, x0 = M + 30, x1 = W - M, A = hcHrs(c.a), B = hcHrs(c.b);
+  var X = function (h) { return x0 + (h - A) / (B - A) * (x1 - x0); };
+  doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(20);
+  doc.text("Consultorios libres — " + HC_SEDES[s], M, 18);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(92);
+  var hoy = new Date();
+  doc.text(c.n + " consultorios, abierto de " + c.a + " a " + c.b + " hs · CEOT · actualizado al " + hoy.getDate() + "/" + (hoy.getMonth() + 1) + "/" + hoy.getFullYear() + " · El número indica cuántos consultorios quedan libres.", M, 25);
+  var y = 36;
+  doc.setFontSize(8); doc.setTextColor(92);
+  for (var t = Math.ceil(A); t <= B; t++) { doc.text(String(t), X(t), y - 2, { align: "center" }); }
+  Object.keys(HC_DIAS).forEach(function (d) {
+    var tr = hcLibres(T, d, s, cfg);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(20);
+    doc.text(HC_DIAS[d], M, y + 8);
+    tr.forEach(function (x) {
+      var col = x.libres < 0 ? [177, 58, 44] : x.libres === 0 ? [20, 20, 20] : x.libres === c.n ? [255, 255, 255] : x.libres === 1 ? [255, 243, 176] : [255, 225, 77];
+      doc.setFillColor(col[0], col[1], col[2]); doc.setDrawColor(20); doc.setLineWidth(.4);
+      doc.rect(X(x.a), y, X(x.b) - X(x.a), 12, "FD");
+      if (X(x.b) - X(x.a) > 6) {
+        doc.setFontSize(9); doc.setFont("helvetica", "bold");
+        doc.setTextColor(x.libres <= 0 ? 255 : 20);
+        doc.text(x.libres < 0 ? "+" + (-x.libres) : x.libres === 0 ? "lleno" : String(x.libres), (X(x.a) + X(x.b)) / 2, y + 7.6, { align: "center" });
+      }
+    });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(60);
+    var linea = tr.filter(function (x) { return x.libres > 0; }).map(function (x) { return hcHora(x.a) + " a " + hcHora(x.b) + ": " + hcLibTxt(x.libres, c.n); }).join("   ·   ");
+    doc.text(doc.splitTextToSize(linea ? "Libres  " + linea : "Sin consultorios libres", x1 - x0)[0], x0, y + 17);
+    y += 29;
+  });
+  doc.setFontSize(8); doc.setTextColor(92);
+  doc.text("Referencias: amarillo = 2 o más libres · amarillo claro = 1 libre · negro = lleno · rojo = más profesionales que consultorios.", M, y + 2);
+  doc.save("Consultorios libres - " + HC_SEDES[s] + ".pdf");
 }
 
 // ── PDF (A4 apaisado): semana completa o una sola sede ───────────────
