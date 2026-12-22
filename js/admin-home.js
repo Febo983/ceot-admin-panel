@@ -858,7 +858,7 @@ function admHomeTotalCeotInfo(mesAct) {
 }
 function admHomeTotalCeotHtml(info, color) {
   if (!info) return '<span style="font-size:1.2rem;color:rgba(32,36,31,0.3)">—</span><div style="font-size:10.5px;color:#4d5b68;margin-top:2px">todavía sin liquidaciones</div>';
-  var html = '<span style="font-size:1.2rem;font-weight:800;color:' + color + ';font-variant-numeric:tabular-nums;white-space:nowrap">' + fmt(info.total) + '</span>';
+  var html = '<span class="num-cuenta" style="font-size:1.2rem;font-weight:800;color:' + color + ';font-variant-numeric:tabular-nums;white-space:nowrap">' + fmt(info.total) + '</span>';
   if (info.prevId && info.prevTotal) {
     var pct = (info.total - info.prevTotal) / Math.abs(info.prevTotal) * 100;
     var sube = pct >= 0;
@@ -1004,7 +1004,7 @@ function renderAdmHome() {
       +   '</div>'
       +   '<div class="adm-home-hud-cell" onclick="renderPendientes()" style="cursor:pointer">'
       +     '<div class="adm-home-hud-lab">Socios activos</div>'
-      +     '<span style="font-size:1.2rem;font-weight:800;color:#1c2b3a">' + admHomeSociosActivos() + '</span>'
+      +     '<span class="num-cuenta" style="font-size:1.2rem;font-weight:800;color:#1c2b3a">' + admHomeSociosActivos() + '</span>'
       +     (garmNota ? '<div style="font-size:10.5px;color:#4d5b68;margin-top:2px">' + garmNota + '</div>' : '')
       +   '</div>'
       + '</div>'
