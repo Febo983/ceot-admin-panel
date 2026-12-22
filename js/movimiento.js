@@ -347,9 +347,8 @@
       if (!el.isConnected) return;
       var k = Math.min(1, (t - t0) / DUR), e = 1 - Math.pow(1 - k, 3);
       el.textContent = k < 1 ? antes + nf.format(fin * e) + despues : txt;
-      if (k < 1) requestAnimationFrame(cuadro); else delete el._valorFinal;
+      if (k < 1) requestAnimationFrame(cuadro);
     }
-    el._valorFinal = txt; // para quien lea la pantalla a mitad de la cuenta (exportar-modulo.js)
     el.textContent = antes + nf.format(0) + despues;
     requestAnimationFrame(cuadro);
   }
