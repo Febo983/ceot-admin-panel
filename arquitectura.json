@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-22-libres-simple",
+  "version": "2026-12-22-horarios-corregidos",
   "generado": "2026-12-22",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10839
+      "lineas": 10888
     },
     {
       "ruta": "js/datos.js",
@@ -383,7 +383,7 @@
     {
       "ruta": "js/admin-home.js",
       "rol": "Home del admin: accesos, fondo retro, checklist mensual, pendientes, agenda Google.",
-      "lineas": 1953
+      "lineas": 1956
     },
     {
       "ruta": "js/accesos-debitos.js",
@@ -593,7 +593,7 @@
     {
       "ruta": "js/horarios-consultorios.js",
       "rol": "Horarios de consultorios: grilla semanal (lunes a viernes) con las dos sedes (14 de julio y Consul 11) y los profesionales por hora de entrada; tocar un nombre marca sus turnos (ceot_horarios_sel). Editable (agregar, cambiar, borrar turnos; ceot_horarios_consultorios con syncPush/syncPull, base en HC_HORARIOS) y PDF A4 apaisado de la semana o de una sola sede. Sección «Consultorios libres» (22/12/2026): por sede, cuántos consultorios quedan libres en cada franja del día, buscador «¿Hay lugar?» y PDF; cantidad y horario de cada sede en ceot_horarios_sedes (14 de julio: 4 consultorios, 8 a 16).",
-      "lineas": 363
+      "lineas": 368
     }
   ],
   "backends": [
