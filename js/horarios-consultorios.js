@@ -143,21 +143,17 @@ function hcEstilos() {
     R + ".hc-edit li:hover{outline:2px dashed var(--hc-ink)}" + R + "li.edit{background:var(--hc-mark)}" +
     R + ".hc-lib{margin-top:26px}" +
     R + ".hc-lib h3.hc-st{font-size:1.25rem;font-weight:800;margin:0 0 4px;color:var(--hc-ink)}" +
-    R + ".hc-libdia{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;background:var(--hc-paper);border:2px solid var(--hc-ink);border-radius:12px;padding:10px 12px;margin-bottom:8px}" +
-    R + ".hc-libdia>b{font-size:.95rem;padding-top:4px}" +
-    R + ".hc-barra{display:flex;height:30px;border:2px solid var(--hc-ink);border-radius:8px;overflow:hidden}" +
-    R + ".hc-barra div{display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;border-right:1.5px solid var(--hc-ink);white-space:nowrap;overflow:hidden;min-width:0}" +
-    R + ".hc-barra div:last-child{border-right:0}" +
-    R + ".l0{background:#141414;color:#fff}" + R + ".lneg{background:#b13a2c;color:#fff}" + R + ".l1{background:#fff3b0}" + R + ".l2{background:#ffe14d}" + R + ".lall{background:#fff}" +
-    R + ".hc-libtxt{font-size:.82rem;margin-top:6px;line-height:1.6}" +
-    R + ".hc-libtxt span{display:inline-block;margin-right:12px;white-space:nowrap}" +
-    R + ".hc-libtxt .neg{color:#b13a2c;font-weight:700}" +
-    R + ".hc-eje{display:flex;justify-content:space-between;font-size:.68rem;color:var(--hc-dim);margin-top:2px}" +
-    R + ".hc-busca{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:end;background:var(--hc-paper);border:2px solid var(--hc-ink);border-radius:12px;box-shadow:0 4px 0 var(--hc-ink);padding:10px 12px;margin:10px 0 14px}" +
-    R + ".hc-busca label{display:flex;flex-direction:column;gap:3px;font-size:.75rem;font-weight:700}" +
-    R + ".hc-busca input,.hc-busca select{font:inherit;font-size:.9rem;padding:6px 8px;border:2px solid var(--hc-ink);border-radius:9px;background:#fff;color:var(--hc-ink);min-height:36px}" +
-    R + ".hc-busca output{flex-basis:100%;font-size:.88rem;font-weight:600}" +
-    "@media(max-width:600px){" + R + ".hc-libdia{grid-template-columns:minmax(0,1fr)}}" +
+    R + ".hc-libgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}" +
+    R + ".hc-libcard{background:var(--hc-paper);border:2px solid var(--hc-ink);border-radius:12px;box-shadow:0 4px 0 var(--hc-ink);overflow:hidden}" +
+    R + ".hc-libcard h4{margin:0;padding:8px 12px;background:var(--hc-mark);border-bottom:2px solid var(--hc-ink);font-size:1rem;color:#141414}" +
+    R + ".hc-libcard ul{list-style:none;margin:0;padding:6px 12px 10px}" +
+    R + ".hc-libcard li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed var(--hc-pencil);font-size:.95rem}" +
+    R + ".hc-libcard li:last-child{border-bottom:0}" +
+    R + ".hc-libcard li span{min-width:26px;height:26px;border-radius:50%;background:var(--hc-ink);color:var(--hc-paper);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem}" +
+    R + ".hc-nada{margin:0;padding:12px;color:var(--hc-dim);font-size:.9rem}" +
+    R + ".hc-neg{margin:0;padding:0 12px 10px;color:#b13a2c;font-size:.8rem;font-weight:700}" +
+    "@media(max-width:1000px){" + R + ".hc-libgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}" +
+    "@media(max-width:520px){" + R + ".hc-libgrid{grid-template-columns:minmax(0,1fr)}}" +
     "@media(max-width:1000px){" + R + ".hc-semana{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}" +
     "[data-theme=dark] " + R + "h2.hc-tit,[data-theme=dark] " + R + ".hc-lead,[data-theme=dark] " + R + ".hc-ref{color:#f1ede2}";
   document.head.appendChild(st);
@@ -252,15 +248,6 @@ function renderHorariosConsultorios() {
     if (_hcEditIdx >= 0) T[_hcEditIdx] = nuevo; else T.push(nuevo);
     hcGuardar(T); _hcEditIdx = -1; renderHorariosConsultorios();
   });
-  var bq = document.getElementById("hcBusca");
-  if (bq) {
-    var buscar = function () {
-      var d = document.getElementById("hcBd").value, a = document.getElementById("hcBa").value, b = document.getElementById("hcBb").value, o = document.getElementById("hcBo");
-      if (!a || !b || hcHrs(b) <= hcHrs(a)) { o.textContent = "Elegí desde y hasta."; return; }
-      o.textContent = hcBuscarTxt(T, cfg, _hcSedeLib, d, hcHrs(a), hcHrs(b));
-    };
-    bq.addEventListener("input", buscar); bq.addEventListener("change", buscar); buscar();
-  }
   pintar();
 }
 
@@ -279,78 +266,49 @@ function hcLibresHtml(T, cfg) {
     }).join("") + '<div class="hc-msg" style="color:var(--hc-dim)">Con 0 consultorios, esa sede no se muestra en esta sección.</div></div>';
   }
   if (!sedes.length) return h + '<p class="hc-lead">Cargá en modo edición cuántos consultorios tiene cada sede.</p></section>';
-  h += '<p class="hc-lead">' + hcEsc(HC_SEDES[s]) + ': ' + c.n + ' consultorios, abierto de ' + hcEsc(c.a) + ' a ' + hcEsc(c.b) + ' hs. Se recalcula solo cuando cambian los turnos.</p>'
+  h += '<p class="hc-lead">' + hcEsc(HC_SEDES[s]) + ' · ' + c.n + ' consultorios · de ' + hcEsc(c.a) + ' a ' + hcEsc(c.b) + ' hs</p>'
     + '<div class="hc-bar">' + (sedes.length > 1 ? sedes.map(function (k) { return '<button type="button" data-hca="sedelib" data-sede="' + k + '" class="' + (k === s ? 'on' : '') + '">' + HC_SEDES[k] + '</button>'; }).join("") : '')
-    + '<button type="button" data-hca="pdflib">📄 PDF consultorios libres</button></div>'
-    + '<form class="hc-busca" id="hcBusca" onsubmit="return false"><b style="flex-basis:100%;font-size:.9rem">¿Hay lugar?</b>'
-    + '<label>Día<select id="hcBd">' + Object.keys(HC_DIAS).map(function (d) { return '<option value="' + d + '">' + HC_DIAS[d] + '</option>'; }).join("") + '</select></label>'
-    + '<label>Desde<input id="hcBa" type="time" value="' + hcAInput(c.a) + '"></label><label>Hasta<input id="hcBb" type="time" value="' + hcAInput(Math.min(hcHrs(c.a) + 2, hcHrs(c.b)) === hcHrs(c.a) + 2 ? hcHora(hcHrs(c.a) + 2) : c.b) + '"></label>'
-    + '<output id="hcBo"></output></form>';
-  var A = hcHrs(c.a), B = hcHrs(c.b);
+    + '<button type="button" data-hca="pdflib">📄 PDF</button></div><div class="hc-libgrid">';
   h += Object.keys(HC_DIAS).map(function (d) {
-    var tr = hcLibres(T, d, s, cfg);
-    var barra = tr.map(function (x) {
-      var cls = x.libres < 0 ? "lneg" : x.libres === 0 ? "l0" : x.libres === c.n ? "lall" : x.libres === 1 ? "l1" : "l2";
-      return '<div class="' + cls + '" style="flex:' + (x.b - x.a) + '" title="' + hcHora(x.a) + ' a ' + hcHora(x.b) + ': ' + hcLibTxt(x.libres, c.n) + (x.quienes.length ? ' (' + hcEsc(x.quienes.join(", ")) + ')' : '') + '">' + (x.b - x.a >= 1 ? (x.libres > 0 ? x.libres : x.libres === 0 ? '—' : '+' + (-x.libres)) : '') + '</div>';
-    }).join("");
-    var txt = tr.map(function (x) {
-      return '<span class="' + (x.libres < 0 ? 'neg' : '') + '"><b>' + hcHora(x.a) + ' a ' + hcHora(x.b) + '</b>: ' + hcLibTxt(x.libres, c.n) + '</span>';
-    }).join("");
-    var marcas = []; for (var t = Math.ceil(A); t <= B; t += 2) marcas.push('<span>' + t + '</span>');
-    return '<div class="hc-libdia"><b>' + HC_DIAS[d] + '</b><div><div class="hc-barra">' + barra + '</div><div class="hc-eje">' + marcas.join("") + '</div><div class="hc-libtxt">' + txt + '</div></div></div>';
+    var tr = hcLibres(T, d, s, cfg), lib = tr.filter(function (x) { return x.libres > 0; }), neg = tr.filter(function (x) { return x.libres < 0; });
+    return '<div class="hc-libcard"><h4>' + HC_DIAS[d] + '</h4>'
+      + (lib.length ? '<ul>' + lib.map(function (x) { return '<li><b>' + hcHora(x.a) + ' a ' + hcHora(x.b) + '</b><span>' + x.libres + '</span></li>'; }).join("") + '</ul>' : '<p class="hc-nada">Sin lugar</p>')
+      + neg.map(function (x) { return '<p class="hc-neg">⚠️ ' + hcHora(x.a) + ' a ' + hcHora(x.b) + ': faltan ' + (-x.libres) + '</p>'; }).join("")
+      + '</div>';
   }).join("");
-  return h + '<div class="hc-ref"><span><i style="background:#ffe14d"></i>2 o más libres</span><span><i style="background:#fff3b0"></i>1 libre</span><span><i class="n"></i>lleno</span><span><i style="background:#b13a2c;border-color:#b13a2c"></i>más profesionales que consultorios</span></div></section>';
-}
-function hcBuscarTxt(T, cfg, s, d, a, b) {
-  var tr = hcLibres(T, d, s, cfg).filter(function (x) { return x.b > a && x.a < b; });
-  var c = cfg[s];
-  if (a < hcHrs(c.a) || b > hcHrs(c.b)) return "⚠️ " + HC_SEDES[s] + " abre de " + c.a + " a " + c.b + " hs.";
-  var min = Math.min.apply(null, tr.map(function (x) { return x.libres; }));
-  if (min > 0) return "✅ Sí: el " + HC_DIAS[d].toLowerCase() + " de " + hcHora(a) + " a " + hcHora(b) + " queda" + (min === 1 ? " 1 consultorio libre" : "n " + min + " consultorios libres") + " en " + HC_SEDES[s] + " todo ese rato.";
-  var llenos = [];
-  tr.filter(function (x) { return x.libres <= 0; }).forEach(function (x) {
-    var i = Math.max(x.a, a), f = Math.min(x.b, b), u = llenos[llenos.length - 1];
-    if (u && u[1] === i) u[1] = f; else llenos.push([i, f]);
-  });
-  llenos = llenos.map(function (r) { return hcHora(r[0]) + " a " + hcHora(r[1]); });
-  return "❌ No: en " + HC_SEDES[s] + " está lleno de " + llenos.join(", ") + ".";
+  return h + '</div><p class="hc-lead" style="margin-top:8px">El número es cuántos consultorios quedan libres.</p></section>';
 }
 function hcPdfLibres(s) {
   if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
   var T = hcTurnos(), cfg = hcCfg(), c = cfg[s];
   if (!c || !(c.n > 0)) return;
   var doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-  var M = 14, W = 297, x0 = M + 30, x1 = W - M, A = hcHrs(c.a), B = hcHrs(c.b);
-  var X = function (h) { return x0 + (h - A) / (B - A) * (x1 - x0); };
-  doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(20);
-  doc.text("Consultorios libres — " + HC_SEDES[s], M, 18);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(92);
-  var hoy = new Date();
-  doc.text(c.n + " consultorios, abierto de " + c.a + " a " + c.b + " hs · CEOT · actualizado al " + hoy.getDate() + "/" + (hoy.getMonth() + 1) + "/" + hoy.getFullYear() + " · El número indica cuántos consultorios quedan libres.", M, 25);
-  var y = 36;
-  doc.setFontSize(8); doc.setTextColor(92);
-  for (var t = Math.ceil(A); t <= B; t++) { doc.text(String(t), X(t), y - 2, { align: "center" }); }
-  Object.keys(HC_DIAS).forEach(function (d) {
-    var tr = hcLibres(T, d, s, cfg);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(20);
-    doc.text(HC_DIAS[d], M, y + 8);
-    tr.forEach(function (x) {
-      var col = x.libres < 0 ? [177, 58, 44] : x.libres === 0 ? [20, 20, 20] : x.libres === c.n ? [255, 255, 255] : x.libres === 1 ? [255, 243, 176] : [255, 225, 77];
-      doc.setFillColor(col[0], col[1], col[2]); doc.setDrawColor(20); doc.setLineWidth(.4);
-      doc.rect(X(x.a), y, X(x.b) - X(x.a), 12, "FD");
-      if (X(x.b) - X(x.a) > 6) {
-        doc.setFontSize(9); doc.setFont("helvetica", "bold");
-        doc.setTextColor(x.libres <= 0 ? 255 : 20);
-        doc.text(x.libres < 0 ? "+" + (-x.libres) : x.libres === 0 ? "lleno" : String(x.libres), (X(x.a) + X(x.b)) / 2, y + 7.6, { align: "center" });
-      }
+  var M = 14, gap = 5, cw = (297 - 2 * M - 4 * gap) / 5;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.setTextColor(20);
+  doc.text("Consultorios libres — " + HC_SEDES[s], M, 20);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(92);
+  doc.text(c.n + " consultorios · de " + c.a + " a " + c.b + " hs · el número es cuántos quedan libres", M, 27);
+  var maxF = Math.max.apply(null, Object.keys(HC_DIAS).map(function (d) { return hcLibres(T, d, s, cfg).filter(function (t) { return t.libres > 0; }).length; }).concat([1]));
+  var alto = 22 + maxF * 11;
+  Object.keys(HC_DIAS).forEach(function (d, i) {
+    var x = M + i * (cw + gap), y = 36;
+    var lib = hcLibres(T, d, s, cfg).filter(function (t) { return t.libres > 0; });
+    doc.setDrawColor(20); doc.setLineWidth(.6); doc.setFillColor(255, 255, 255);
+    doc.roundedRect(x, y, cw, alto, 3, 3, "FD");
+    doc.setFillColor(255, 225, 77); doc.roundedRect(x, y, cw, 12, 3, 3, "F"); doc.rect(x, y + 6, cw, 6, "F");
+    doc.line(x, y + 12, x + cw, y + 12);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(20);
+    doc.text(HC_DIAS[d], x + cw / 2, y + 8.3, { align: "center" });
+    var yy = y + 22;
+    if (!lib.length) { doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(120); doc.text("Sin lugar", x + 5, yy); }
+    lib.forEach(function (t) {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(20);
+      doc.text(hcHora(t.a) + " a " + hcHora(t.b), x + 5, yy);
+      doc.setFillColor(20, 20, 20); doc.circle(x + cw - 8, yy - 1.4, 3.6, "F");
+      doc.setTextColor(255); doc.setFontSize(10); doc.text(String(t.libres), x + cw - 8, yy, { align: "center" });
+      yy += 11;
     });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(60);
-    var linea = tr.filter(function (x) { return x.libres > 0; }).map(function (x) { return hcHora(x.a) + " a " + hcHora(x.b) + ": " + hcLibTxt(x.libres, c.n); }).join("   ·   ");
-    doc.text(doc.splitTextToSize(linea ? "Libres  " + linea : "Sin consultorios libres", x1 - x0)[0], x0, y + 17);
-    y += 29;
   });
-  doc.setFontSize(8); doc.setTextColor(92);
-  doc.text("Referencias: amarillo = 2 o más libres · amarillo claro = 1 libre · negro = lleno · rojo = más profesionales que consultorios.", M, y + 2);
   doc.save("Consultorios libres - " + HC_SEDES[s] + ".pdf");
 }
 
