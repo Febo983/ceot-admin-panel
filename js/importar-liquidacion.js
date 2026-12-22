@@ -973,8 +973,8 @@ function ceotAyudCruzadaSaldo() {
   return ceotAyudCruzadaTotal() - ceotAyudExtraidoTotal();
 }
 // Total acumulado histórico de todos los períodos — usado tanto en el panel
-// admin (detalle completo) como en la home del portal profesional (solo el
-// número, sin desglose por profesional/práctica).
+// admin (detalle completo) como para calcular el saldo (que es lo que muestra
+// la home del portal profesional, sin desglose).
 function ceotAyudCruzadaTotal() {
   return Object.keys(CEOT_AYUD_CRUZADA).reduce(function(s, p) {
     return s + ceotAyudCruzadaIngreso(CEOT_AYUD_CRUZADA[p]);

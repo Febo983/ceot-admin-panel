@@ -1212,12 +1212,12 @@ function renderMiPanel(doctor) {
     + '</div>'
     + '</div>';
 
-  // Fondo CEOT — Ayudantía cruzada: total acumulado, sin desglose por
+  // Fondo CEOT — Ayudantía cruzada: saldo disponible, sin desglose por
   // profesional/práctica (ese detalle queda solo en el panel admin).
   html += '<div class="mp-card" style="margin-top:7px;">'
     + '<div class="mp-label">Fondo CEOT — Ayudantía cruzada</div>'
     + '<div id="mp-fondo-ceot" style="font-size:1.1rem;font-weight:800;color:rgba(32,36,31,.35);">...</div>'
-    + '<div class="mp-sub">Acumulado histórico</div>'
+    + '<div class="mp-sub">Saldo actual</div>'
     + '</div>';
 
   pane.innerHTML = html;
@@ -1230,8 +1230,8 @@ function renderMiPanel(doctor) {
   }
 
   // Casa 2067 — leído en vivo de la planilla (gc2067FetchSaldo, js/gastos-casa.js):
-  // toma la última celda cargada en la columna F de la pestaña "Gastos CASA
-  // 14 de julio 2067" ("Saldo al día de hoy", que Marcelo actualiza a mano).
+  // toma la fila "Total" (columna G) de la pestaña "Gastos CASA 14 de julio
+  // 2067", que Marcelo actualiza a mano.
   // NO se recalcula del libro local (gcCalcular) — ese libro puede no tener
   // todavía los movimientos más nuevos que sí están en la planilla real, y
   // daba un número viejo. El endpoint CAJAS_ENDPOINT quedó descartado para
@@ -1250,16 +1250,15 @@ function renderMiPanel(doctor) {
     });
   }
 
-  // Fondo CEOT — Ayudantía cruzada: total acumulado histórico (ceotAyudCruzadaTotal,
-  // js/importar-liquidacion.js), sin el detalle por profesional/práctica. A los
-  // profesionales se les muestra lo ingresado, no el saldo: las extracciones
-  // solo se ven en el panel admin (pedido de Marcelo, 25/11/2026).
+  // Fondo CEOT — Ayudantía cruzada: saldo (ingresado − extracciones,
+  // ceotAyudCruzadaSaldo en js/importar-liquidacion.js), sin detalle. Hasta el
+  // 22/12/2026 se mostraba lo ingresado; Marcelo pidió que baje al retirar.
   var elFondoCeot = document.getElementById('mp-fondo-ceot');
   if (elFondoCeot && typeof ceotAyudCruzadaCargar === 'function') {
     var repintarFondoCeot = function() {
       var elLive = document.getElementById('mp-fondo-ceot');
       if (!elLive) return;
-      elLive.textContent = fmt(ceotAyudCruzadaTotal());
+      elLive.textContent = fmt(ceotAyudCruzadaSaldo());
       elLive.style.color = '#1c78b0';
     };
     ceotAyudCruzadaCargar(repintarFondoCeot);
