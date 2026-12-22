@@ -78,8 +78,9 @@ function moduloSoloAparte() {
 }
 
 // ── Sesión compartida entre pestañas ───────────────────────────────
-// Para que el link de un módulo no pida usuario y matrícula si el panel ya está
-// abierto en este navegador. La pestaña nueva pregunta por un canal que solo
+// Para que "Abrir aparte" no pida usuario y matrícula. Vale SOLO para la
+// pestaña que abrió ese botón (tiene window.opener): el link escrito a mano o
+// en favoritos pide la clave como siempre (pedido de Marcelo, 22/12/2026). La pestaña nueva pregunta por un canal que solo
 // ven las pestañas de este mismo sitio y navegador, y contesta la que tenga
 // sesión de admin. No se guarda nada en el disco: cerrado el panel, la sesión
 // muere como siempre y el próximo ingreso pide la clave.
@@ -95,7 +96,7 @@ var MODULO_SESION_CANAL = "ceot_sesion_admin";
 })();
 function moduloSoloPedirSesion() {
   return new Promise(function (ok) {
-    if (typeof BroadcastChannel !== "function") { ok(null); return; }
+    if (!window.opener || typeof BroadcastChannel !== "function") { ok(null); return; }
     var canal = new BroadcastChannel(MODULO_SESION_CANAL), id = Math.random().toString(36).slice(2), listo = false;
     function fin(s) { if (listo) return; listo = true; canal.close(); ok(s); }
     canal.onmessage = function (e) {
