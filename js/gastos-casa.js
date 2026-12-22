@@ -38,16 +38,33 @@ var _gcFiltroTxt = "";
 
 // ── Saldo real de "Casa 2067" — leído en vivo de la planilla, no recalculado ──
 // Marcelo mantiene a mano, al final de la pestaña "Gastos CASA 14 de julio
-// 2067" del Sheet, una fila "Saldo al día de hoy" con el total real vigente
-// en columna F (misma columna que el Importe de cada movimiento — es la
-// última celda cargada de esa columna). Ese valor puede incluir gastos/aportes
+// 2067" del Sheet, una fila "Total" (antes "Saldo al día de hoy") con el
+// total real vigente en la columna Importe. Desde diciembre 2026 esa columna
+// es la G: la F pasó a ser "5 TO APORTE" de la grilla de arriba. Ese valor puede incluir gastos/aportes
 // que todavía no se cargaron como movimiento en el panel (`gcCalcular()`,
 // que solo suma lo que está en el libro local) — por eso NO se recalcula acá,
 // se trae tal cual está en la planilla. Mismo mecanismo gviz JSONP que ya usa
 // gastos-obra.js (gpFetch) y sueldo-b.js, sin backend nuevo.
 var GC2067_SHEET_ID = "1NjHxZTUy3hVinrhR09Cq22gjcMiHQuSG8P4sSIPJa98";
 var GC2067_GID = "818194589";
+var GC2067_COL_IMPORTE = 6; // columna G
 var _gc2067CbSeq = 0;
+// Fila del saldo: la última con importe y sin fecha ni concepto (o rotulada
+// "saldo"). Así, un gasto cargado debajo no se muestra como si fuera el saldo.
+// No se busca el rótulo "Total" de la columna E: gviz devuelve null los textos
+// de una columna mayormente numérica.
+function gc2067SaldoDeFilas(rows) {
+  var val = function (c, i) { return c[i] && c[i].v != null ? c[i].v : ""; };
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var c = (rows[i] && rows[i].c) || [], v = val(c, GC2067_COL_IMPORTE);
+    if (v === "") continue;
+    var rotulo = String(val(c, 0)) + String(val(c, 1));
+    if (rotulo.trim() && !/saldo/i.test(rotulo)) continue;
+    var n = typeof v === "number" ? v : gcNum(v);
+    if (!isNaN(n)) return n;
+  }
+  return null;
+}
 function gc2067FetchSaldo(cb) {
   var cbName = "__gc2067Cb" + (_gc2067CbSeq++);
   var done = false;
@@ -61,16 +78,7 @@ function gc2067FetchSaldo(cb) {
     done = true; clearTimeout(to); limpiar();
     try {
       var rows = (resp && resp.table && resp.table.rows) || [];
-      var saldo = null;
-      for (var i = rows.length - 1; i >= 0; i--) {
-        var cell = (rows[i].c || [])[5]; // columna F
-        if (cell && cell.v != null && cell.v !== "") {
-          saldo = typeof cell.v === "number" ? cell.v : (typeof gpNum === "function" ? gpNum(String(cell.v)) : parseFloat(cell.v));
-          if (saldo != null && !isNaN(saldo)) break;
-          saldo = null;
-        }
-      }
-      cb(saldo);
+      cb(gc2067SaldoDeFilas(rows));
     } catch (e) { cb(null, e.message); }
   };
   var script = document.createElement("script");
@@ -833,7 +841,7 @@ function gcPasteConfirmar() {
 // ── Traer del Sheet (pedido de Marcelo, 08/12/2026) ──────────────────
 // Lee la pestaña de la obra (CSV de gviz, mismo GC2067_SHEET_ID/GID) y
 // propone sumar al libro los movimientos que todavía no están. Columnas:
-// A fecha · B concepto · C método · D alias/CBU · E aporte · F gasto.
+// A fecha · B concepto · C método · D alias/CBU · E aporte · G gasto.
 // Un movimiento del Sheet ya está en el libro si hay uno con la misma fecha,
 // el mismo importe (no se mira el tipo: el 21/09 hay gastos que la planilla
 // anotó en la columna de aportes; se cuentan, así dos gastos iguales el
@@ -855,7 +863,7 @@ function gcSheetFilasCsv(texto) {
     var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((cel[0] || "").trim());
     if (!m) return;
     var f = m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
-    var ap = gcNum(cel[4]), ga = gcNum(cel[5]);
+    var ap = gcNum(cel[4]), ga = gcNum(cel[GC2067_COL_IMPORTE]);
     if (!ap && !ga) return;
     filas.push({ f: f, c: (cel[1] || "").trim(), m: (cel[2] || "").trim(), imp: ap || ga, tipo: ap ? "aporte" : "gasto" });
   });
