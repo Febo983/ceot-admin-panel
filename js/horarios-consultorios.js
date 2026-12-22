@@ -7,20 +7,25 @@
 // Los horarios salen de la planilla de HORARIOS que pasó Marcelo el
 // 22/12/2026; para cambiarlos se edita HC_HORARIOS acá abajo
 // (día L/M/X/J/V, "desde-hasta", sede J = 14 de julio, C = Consul 11).
+// Base corregida el 22/12/2026 con la planilla "HORARIOS CEOT" (tabla de
+// arriba). HC_BASE_VER: si lo guardado es de una base anterior, se reemplaza
+// por esta (pedido de Marcelo: "corregí todo vos").
+var HC_BASE_VER = "2026-12-22b";
 var HC_HORARIOS = [
-  "BRUNI|L 8-13 J;X 8-12 J;V 8-13 C",
-  "CORELICH|L 13:30-17:30 C;M 9-13 J;X 8:30-12:30 C;V 8:30-12:30 J",
+  "BRUNI|L 8-14 J;X 8-12 C;V 8-13 C",
+  "CORELICH|L 14:30-18:30 C;M 9-11 J;X 8-12 C;V 9-13:20 J",
   "DEGANUTTI|L 8-13 J;X 9-15 J;J 8-11 C;V 8-14 C",
-  "FISSER|L 14:30-18:30 C;M 12-15 J;X 9-12 C;J 12-15 J",
-  "GUILERA|M 8-12 C;X 14:30-19 C;J 8-11:40 J;V 12:30-15:30 J",
+  "FISSER|L 14:30-18:30 C;M 12-15:30 J;X 9-12:30 C;J 12-15:30 J",
+  "GUILERA|M 8-12 C;X 14:30-18:50 C;J 8-11:40 J;V 12:30-15:30 J",
   "LABAYEN|L 11-15 J;M 9-12 C;X 8-12 J;V 8-12 C",
-  "MAZZOLA|L 8-13 C;M 13-15:30 J;X 13:30-18:15 C;V 12-15:30 J",
+  "MAZZOLA|L 8-13 C;X 13:30-18:15 C;V 12-15:30 J",
   "TRIVELLINI|L 8-12 C;M 12-15 C;X 12-15:30 J;V 8-12 J",
-  "DE LA COLINA|L 11-15 J;X 8-12 J;V 8:15-12 J",
-  "SOULÉ|L 15:30-19 C;M 13:30-17 C;X 12-15:30 J;J 13:30-17 C;V 17-19 C",
-  "PERLASCO|L 9-12 C;M 9-12 J;X 15-19 C;J 9-12 J",
+  "DE LA COLINA|L 14-18 C;X 8-12 J;V 8:15-12 J",
+  "SOULÉ|M 13:30-17:30 C;X 12:45-14:45 C;J 13:30-17 C;V 17-19 C",
+  "PERLASCO|L 9-12:20 C;X 15-19 C;J 9-12 J;J 14-17 C",
   "LEON|L 8-12 J;M 16:30-19:30 C;J 8-12 C;V 14-17 C",
-  "GARMENDIA|L 8-12 J;M 8-14 J;X 13:30-15 C;J 8-13 C"
+  "GARMENDIA|L 8-12 J;M 8-14 J;X 13:30-15:30 J;J 8-13 C",
+  "GERLING|M 9-12 J;J 9-12 J"
 ];
 var HC_DIAS = { L: "Lunes", M: "Martes", X: "Miércoles", J: "Jueves", V: "Viernes" };
 var HC_SEDES = { J: "14 de julio", C: "Consul 11" };
@@ -85,11 +90,11 @@ function hcTurnosBase() {
 }
 function hcTurnos() {
   var t = null;
-  try { var st = JSON.parse(localStorage.getItem(HC_KEY) || "null"); if (st && Array.isArray(st.turnos)) t = st.turnos; } catch (e) {}
+  try { var st = JSON.parse(localStorage.getItem(HC_KEY) || "null"); if (st && Array.isArray(st.turnos) && st.base === HC_BASE_VER) t = st.turnos; } catch (e) {}
   return (t || hcTurnosBase()).map(function (x) { return { n: x.n, d: x.d, a: x.a, b: x.b, s: x.s, ha: hcHrs(x.a) }; });
 }
 function hcGuardar(turnos) {
-  localStorage.setItem(HC_KEY, JSON.stringify({ act: new Date().toISOString(), turnos: turnos.map(function (x) { return { n: x.n, d: x.d, a: x.a, b: x.b, s: x.s }; }) }));
+  localStorage.setItem(HC_KEY, JSON.stringify({ act: new Date().toISOString(), base: HC_BASE_VER, turnos: turnos.map(function (x) { return { n: x.n, d: x.d, a: x.a, b: x.b, s: x.s }; }) }));
   clearTimeout(_hcPushT);
   _hcPushT = setTimeout(function () { if (typeof syncPush === "function") syncPush(HC_KEY); }, 700);
 }
