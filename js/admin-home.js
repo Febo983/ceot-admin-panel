@@ -935,8 +935,6 @@ function renderAdmHome() {
   admDesactivarSidebar();
   var hb = document.getElementById("admHomeBtn");
   if (hb) hb.style.display = "none";
-  var ex = document.getElementById("admExportBtn");
-  if (ex) ex.style.display = "none";
   var ap = document.getElementById("admAparteBtn");
   if (ap) ap.style.display = "none";
   var sn = document.getElementById("admSidenav");

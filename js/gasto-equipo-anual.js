@@ -789,7 +789,6 @@ function geaPreviewHtml() {
 function renderGastoEquipoAnual(anio) {
   if (typeof cerrarAdmSidenav === "function") cerrarAdmSidenav();
   if (typeof admDesactivarSidebar === "function") admDesactivarSidebar();
-  document.getElementById("adminView").setAttribute("data-modulo", "Gastos de equipo anual");
   geaSyncIniciar();
   var d = geaLoad();
   var anios = {};

@@ -77,6 +77,35 @@ function moduloSoloAparte() {
   if (!window.open(url, "_blank")) prompt("El navegador bloqueó la pestaña nueva. Este es el link del módulo:", location.origin + url);
 }
 
+// ── Sesión compartida entre pestañas ───────────────────────────────
+// Para que el link de un módulo no pida usuario y matrícula si el panel ya está
+// abierto en este navegador. La pestaña nueva pregunta por un canal que solo
+// ven las pestañas de este mismo sitio y navegador, y contesta la que tenga
+// sesión de admin. No se guarda nada en el disco: cerrado el panel, la sesión
+// muere como siempre y el próximo ingreso pide la clave.
+var MODULO_SESION_CANAL = "ceot_sesion_admin";
+(function () {
+  if (typeof BroadcastChannel !== "function") return;
+  var canal = new BroadcastChannel(MODULO_SESION_CANAL);
+  canal.onmessage = function (e) {
+    if (!e.data || e.data.t !== "pido" || !AUTH_TOKEN || AUTH_ROLE !== "admin") return;
+    var s = sesionLeer();
+    if (s && s.role === "admin" && s.token === AUTH_TOKEN) canal.postMessage({ t: "doy", id: e.data.id, sesion: s });
+  };
+})();
+function moduloSoloPedirSesion() {
+  return new Promise(function (ok) {
+    if (typeof BroadcastChannel !== "function") { ok(null); return; }
+    var canal = new BroadcastChannel(MODULO_SESION_CANAL), id = Math.random().toString(36).slice(2), listo = false;
+    function fin(s) { if (listo) return; listo = true; canal.close(); ok(s); }
+    canal.onmessage = function (e) {
+      if (e.data && e.data.t === "doy" && e.data.id === id && e.data.sesion && e.data.sesion.token) fin(e.data.sesion);
+    };
+    canal.postMessage({ t: "pido", id: id });
+    setTimeout(function () { fin(null); }, 1500);
+  });
+}
+
 // En la pantalla de ingreso, avisar a qué módulo se entra.
 (function () {
   function rotular() {
