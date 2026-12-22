@@ -268,13 +268,13 @@ function renderHorariosConsultorios() {
 }
 
 // ── Guardado propio y link para las secretarias (22/12/2026) ─────────
-// Con HC_ENDPOINT cargado, los horarios se guardan en su propio Apps Script
-// (tools/apps-script/horarios-link.gs) y no en el sync general: así el link de
+// Con HC_ENDPOINT cargado, los horarios se guardan en su propia función de Supabase
+// (tools/supabase/horarios/) y no en el sync general: así el link de
 // las secretarias abre SOLO esto. Vacío = todo como antes (syncPush/syncPull).
 // Lo que está en el servidor manda siempre, aunque cambie HC_BASE_VER.
 // Cada guardado dice sobre qué versión (rev) se hizo: si otra persona guardó en
 // el medio, el servidor lo rechaza y se muestra lo último en vez de pisarlo.
-var HC_ENDPOINT = "";
+var HC_ENDPOINT = "https://hzsozwckewhmkfzsorsd.supabase.co/functions/v1/horarios";
 var _hcClave = "";          // clave del link; vacía en el panel
 var _hcRev = null;          // versión del servidor que se está viendo
 var _hcInfo = null;         // {act, por} del último cambio
@@ -284,7 +284,7 @@ var _hcCompartir = false, _hcLinkK = null, _hcLinkMsg = "";
 function hcPedir(accion, extra) {
   var c = Object.assign({ accion: accion }, extra || {});
   if (_hcClave) c.k = _hcClave; else c.token = (typeof AUTH_TOKEN !== "undefined" && AUTH_TOKEN) || "";
-  // Sin headers: text/plain no dispara preflight, que Apps Script no contesta.
+  // Sin headers: text/plain no dispara preflight.
   return fetch(HC_ENDPOINT, { method: "POST", body: JSON.stringify(c), signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined }).then(function (r) { return r.json(); });
 }
 function hcDatos() {
