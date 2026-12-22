@@ -10,7 +10,7 @@
 // Base corregida el 22/12/2026 con la planilla "HORARIOS CEOT" (tabla de
 // arriba). HC_BASE_VER: si lo guardado es de una base anterior, se reemplaza
 // por esta (pedido de Marcelo: "corregí todo vos").
-var HC_BASE_VER = "2026-12-22b";
+var HC_BASE_VER = "2026-12-22c"; // c: León lunes 8 a 10:30
 var HC_HORARIOS = [
   "BRUNI|L 8-14 J;X 8-12 C;V 8-13 C",
   "CORELICH|L 14:30-18:30 C;M 9-11 J;X 8-12 C;V 9-13:20 J",
@@ -23,7 +23,7 @@ var HC_HORARIOS = [
   "DE LA COLINA|L 14-18 C;X 8-12 J;V 8:15-12 J",
   "SOULÉ|M 13:30-17:30 C;X 12:45-14:45 C;J 13:30-17 C;V 17-19 C",
   "PERLASCO|L 9-12:20 C;X 15-19 C;J 9-12 J;J 14-17 C",
-  "LEON|L 8-12 J;M 16:30-19:30 C;J 8-12 C;V 14-17 C",
+  "LEON|L 8-10:30 J;M 16:30-19:30 C;J 8-12 C;V 14-17 C",
   "GARMENDIA|L 8-12 J;M 8-14 J;X 13:30-15:30 J;J 8-13 C",
   "GERLING|M 9-12 J;J 9-12 J"
 ];
