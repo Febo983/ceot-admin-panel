@@ -138,6 +138,8 @@ var ADM_HOME_MODULOS = [
   // 21/12/2026: estado de cada cirugía según el color de la planilla de
   // quirófano + pendientes (js/control-cx.js).
   { key:"ctrlcx",           ico:"list-checks",     lbl:"Control de cirugías", cat:"clinica", fn:"renderControlCx()" },
+  // 22/12/2026: grilla semanal de consultorios por sede (js/horarios-consultorios.js).
+  { key:"horarios",         ico:"clock",           lbl:"Horarios de consultorios", cat:"clinica", fn:"renderHorariosConsultorios()" },
   { key:"estadisticas",     ico:"line-chart",      lbl:"Estadísticas CEOT", cat:"clinica", fn:"renderEstadisticasCeot()" },
   { key:"buzon",            ico:"mail",            lbl:"Buzón",         cat:"clinica", fn:"renderBuzon()" },
   { key:"notas",            ico:"notebook-pen",    lbl:"Mis notas",     cat:"mes", fn:"renderNotas()" },
@@ -1911,7 +1913,7 @@ var ADM_PANTALLA_KEY = "ceot_adm_pantalla";
 var ADM_PANTALLA_FNS = [
   "renderAdminPanelPage", "renderAguinaldo", "renderAporteCeot", "renderBuzon", "renderCoberturas", "renderConciliacion",
   "renderControlCx", "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
-  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderLicencias", "renderNotas",
+  "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderHorariosConsultorios", "renderLicencias", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderGastoEquipoAnual", "renderProtocolosNun", "renderRetiroEfectivo",
   "renderSeguimientoCobro", "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
