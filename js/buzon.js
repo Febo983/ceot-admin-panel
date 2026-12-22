@@ -770,7 +770,6 @@ async function renderBuzon(forzar) {
   if (forzar === undefined) buzonSolo = "";   // entrar desde el mosaico = módulo completo; los links directos y los botones internos pasan true
   if (typeof cerrarAdmSidenav === "function") cerrarAdmSidenav();
   if (typeof admDesactivarSidebar === "function") admDesactivarSidebar();
-  document.getElementById("adminView").setAttribute("data-modulo", "Buzón");
   var cont = document.getElementById("adm-content");
   if (!cont) return;
   if (!buzonDatos || forzar === true) {
@@ -925,7 +924,7 @@ function buzonModoSolo(on) {
     st.textContent = "body.buzon-kiosk #adminView .adm-header > div:last-child > *:not(#adminLogoutBtn){display:none!important}"
       + "body.buzon-kiosk .adm-sidenav,body.buzon-kiosk .adm-sidenav-overlay,body.buzon-kiosk .adm-tabs,body.buzon-kiosk .adm-footer,"
       + "body.buzon-kiosk #voiceFab,body.buzon-kiosk #voiceHandsFreeBtn,body.buzon-kiosk #voiceStatus,body.buzon-kiosk #endpointStatusBanner,"
-      + "body.buzon-kiosk #admHomeBtn,body.buzon-kiosk #admExportBtn,body.buzon-kiosk #admAparteBtn,body.buzon-kiosk #admHamburgerBtn{display:none!important}"
+      + "body.buzon-kiosk #admHomeBtn,body.buzon-kiosk #admAparteBtn,body.buzon-kiosk #admHamburgerBtn{display:none!important}"
       + "body.buzon-kiosk .adm-layout{display:block!important}";
     document.head.appendChild(st);
   }
