@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-22-planta-velador-caminan",
+  "version": "2026-12-22-panel-con-vida",
   "generado": "2026-12-22",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10792
+      "lineas": 10829
     },
     {
       "ruta": "js/datos.js",
@@ -587,8 +587,8 @@
     },
     {
       "ruta": "js/movimiento.js",
-      "rol": "Movimiento del admin: los importes de las tarjetas (.num-cuenta, .adm-kpi-val, .deb-stat-val) cuentan desde cero al aparecer. La planta y el velador que caminan y la respuesta al tocar son CSS en index.html.",
-      "lineas": 60
+      "rol": "Movimiento del admin: escena del piso del Inicio en boceto (planta que crece con el checklist, velador que se prende de noche, gatito, se saludan y reaccionan al tocarlos, disfraces navideños y fuegos de Año Nuevo), festejo y racha al quedar al día (ceot_racha_al_dia), números que cuentan, tarjetas que entran, barras que se llenan y sonidos (botón 🔊, ceot_sonidos).",
+      "lineas": 425
     }
   ],
   "backends": [
