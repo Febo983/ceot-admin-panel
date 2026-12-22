@@ -937,6 +937,8 @@ function renderAdmHome() {
   if (hb) hb.style.display = "none";
   var ex = document.getElementById("admExportBtn");
   if (ex) ex.style.display = "none";
+  var ap = document.getElementById("admAparteBtn");
+  if (ap) ap.style.display = "none";
   var sn = document.getElementById("admSidenav");
   if (sn) sn.style.display = "none";
   var hbg = document.getElementById("admHamburgerBtn");
@@ -1917,6 +1919,7 @@ var ADM_PANTALLA_FNS = [
   "renderControlCx", "renderConvenios", "renderCpsm", "renderCxProgramadas", "renderDebitos", "renderEstadisticasCeot",
   "renderFacturas", "renderGastosCasa", "renderGastosPagos", "renderHorariosConsultorios", "renderLicencias", "renderNotas",
   "renderPendientes", "renderPremios", "renderPresentacion", "renderGastoEquipoAnual", "renderProtocolosNun", "renderRetiroEfectivo",
+  "renderChecklist", "renderFondoIibb",
   "renderSeguimientoCobro", "renderSeguimientoRedsom", "renderSueldoB", "renderTotalCeot", "abrirSdVista", "abrirSueldoDirectorMesActual"
 ];
 var _admPantallaInstalada = false;
