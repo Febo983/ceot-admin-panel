@@ -1862,6 +1862,12 @@ tr:hover .tf-add { opacity:1; }
 @media (prefers-reduced-motion: reduce) { .adm-header #adminRefreshBtn.hay-version { animation:none; } }
 @media (max-width: 600px) { .adm-header #btnImportar, .adm-header #adminRefreshBtn { font-size:.78rem; padding:6px 11px; } }
 .adm-header #adminLogoutBtn:hover { background:#f48cb6; }
+/* Un solo módulo (?modulo=…, js/modulo-solo.js): sin lo que lleva al resto del panel.
+   La tira de meses queda solo en Liquidaciones, que la necesita para cambiar de mes. */
+body.modulo-solo #btnImportar, body.modulo-solo #btnChecklist, body.modulo-solo #admHamburgerBtn, body.modulo-solo #admAparteBtn,
+body.modulo-solo .adm-sidenav, body.modulo-solo .adm-sidenav-overlay,
+body.modulo-solo #voiceFab, body.modulo-solo #voiceHandsFreeBtn, body.modulo-solo #voiceStatus,
+body.modulo-solo:not([data-modulo-solo="liquidaciones"]) .adm-tabs { display:none !important; }
 /* ═══════════════════════════════════════════
    MÓDULOS POR DENTRO — mismo lenguaje que el Inicio y la barra de arriba:
    letra redondeada, bordes navy gruesos, sombra dura y rosa para lo activo.
@@ -2808,6 +2814,7 @@ html[data-theme="boceto"] #portalView th[style*="background:#fbf8f0"], html[data
       <button class="adm-hamburger" id="admHamburgerBtn" onclick="toggleAdmSidenav()" title="Menú">☰</button>
       <button class="btn-logout" id="admHomeBtn" onclick="renderAdmHome()" style="display:none">← Inicio</button>
       <button class="btn-logout" id="admExportBtn" onclick="exportarModulo()" title="Bajar este módulo como una página suelta, tal como se ve ahora" style="display:none">⬇ Exportar</button>
+      <button class="btn-logout" id="admAparteBtn" onclick="moduloSoloAparte()" title="Abrir este módulo solo, en otra pestaña con su propio link (con los datos reales)" style="display:none">↗ Abrir aparte</button>
       <button class="btn-importar" id="btnImportar" onclick="abrirImportModal()"><i data-lucide="upload" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px" stroke-width="2"></i>Importar</button>
       <button id="btnChecklist" onclick="renderChecklist()" style="border:none;background:none;padding:0;font-family:inherit;cursor:pointer">
         <span id="checklistBtnInner" style="display:flex;align-items:center;gap:7px"></span>
@@ -3003,54 +3010,55 @@ html[data-theme="boceto"] #portalView th[style*="background:#fbf8f0"], html[data
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/portal-render.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/backup.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/admin-home.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gastos-pagos.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gastos-obra.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/coberturas.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/convenios-datos.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/convenios.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/cirugias.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/control-cx.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/horarios-consultorios.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/presentacion.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/sueldo-b.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/aguinaldo.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/retiro-efectivo.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/fondo-laparoscopico.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gasto-equipo-anual.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gasto-equipo-anual-viz.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/encuestas-tv.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/importador-pasos.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/retencion-reporte.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/fondo-iibb.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/dla.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/redsom.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/seguimiento-cobro.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/conciliacion.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/nun-data.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/accesos-debitos.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/protocolos-nun-motor.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/protocolos-nun.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/tareas-hoy.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/estadisticas.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/estadisticas-export.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/estadisticas-general-pdf.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/buzon.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/gastos-casa.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/notas.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/exportar-modulo.js?v=2026-12-22-exportar-modulo"></script>
-<script src="js/movimiento.js?v=2026-12-22-exportar-modulo"></script>
+<script src="js/datos.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/portal-render.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/backup.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/admin-home.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gastos-pagos.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gastos-obra.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/coberturas.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/convenios-datos.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/convenios.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/cirugias.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/control-cx.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/horarios-consultorios.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/presentacion.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/sueldo-b.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/aguinaldo.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/retiro-efectivo.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/fondo-laparoscopico.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gasto-equipo-anual.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gasto-equipo-anual-viz.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/encuestas-tv.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/importador-pasos.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/retencion-reporte.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/fondo-iibb.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/dla.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/redsom.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/seguimiento-cobro.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/conciliacion.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/nun-data.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/accesos-debitos.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/protocolos-nun-motor.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/protocolos-nun.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/tareas-hoy.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/estadisticas.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/estadisticas-export.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/estadisticas-general-pdf.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/buzon.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/gastos-casa.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/notas.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/exportar-modulo.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/modulo-solo.js?v=2026-12-22-modulo-con-link"></script>
+<script src="js/movimiento.js?v=2026-12-22-modulo-con-link"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -3888,6 +3896,7 @@ function admDesactivarSidebar() {
   if (hb) hb.style.display = "inline-block";
   var ex = document.getElementById("admExportBtn");
   if (ex) ex.style.display = "inline-block";
+  if (typeof moduloSoloBotonPintar === "function") moduloSoloBotonPintar();
   document.getElementById("adminView").removeAttribute("data-modulo");
   var sn = document.getElementById("admSidenav");
   if (sn) sn.style.display = "none";
@@ -4301,16 +4310,18 @@ async function entrarConSesion(resp, esRestauracion) {
     planRealIniciar();
     gastoEquipoCargar();
     renderSidenavLinks();
+    // Link de un solo módulo (?modulo=…): a partir de acá renderAdmHome abre ese módulo.
+    var soloModulo = typeof moduloSoloIniciar === "function" && moduloSoloIniciar();
     renderAdmHome();
     checklistActualizarBadge();
-    if (typeof buzonIrADesdeUrl === "function") buzonIrADesdeUrl();   // links directos ?ir=siniestros
+    if (!soloModulo && typeof buzonIrADesdeUrl === "function") buzonIrADesdeUrl();   // links directos ?ir=siniestros
     // Tras un F5, volver al módulo donde estaba (js/admin-home.js). Un link
     // directo (?ir=… o #…) manda sobre lo recordado.
     if (typeof admPantallaInstalar === "function") {
       admPantallaInstalar();
       var hayLink = false;
       try { hayLink = !!(new URLSearchParams(location.search).get("ir") || location.hash); } catch (e) {}
-      if (esRestauracion && !hayLink) admPantallaRestaurar();
+      if (esRestauracion && !hayLink && !soloModulo) admPantallaRestaurar();
     }
     document.getElementById("usernameInput").value = "";
     document.getElementById("passwordInput").value = "";
@@ -4515,12 +4526,12 @@ document.getElementById("adminRefreshBtn").addEventListener("click", async funct
     var ver = rv.ok ? (await rv.text()).trim() : "";
     if (ver && window.CEOT_BUILD && ver !== window.CEOT_BUILD) {
       btn.textContent = "⬆ Cargando versión nueva…";
-      window.location.href = location.pathname + "?v=" + Date.now();
+      window.location.href = moduloSoloUrlRecarga();
       return;
     }
   } catch (e) {}
   await Promise.all([cargarGastosARemoto(), cargarLiquidacionRemota(), cargarAportePctRemoto(), cargarAporteCerradosRemoto(), cargarNominaRemota()]);
-  renderAdminPanel(adminPeriodoAct);
+  if (moduloSoloActual()) moduloSoloAbrir(); else renderAdminPanelPage(adminPeriodoAct);
   btn.disabled = false; btn.textContent = "↻ Actualizar";
 });
 document.getElementById("usernameInput").addEventListener("keypress", function(e){ if(e.key==="Enter") handleLogin(); });
@@ -10807,7 +10818,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-22-exportar-modulo';
+  var CURRENT_BUILD = '2026-12-22-modulo-con-link';
   window.CEOT_BUILD = CURRENT_BUILD;
   function mostrarBannerActualizacion() {
     var rb = document.getElementById('adminRefreshBtn');
@@ -10825,7 +10836,7 @@ async function restaurarAporteCeotPct() {
       + 'font-size:14px;">Actualizar ahora</button>';
     document.body.appendChild(b);
     document.getElementById('updBtn').onclick = function () {
-      window.location.href = location.pathname + '?v=' + Date.now();
+      window.location.href = typeof moduloSoloUrlRecarga === 'function' ? moduloSoloUrlRecarga() : location.pathname + '?v=' + Date.now();
     };
   }
   function chequearVersion() {
