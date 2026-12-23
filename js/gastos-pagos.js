@@ -485,9 +485,10 @@ function gpsRepintar() { if (document.getElementById("gpBody") && GP_DATA) gpRen
 // Lo que todavía no está cargado se estima con el último valor conocido y
 // queda avisado en "faltan": el total solo es "completo" si no falta nada.
 // Si hay un total puesto a mano (sec.divMonto), ese manda.
-// Devuelve { partes:[{k,lbl,val,estim}], suma, manual, total, faltan, completo,
-// aguinaldo } o null si el mes no existe.
-function gpEsMesAguinaldo(id) { var i = periodoInfo(id); return !!i && (i.idx === 0 || i.idx === 6); }
+// El aguinaldo NO entra: se paga aparte y se les descuenta aparte a los
+// profesionales (Marcelo, 23/12/2026).
+// Devuelve { partes:[{k,lbl,val,estim}], suma, manual, total, faltan, completo }
+// o null si el mes no existe.
 function gpTotalDividir(mes) {
   var d = GP_DATA && GP_DATA.porMes[mes];
   if (!d) return null;
@@ -498,9 +499,6 @@ function gpTotalDividir(mes) {
     for (var i = 0; i < lista.length; i++) { var v = leer(GP_DATA.porMes[lista[i]]); if (v != null) return v; }
     return null;
   };
-  // Enero y julio llevan aguinaldo: no sirven para estimar un mes común.
-  var comunes = previos.filter(function (m) { return !gpEsMesAguinaldo(m); });
-  var paraSueldos = comunes.length ? comunes : previos;
   var parte = function (k, lbl, val, estim) { partes.push({ k: k, lbl: lbl, val: val || 0, estim: !!estim }); };
 
   // Servicios, alquiler y honorarios
@@ -514,7 +512,7 @@ function gpTotalDividir(mes) {
   var emp = d.emp || [];
   if (emp.some(function (e) { return e.sa != null || e.sb != null; })) {
     var clave = function (n) { return gpLimpio(n).toLowerCase(); };
-    var base = paraSueldos.filter(function (m) { return (GP_DATA.porMes[m].emp || []).some(function (e) { return e.sa != null || e.sb != null; }); })[0];
+    var base = previos.filter(function (m) { return (GP_DATA.porMes[m].emp || []).some(function (e) { return e.sa != null || e.sb != null; }); })[0];
     var prevEmp = {};
     if (base) GP_DATA.porMes[base].emp.forEach(function (e) { prevEmp[clave(e.nombre)] = e; });
     var sum = 0, sinSueldo = 0;
@@ -530,13 +528,13 @@ function gpTotalDividir(mes) {
     if (sinSueldo) faltan.push("sueldo de " + sinSueldo + (sinSueldo === 1 ? " persona" : " personas"));
   } else {
     var st = totSec(d);
-    parte("sueldos", "Sueldos empleados (A + B)", st != null ? st : ultimo(totSec, paraSueldos), st == null);
+    parte("sueldos", "Sueldos empleados (A + B)", st != null ? st : ultimo(totSec, previos), st == null);
     if (st == null) faltan.push("sueldos");
   }
 
   [["cargas", "Cargas sociales"], ["sindicatos", "Sindicatos"], ["cajaChica", "Fondo caja chica"]].forEach(function (c) {
     var v = sc[c[0]];
-    parte(c[0], c[1], v != null ? v : ultimo(function (x) { return (x.sec || {})[c[0]]; }, c[0] === "cajaChica" ? previos : paraSueldos), v == null);
+    parte(c[0], c[1], v != null ? v : ultimo(function (x) { return (x.sec || {})[c[0]]; }, previos), v == null);
     if (v == null) faltan.push(c[1].toLowerCase());
   });
   if (sc.extra) parte("extra", "Otros gastos del mes", sc.extra, false);
@@ -546,8 +544,7 @@ function gpTotalDividir(mes) {
   var manual = sc.divMonto != null ? Math.round(sc.divMonto) : null;
   return {
     partes: partes, suma: suma, manual: manual, total: manual != null ? manual : suma, faltan: faltan,
-    completo: manual != null || !faltan.length,
-    aguinaldo: manual == null && gpEsMesAguinaldo(mes) && partes[1].estim
+    completo: manual != null || !faltan.length
   };
 }
 
@@ -861,7 +858,7 @@ function gpTotalDividirHtml(mes) {
     fila('Por profesional', ap + fmt(Math.round(t.total / 13))) +
     '<div style="font-weight:400;font-size:.7rem;color:rgba(32,36,31,.6);margin-top:4px">' +
       (t.manual != null ? (t.manual !== t.suma ? 'La suma automática da ' + (t.faltan.length ? '≈ ' : '') + fmt(t.suma) + '. Borrá el importe a mano para usarla.' : '')
-        : (t.faltan.length ? '≈ estimado: falta cargar ' + gpEsc(t.faltan.join(', ')) + ' (se usó el último valor conocido).' + (t.aguinaldo ? ' <b>No incluye el aguinaldo.</b>' : '')
+        : (t.faltan.length ? '≈ estimado: falta cargar ' + gpEsc(t.faltan.join(', ')) + ' (se usó el último valor conocido).'
           : '✓ Todo cargado. Pasa solo a la pantalla «Gastos A».')) + '</div></div>';
 }
 function gpRender(mes) {
@@ -1021,7 +1018,7 @@ function gpRender(mes) {
   };
   h += '<div style="margin-top:18px"><div class="adm-sec-title" style="font-size:.8rem">Totales del mes</div><div class="gp-card">' +
     lin('Servicios · alquiler · honorarios', d.total) +
-    lin('Sueldos empleados' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + ' + B ' + fmt(sc.sueldoB || 0) + ')' : ''), sueldoTot) +
+    lin('Sueldos empleados, sin aguinaldo' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + ' + B ' + fmt(sc.sueldoB || 0) + ')' : ''), sueldoTot) +
     linEd('Cargas sociales', 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
     linEd('Otros gastos del mes (arreglos, etc.)', 'extra') +
     gpTotalDividirHtml(mes) + linEd('Corregir el total a mano (opcional)', 'divMonto') +
