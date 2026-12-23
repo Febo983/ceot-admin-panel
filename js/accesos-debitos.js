@@ -37,10 +37,14 @@ var ACCESOS_DATA = [
   { id:41, cat:"sistema", title:"Diagrama de Arquitectura",  desc:"Cómo se conectan el panel admin y el portal profesional",  url:"https://febo983.github.io/ceot-admin-panel/architecture.html" },
   { id:37, cat:"clinica", title:"Normas Convenios OOSS",    desc:"Autorizaciones, coseguros, manuales de prestador y contactos por obra social", url:"https://febo983.github.io/ceot-normas-convenios/" },
   { id:40, cat:"clinica", title:"Conector de Nomencladores", desc:"Código Nacional (NN) ↔ Código NUN, según la facturación real (191 pares)", url:"https://claude.ai/code/artifact/59653f06-122f-453e-ba9b-098ba2cc0759" },
+  // ids 101+: Marcelo ya puede tener un acceso propio guardado con el 42 (accNextId = máximo + 1);
+  // si se repitiera el id, accCargarCustom tomaría estos por ya guardados y no aparecerían.
+  { id:101, cat:"clinica", title:"Buscador NUN por voz",     desc:"Nomenclador Único Nacional (NUN 6ª edición), Ortopedia y Traumatología: buscar hablando o escribiendo", url:"https://febo983.github.io/nun-buscador-voz/" },
+  { id:102, cat:"clinica", title:"Nomenclador Nacional",     desc:"Nomenclador Nacional de Ortopedia y Traumatología: buscador por voz", url:"https://febo983.github.io/nomenclador-nacional/" },
   // ── Otros
 ];
 
-var accNextId = 42;
+var accNextId = 103;
 var accFilterActual = "Todos";
 var accEditLinkMode = false;
 
@@ -116,7 +120,7 @@ function accSidenavEditar(id) {
 // igual que ya se hacía con el "fn". Un acceso que no figure acá (los que
 // Marcelo agrega a mano, id >= 34) conserva el suyo; si es uno de los viejos,
 // cae por nombre; y si no se reconoce, va a Sistema en vez de desaparecer.
-var ACC_CAT_POR_ID = {"1":"casa", "3":"casa", "4":"casa", "6":"clinica", "8":"mes", "9":"mes", "10":"clinica", "12":"clinica", "15":"clinica", "16":"clinica", "19":"clinica", "24":"clinica", "25":"clinica", "27":"gente", "28":"sistema", "29":"sistema", "30":"gente", "31":"gente", "32":"mes", "33":"casa", "35":"casa", "37":"clinica", "38":"sistema", "39":"clinica", "40":"clinica", "41":"sistema"};
+var ACC_CAT_POR_ID = {"1":"casa", "3":"casa", "4":"casa", "6":"clinica", "8":"mes", "9":"mes", "10":"clinica", "12":"clinica", "15":"clinica", "16":"clinica", "19":"clinica", "24":"clinica", "25":"clinica", "27":"gente", "28":"sistema", "29":"sistema", "30":"gente", "31":"gente", "32":"mes", "33":"casa", "35":"casa", "37":"clinica", "38":"sistema", "39":"clinica", "40":"clinica", "41":"sistema", "101":"clinica", "102":"clinica"};
 var ACC_CAT_LEGACY = { "Finanzas":"casa", "Clínica":"clinica", "Admin":"sistema", "Otros":"sistema" };
 function accCatNormalizar(a) {
   if (ACC_CAT_POR_ID[a.id]) return ACC_CAT_POR_ID[a.id];
