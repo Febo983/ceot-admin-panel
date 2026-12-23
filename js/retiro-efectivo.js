@@ -10,7 +10,9 @@
 //   + Sueldo B de cada persona (del bloque; si todavía no está cargado, se
 //     estima con la planilla de horarios igual que Aguinaldo: horas × tarifa
 //     + facturación o mensualidad).
-//   + Aguinaldo B (en junio y diciembre, del módulo Aguinaldo).
+//   + Aguinaldo B (en junio y diciembre, del módulo Aguinaldo), salvo que ya
+//     esté pagado: en diciembre se da por pagado (vence el 18, antes de este
+//     retiro — Marcelo, 23/12/2026) y se puede cambiar con el tilde.
 //   + Servicios con método "Efectivo" y "Pago fácil" del bloque (si falta el
 //     importe, el último conocido del mismo rubro, marcado como estimado).
 //   + Fondo caja chica (del bloque o el último conocido).
@@ -63,10 +65,27 @@ function retSyncIniciar() {
       return;
     }
     retData = null;
-    if (document.getElementById("retRoot")) renderRetiroEfectivo(retYmActual);
+    retRepintar();
   }, function () {
     if (localStorage.getItem(RET_KEY)) syncPush(RET_KEY);
   });
+}
+
+// Repinta el efectivo donde se esté viendo (acá, Gastos mensuales o Gastos A).
+function retRepintar() {
+  if (document.getElementById("retRoot")) renderRetiroEfectivo(retYmActual);
+  if (typeof gpsRepintar === "function") gpsRepintar();
+  if (typeof gastosATraerTotal === "function") gastosATraerTotal();
+}
+function retAguPagado(ym) {
+  var p = (retLoad().aguPagado || {})[ym];
+  return p != null ? p : ym.slice(5) === "12";
+}
+function retSetAguPagado(ym, v) {
+  var d = retLoad();
+  (d.aguPagado = d.aguPagado || {})[ym] = !!v;
+  retSave();
+  retRepintar();
 }
 
 /* ---------- DATOS DE LA PLANILLA ---------- */
@@ -106,22 +125,11 @@ function retSueldosB(cubre, trab) {
     b.emp.forEach(function (e) { if (e.sb > 0) filas.push({ nombre: gpLimpio(e.nombre), monto: e.sb, fuente: "planilla" }); });
     return { filas: filas, estimado: false };
   }
-  // Estimado con horarios: quién cobra B hoy = último bloque con B.
-  aguHorasAsegurar(trab);
-  var ult = aguUltimoBloque(premYmPrev(cubre));
-  var activos = {}, keys = [];
-  (ult ? aguBloque(ult) || [] : []).forEach(function (x) {
-    keys.push(aguKey(x.nombre));
-    if (x.sb > 0) activos[aguKey(x.nombre)] = true;
-  });
-  var nombres = {};
-  (ult ? aguBloque(ult) || [] : []).forEach(function (x) { nombres[aguKey(x.nombre)] = x.nombre; });
-  (typeof SB_PERSONAL !== "undefined" ? SB_PERSONAL : []).forEach(function (sp) {
-    var k = aguSbKey(sp, keys);
-    var e = aguEstimar(sp, trab, !!activos[k]);
-    if (e.monto) filas.push({ nombre: nombres[k] || aguSbNombre(sp), monto: e.monto, fuente: "horarios", horas: e.horas });
-  });
-  return { filas: filas, estimado: true, cargando: !aguHoras.hasOwnProperty(trab), fallo: aguHoras.hasOwnProperty(trab) && !aguHoras[trab] };
+  // Estimado con horarios: el mismo cálculo que el total de Gastos A, para que
+  // las dos pantallas den siempre el mismo Sueldo B.
+  var r = gpSueldoBEst(premYmId(cubre));
+  r.filas.forEach(function (f) { filas.push({ nombre: f.nombre, monto: f.monto, fuente: "horarios", horas: f.horas }); });
+  return { filas: filas, estimado: true, cargando: r.cargando, fallo: r.fallo };
 }
 
 /* ---------- DÉBITOS AUTOMÁTICOS DESDE EL RESUMEN DEL BBVA ---------- */
@@ -248,11 +256,14 @@ function retCalc(ym) {
     c[g].push(it);
   });
   c.sb = retSueldosB(cubre, ym);
-  c.caja = retCajaChica(cubre);
+  c.caja = retCajaChica(cubre) || { monto: GP_CAJA_CHICA_EST, ym: cubre };
   // Aguinaldo B: el retiro de fin de junio / diciembre lo incluye.
   var mm = ym.slice(5);
   c.agu = null;
-  if ((mm === "06" || mm === "12") && typeof aguCalc === "function") {
+  c.aguMes = mm === "06" || mm === "12";
+  c.aguPagado = c.aguMes && retAguPagado(ym);
+  if (c.aguMes && !c.aguPagado && typeof aguCalc === "function") {
+    if (typeof aguGpAsegurar === "function") aguGpAsegurar();
     var a = aguCalc(ym);
     c.agu = { monto: a.totAguB, n: a.filas.filter(function (r) { return r.aguB > 0; }).length,
       estimado: a.meses.some(function (x) { return !x.cargado; }) };
@@ -274,6 +285,31 @@ function retCalc(ym) {
   c.incompletos = [];
   [premYmPrev(ym), ym, cubre].forEach(function (x) { retIncompletos(x, c.incompletos); });
   return c;
+}
+
+/* ---------- RESUMEN PARA GASTOS MENSUALES Y GASTOS A ---------- */
+// Cuánto efectivo hace falta para pagar el bloque "mes" (id del panel). Es el
+// mismo número de esta pantalla: ya está DENTRO del total a dividir, no se
+// suma aparte (Marcelo, 23/12/2026).
+function retAguTilde(c) {
+  return !c.aguMes ? '' : '<label style="display:block;margin-top:4px;cursor:pointer"><input type="checkbox"' + (c.aguPagado ? ' checked' : '') + ' onchange="retSetAguPagado(\'' + c.ym + '\',this.checked)"> El aguinaldo B ya está pagado (no se suma al retiro)</label>';
+}
+function retResumenHtml(mes) {
+  if (!GP_DATA || !GP_DATA.porMes[mes]) return "";
+  retSyncIniciar();
+  var c = retCalc(premYmPrev(gpMesYm(mes))), reg = retLoad().porMes[c.ym];
+  var est = c.estimados || c.sb.estimado || (c.agu && c.agu.estimado);
+  var fila = function (l, v, menos) { return '<div style="display:flex;justify-content:space-between;gap:10px"><span>' + l + '</span><span style="white-space:nowrap">' + (menos ? '− ' : '') + fmt(Math.round(v)) + '</span></div>'; };
+  return '<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(22,163,74,.08);color:#1f3a2e;font-size:.72rem">' +
+    '<div style="display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:.82rem"><span>💵 Efectivo que necesitás para ' + periodoNombre(mes) + '</span><span style="white-space:nowrap">' + (est ? '≈ ' : '') + fmt(c.redondeado) + '</span></div>' +
+    '<div style="opacity:.7;margin:2px 0 6px">Se retira a fin de ' + premYmNombre(c.ym) + '. Ya está incluido en el total a dividir' + (c.agu ? ' (menos el aguinaldo)' : '') + ': no se suma aparte.</div>' +
+    fila('Sueldo B', c.tot.sueldoB) + (c.agu ? fila('Aguinaldo B', c.tot.agu) : '') +
+    fila('Gastos en efectivo (' + c.efectivo.length + ')', c.tot.efectivo) + fila('Gastos por Pago fácil (' + c.pagofacil.length + ')', c.tot.pagofacil) +
+    fila('Caja chica', c.tot.caja) + (c.tot.recibido ? fila('Efectivo que dejaron médicos', c.tot.recibido, true) : '') +
+    (c.sb.cargando ? '<div style="color:#8a5a00">⏳ Leyendo la planilla de horarios…</div>' : c.sb.fallo ? '<div style="color:#8a5a00">⚠ No se pudo leer la planilla de horarios: falta sumar el Sueldo B.</div>' : '') +
+    retAguTilde(c) +
+    '<div style="margin-top:4px">' + (reg ? '✓ Retiro registrado: <b>' + fmt(reg.monto) + '</b> el ' + premEsc(reg.fecha) + ' · ' : '') +
+    '<a href="javascript:void(0)" onclick="renderRetiroEfectivo(\'' + c.ym + '\')" style="color:#1f3a2e;font-weight:700">Ver detalle y registrar el retiro →</a></div></div>';
 }
 
 /* ---------- RENDER ---------- */
@@ -342,6 +378,7 @@ function renderRetiroEfectivo(ym) {
     + '<tr><td style="padding:8px 4px;border-top:2px solid var(--co-ink,#20241f);font-weight:800">TOTAL A RETIRAR</td>'
     + '<td style="padding:8px 4px;border-top:2px solid var(--co-ink,#20241f);text-align:right;font-weight:800;font-size:1rem;color:#16a34a">' + fmt(c.redondeado) + '</td></tr>'
     + '</table>'
+    + (c.aguMes ? '<div style="font-size:.74rem">' + retAguTilde(c) + '</div>' : '')
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'
     +   '<button onclick="retRegistrar()" style="' + RET_BTN + ';background:#16a34a;color:#fff;border-color:#16a34a">' + (reg ? '✎ Cambiar retiro registrado' : '✓ Registrar retiro hecho') + '</button>'
     +   (reg ? '<button onclick="retCopiarFila()" style="' + RET_BTN + '">📋 Copiar fila para la planilla</button><button onclick="retBorrar()" style="' + RET_BTN + ';color:#b13a2c">Borrar registro</button>' : '')

@@ -98,6 +98,7 @@ function aguGpAsegurar() {
     }
     if (document.getElementById("aguRoot")) renderAguinaldo(aguSemActual);
     if (document.getElementById("retRoot") && typeof renderRetiroEfectivo === "function") renderRetiroEfectivo();
+    if (typeof gpHorasListas === "function") gpHorasListas();
   });
 }
 function aguBloque(ym) {
