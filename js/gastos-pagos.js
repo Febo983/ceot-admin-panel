@@ -518,7 +518,7 @@ function gpSueldoBEst(mes) {
   if (!aguHoras.hasOwnProperty(trab)) return { filas: [], total: 0, cargando: true, fallo: false };
   if (!aguHoras[trab]) return { filas: [], total: 0, cargando: false, fallo: true };
   var nombres = {}, activos = {};
-  (GP_DATA.porMes[mes].emp || []).concat(gpEmpPrevios(mes, "sb")).forEach(function (e) {
+  ((GP_DATA.porMes[mes] || {}).emp || []).concat(gpEmpPrevios(mes, "sb")).forEach(function (e) {
     var k = aguKey(gpLimpio(e.nombre));
     if (!nombres[k]) nombres[k] = gpLimpio(e.nombre);
   });
@@ -567,7 +567,7 @@ function gpTotalDividir(mes) {
   // Servicios, alquiler y honorarios
   var sinImp = d.filas.filter(gpFalta), sinRef = sinImp.filter(function (f) { return f.ref == null; });
   var serv = d.filas.reduce(function (a, f) { return a + (f.importe != null ? f.importe : (gpFalta(f) ? (f.ref || 0) : 0)); }, 0);
-  parte("servicios", "Servicios, alquiler y honorarios", sinImp.length ? gpArriba(serv) : serv, sinImp.length,
+  parte("servicios", "Servicios y honorarios", sinImp.length ? gpArriba(serv) : serv, sinImp.length,
     sinImp.length ? "último importe, redondeado para arriba" + (sinRef.length ? "; sin ningún dato: " + sinRef.map(function (f) { return gpLimpio(f.rubro); }).join(", ") : "") : "");
 
   // Sueldo A
@@ -1084,7 +1084,7 @@ function gpRender(mes) {
   h += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:.72rem;color:rgba(32,36,31,.55);margin-top:8px">' +
     '<span>' + (puedeEditar ? '<button class="gp-btn" onclick="gpAgregarRubro(\'' + mes + '\')">＋ Agregar gasto</button> ' : '') +
       '<span style="margin-left:4px">Se guarda solo al salir de cada casillero.</span></span>' +
-    '<span><b>Total servicios, alquiler y honorarios ' + gpCap(mes) + ': ' + (d.total != null ? fmt(d.total) : '—') + '</b>' +
+    '<span><b>Total servicios y honorarios ' + gpCap(mes) + ': ' + (d.total != null ? fmt(d.total) : '—') + '</b>' +
       (d.totalPlanilla != null && d.total != null && Math.abs(d.totalPlanilla - d.total) >= 1 ? ' <span title="Total que figuraba en la planilla">(planilla: ' + fmt(d.totalPlanilla) + ')</span>' : '') + '</span></div>';
 
   // ── Totales del mes ──
@@ -1099,11 +1099,12 @@ function gpRender(mes) {
       '<input class="gp-in gp-num" id="gps_' + campo + '" inputmode="decimal" placeholder="— cargar" style="font-weight:700;width:140px" value="' + fmtN(sc[campo]) + '" onchange="gpSetSec(\'' + mes + '\',\'' + campo + '\',this)"></div>';
   };
   h += '<div style="margin-top:18px"><div class="adm-sec-title" style="font-size:.8rem">Totales del mes</div><div class="gp-card">' +
-    lin('Servicios · alquiler · honorarios', d.total) +
+    lin('Servicios · honorarios', d.total) +
     lin('Sueldos empleados, sin aguinaldo' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + (sc.sueldoB ? ' + B ' + fmt(sc.sueldoB) : ', B sin cargar') + ')' : ''), sueldoTot) +
     linEd('Cargas sociales', 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
     linEd('Otros gastos del mes (arreglos, etc.)', 'extra') +
     gpTotalDividirHtml(mes) + linEd('Corregir el total a mano (opcional)', 'divMonto') +
+    '<div id="gpEfectivo">' + (typeof retResumenHtml === "function" ? retResumenHtml(mes) : '') + '</div>' +
     '</div></div>';
 
   // ── Sueldos ──
@@ -1168,7 +1169,7 @@ function gpExcelEstudio() {
   if (!sel.length) { alert("No hay meses cargados en ese rango."); return; }
   var gastos = [["Mes", "Gasto", "Detalle / N° de cuenta", "Importe", "Método de pago", "Fecha de pago", "Comprobante", "Estado"]];
   var sueldos = [["Mes", "Empleado", "Sueldo A", "Sueldo B", "Total"]];
-  var resumen = [["Mes", "Gastos A (servicios, alquiler, honorarios)", "Sueldos A", "Sueldos B", "Cargas sociales", "Sindicatos", "Fondo caja chica", "Otros gastos", "Gastos sin importe"]];
+  var resumen = [["Mes", "Gastos A (servicios, honorarios)", "Sueldos A", "Sueldos B", "Cargas sociales", "Sindicatos", "Fondo caja chica", "Otros gastos", "Gastos sin importe"]];
   var faltan = 0;
   sel.forEach(function (m) {
     var d = GP_DATA.porMes[m], nom = gpCap(m), sc = d.sec || {};
