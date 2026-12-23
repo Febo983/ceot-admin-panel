@@ -479,76 +479,152 @@ function gpsPull(alTerminar) {
 function gpsRepintar() { if (document.getElementById("gpBody") && GP_DATA) gpRender(_gpMesAct); }
 
 // ── Total de Gastos A a dividir ÷ 13 (Marcelo, 23/12/2026) ───────────
-// Antes se sumaba a mano y se copiaba a la pantalla "Gastos A". Es:
-//   servicios/alquiler/honorarios + sueldos A y B + cargas sociales +
-//   sindicatos + fondo caja chica + otros gastos del mes (sec.extra).
-// Lo que todavía no está cargado se estima con el último valor conocido y
-// queda avisado en "faltan": el total solo es "completo" si no falta nada.
-// Si hay un total puesto a mano (sec.divMonto), ese manda.
-// Devuelve { partes:[{k,lbl,val,estim}], suma, manual, total, faltan, completo,
-// aguinaldo } o null si el mes no existe.
-function gpEsMesAguinaldo(id) { var i = periodoInfo(id); return !!i && (i.idx === 0 || i.idx === 6); }
+// Se descuenta de los cheques de un mes para pagar los gastos del mes
+// siguiente, así que se calcula ANTES de tener las facturas: lo que no está
+// cargado va estimado, siempre para arriba.
+//   servicios/alquiler/honorarios → último importe de cada uno, y el total
+//                                   redondeado a los $ 100.000 de arriba
+//   sueldos A     → de los recibos (js/recibos-sueldo.js). NO se estima: sin
+//                   ellos el total no pasa solo a "Gastos A"
+//   sueldo B      → horas de la planilla de horarios × tarifa + facturación
+//   cargas        → las del último mes, redondeadas a los $ 100.000 de arriba
+//   sindicatos    → $ 500.000 ("suelen sumar entre 400.000 y 500.000")
+//   caja chica    → la última cargada, o $ 600.000
+//   otros gastos  → sec.extra
+// Un total puesto a mano (sec.divMonto) manda sobre la suma. El aguinaldo NO
+// entra: se paga y se les descuenta aparte a los profesionales.
+var GP_SINDICATOS_EST = 500000;
+var GP_CAJA_CHICA_EST = 600000;
+var GP_REDONDEO_EST = 100000;
+function gpArriba(n) { return Math.ceil(Math.round(n) / GP_REDONDEO_EST) * GP_REDONDEO_EST; }
+function gpEmpClave(n) { return gpLimpio(n).toLowerCase(); }
+// Meses reales anteriores, del más nuevo al más viejo.
+function gpMesesPrevios(mes) {
+  return GP_DATA.meses.filter(function (m) { return gpMesOrden(m) < gpMesOrden(mes) && !GP_DATA.porMes[m].proyectado; })
+    .sort(function (a, b) { return gpMesOrden(b) - gpMesOrden(a); });
+}
+// Personas del último mes anterior con algún sueldo en el campo ("sa" / "sb").
+function gpEmpPrevios(mes, campo) {
+  var m = gpMesesPrevios(mes).filter(function (x) { return (GP_DATA.porMes[x].emp || []).some(function (e) { return e[campo] > 0; }); })[0];
+  return m ? GP_DATA.porMes[m].emp : [];
+}
+// Sueldo B que se paga en "mes" (lo trabajado el mes anterior) según la
+// planilla de horarios: { filas:[{nombre, monto, horas}], total, cargando, fallo }.
+// Mismo cálculo que Aguinaldo y Retiro de efectivo (aguEstimar).
+function gpSueldoBEst(mes) {
+  if (typeof aguHorasAsegurar !== "function" || typeof SB_PERSONAL === "undefined") return { filas: [], total: 0, cargando: false, fallo: true };
+  var trab = premYmPrev(gpMesYm(mes));
+  aguHorasAsegurar(trab);
+  if (!aguHoras.hasOwnProperty(trab)) return { filas: [], total: 0, cargando: true, fallo: false };
+  if (!aguHoras[trab]) return { filas: [], total: 0, cargando: false, fallo: true };
+  var nombres = {}, activos = {};
+  (GP_DATA.porMes[mes].emp || []).concat(gpEmpPrevios(mes, "sb")).forEach(function (e) {
+    var k = aguKey(gpLimpio(e.nombre));
+    if (!nombres[k]) nombres[k] = gpLimpio(e.nombre);
+  });
+  gpEmpPrevios(mes, "sb").forEach(function (e) { if (e.sb > 0) activos[aguKey(gpLimpio(e.nombre))] = true; });
+  var filas = [];
+  SB_PERSONAL.forEach(function (sp) {
+    var k = aguSbKey(sp, Object.keys(nombres)), e = aguEstimar(sp, trab, !!activos[k]);
+    if (e.monto) filas.push({ nombre: nombres[k] || aguSbNombre(sp), monto: e.monto, horas: e.horas });
+  });
+  return { filas: filas, total: filas.reduce(function (a, f) { return a + f.monto; }, 0), cargando: false, fallo: false };
+}
+// La llama aguHorasAsegurar cuando termina de leer la planilla de horarios.
+function gpHorasListas() {
+  gpsRepintar();
+  if (typeof gastosATraerTotal === "function") gastosATraerTotal();
+}
+// Pasa el Sueldo B calculado a la tabla de sueldos (0 a quien no tiene).
+function gpTraerSueldoB(mes) {
+  var r = gpSueldoBEst(mes);
+  if (r.cargando || r.fallo || !r.filas.length) { alert(r.cargando ? "Todavía se está leyendo la planilla de horarios. Probá en unos segundos." : "No se pudo calcular el Sueldo B con la planilla de horarios."); return; }
+  if ((GP_DATA.porMes[mes].emp || []).some(function (e) { return e.sb != null; }) &&
+      !confirm("Ya hay Sueldo B cargado en " + gpCap(mes) + ".\n\n¿Reemplazarlo por el de la planilla de horarios (" + fmt(r.total) + ")?")) return;
+  gpsEditar(mes, function (m) {
+    m.emp = m.emp || [];
+    var por = {};
+    r.filas.forEach(function (f) { por[gpEmpClave(f.nombre)] = f; });
+    m.emp.forEach(function (e) { var f = por[gpEmpClave(e.nombre)]; e.sb = f ? f.monto : 0; if (f) f.ya = true; });
+    r.filas.forEach(function (f) { if (!f.ya) m.emp.push({ nombre: f.nombre, sa: null, sb: f.monto }); });
+  });
+}
+
+// Devuelve { partes:[{k,lbl,val,estim,nota}], suma, manual, total, faltan,
+// estimado, listo } o null si el mes no existe. "faltan" = lo que impide que
+// el total pase solo; "estimado" = hay algún valor que no es definitivo.
 function gpTotalDividir(mes) {
   var d = GP_DATA && GP_DATA.porMes[mes];
   if (!d) return null;
   var sc = d.sec || {}, faltan = [], partes = [];
-  var previos = GP_DATA.meses.filter(function (m) { return gpMesOrden(m) < gpMesOrden(mes) && !GP_DATA.porMes[m].proyectado; })
-    .sort(function (a, b) { return gpMesOrden(b) - gpMesOrden(a); });
-  var ultimo = function (leer, lista) {
-    for (var i = 0; i < lista.length; i++) { var v = leer(GP_DATA.porMes[lista[i]]); if (v != null) return v; }
+  var previos = gpMesesPrevios(mes);
+  var ultimo = function (campo) {
+    for (var i = 0; i < previos.length; i++) { var v = (GP_DATA.porMes[previos[i]].sec || {})[campo]; if (v != null) return v; }
     return null;
   };
-  // Enero y julio llevan aguinaldo: no sirven para estimar un mes común.
-  var comunes = previos.filter(function (m) { return !gpEsMesAguinaldo(m); });
-  var paraSueldos = comunes.length ? comunes : previos;
-  var parte = function (k, lbl, val, estim) { partes.push({ k: k, lbl: lbl, val: val || 0, estim: !!estim }); };
+  var parte = function (k, lbl, val, estim, nota) { partes.push({ k: k, lbl: lbl, val: val || 0, estim: !!estim, nota: nota || "" }); };
 
   // Servicios, alquiler y honorarios
-  var sinImp = d.filas.filter(gpFalta);
-  parte("servicios", "Servicios, alquiler y honorarios",
-    d.filas.reduce(function (a, f) { return a + (f.importe != null ? f.importe : (gpFalta(f) ? (f.ref || 0) : 0)); }, 0), sinImp.length);
-  if (sinImp.length) faltan.push(sinImp.length + (sinImp.length === 1 ? " gasto" : " gastos"));
+  var sinImp = d.filas.filter(gpFalta), sinRef = sinImp.filter(function (f) { return f.ref == null; });
+  var serv = d.filas.reduce(function (a, f) { return a + (f.importe != null ? f.importe : (gpFalta(f) ? (f.ref || 0) : 0)); }, 0);
+  parte("servicios", "Servicios, alquiler y honorarios", sinImp.length ? gpArriba(serv) : serv, sinImp.length,
+    sinImp.length ? "último importe, redondeado para arriba" + (sinRef.length ? "; sin ningún dato: " + sinRef.map(function (f) { return gpLimpio(f.rubro); }).join(", ") : "") : "");
 
-  // Sueldos: por persona, falta el A o el B que tenía el último mes.
-  var totSec = function (x) { var s = x.sec || {}; return s.sueldoTot != null ? s.sueldoTot : ((s.sueldoA != null || s.sueldoB != null) ? (s.sueldoA || 0) + (s.sueldoB || 0) : null); };
-  var emp = d.emp || [];
-  if (emp.some(function (e) { return e.sa != null || e.sb != null; })) {
-    var clave = function (n) { return gpLimpio(n).toLowerCase(); };
-    var base = paraSueldos.filter(function (m) { return (GP_DATA.porMes[m].emp || []).some(function (e) { return e.sa != null || e.sb != null; }); })[0];
-    var prevEmp = {};
-    if (base) GP_DATA.porMes[base].emp.forEach(function (e) { prevEmp[clave(e.nombre)] = e; });
-    var sum = 0, sinSueldo = 0;
+  // Sueldo A
+  var emp = d.emp || [], hayA = emp.some(function (e) { return e.sa != null; });
+  var prevA = {}, sumaPrevA = 0;
+  gpEmpPrevios(mes, "sa").forEach(function (e) { if (e.sa > 0) { prevA[gpEmpClave(e.nombre)] = e.sa; sumaPrevA += e.sa; } });
+  if (hayA) {
+    var sA = 0, sinA = [];
     emp.forEach(function (e) {
-      var pe = prevEmp[clave(e.nombre)] || {}, f = false;
-      ["sa", "sb"].forEach(function (c) {
-        if (e[c] != null) sum += e[c];
-        else if (pe[c] > 0) { sum += pe[c]; f = true; }
-      });
-      if (f) sinSueldo++;
+      if (e.sa != null) { sA += e.sa; return; }
+      var pa = prevA[gpEmpClave(e.nombre)];
+      if (pa) { sA += pa; sinA.push(gpLimpio(e.nombre)); }
     });
-    parte("sueldos", "Sueldos empleados (A + B)", sum, sinSueldo);
-    if (sinSueldo) faltan.push("sueldo de " + sinSueldo + (sinSueldo === 1 ? " persona" : " personas"));
-  } else {
-    var st = totSec(d);
-    parte("sueldos", "Sueldos empleados (A + B)", st != null ? st : ultimo(totSec, paraSueldos), st == null);
-    if (st == null) faltan.push("sueldos");
+    parte("sueldoA", "Sueldos A", sA, sinA.length, sinA.length ? "sin recibo, va el mes pasado: " + sinA.join(", ") : "");
+    if (sinA.length) faltan.push("Sueldo A de " + sinA.join(", "));
+  } else if (!emp.length && sc.sueldoA != null) parte("sueldoA", "Sueldos A", sc.sueldoA);
+  else {
+    parte("sueldoA", "Sueldos A", sumaPrevA, true, "los del mes pasado");
+    faltan.push("los recibos de sueldo");
   }
 
-  [["cargas", "Cargas sociales"], ["sindicatos", "Sindicatos"], ["cajaChica", "Fondo caja chica"]].forEach(function (c) {
-    var v = sc[c[0]];
-    parte(c[0], c[1], v != null ? v : ultimo(function (x) { return (x.sec || {})[c[0]]; }, c[0] === "cajaChica" ? previos : paraSueldos), v == null);
-    if (v == null) faltan.push(c[1].toLowerCase());
-  });
-  if (sc.extra) parte("extra", "Otros gastos del mes", sc.extra, false);
+  // Sueldo B
+  if (emp.some(function (e) { return e.sb != null; })) parte("sueldoB", "Sueldos B", emp.reduce(function (a, e) { return a + (e.sb || 0); }, 0));
+  else if (!emp.length && sc.sueldoB != null) parte("sueldoB", "Sueldos B", sc.sueldoB);
+  else {
+    var sb = gpSueldoBEst(mes);
+    if (sb.cargando || sb.fallo) {
+      parte("sueldoB", "Sueldos B", gpEmpPrevios(mes, "sb").reduce(function (a, e) { return a + (e.sb || 0); }, 0), true, sb.cargando ? "leyendo la planilla de horarios…" : "no se pudo leer la planilla de horarios: va el mes pasado");
+      faltan.push("el Sueldo B");
+    } else parte("sueldoB", "Sueldos B", sb.total, true, "horas de la planilla de horarios");
+  }
+
+  // Cargas, sindicatos y caja chica
+  if (sc.cargas != null) parte("cargas", "Cargas sociales", sc.cargas);
+  else {
+    var uc = ultimo("cargas");
+    parte("cargas", "Cargas sociales", uc != null ? gpArriba(uc) : 0, true, uc != null ? "las del último mes" : "");
+    if (uc == null) faltan.push("las cargas sociales");
+  }
+  parte("sindicatos", "Sindicatos", sc.sindicatos != null ? sc.sindicatos : GP_SINDICATOS_EST, sc.sindicatos == null);
+  var ucc = ultimo("cajaChica");
+  parte("cajaChica", "Fondo caja chica", sc.cajaChica != null ? sc.cajaChica : (ucc != null ? ucc : GP_CAJA_CHICA_EST), sc.cajaChica == null);
+  if (sc.extra) parte("extra", "Otros gastos del mes", sc.extra);
 
   // Sin centavos: es lo que se escribe en la calculadora.
   var suma = Math.round(partes.reduce(function (a, x) { return a + x.val; }, 0));
   var manual = sc.divMonto != null ? Math.round(sc.divMonto) : null;
   return {
     partes: partes, suma: suma, manual: manual, total: manual != null ? manual : suma, faltan: faltan,
-    completo: manual != null || !faltan.length,
-    aguinaldo: manual == null && gpEsMesAguinaldo(mes) && partes[1].estim
+    estimado: manual == null && partes.some(function (x) { return x.estim; }),
+    listo: manual != null || !faltan.length
   };
+}
+function gpPartesHtml(t) {
+  return t.partes.map(function (x) {
+    return '<div style="display:flex;justify-content:space-between;gap:10px"><span>' + x.lbl + (x.nota ? ' <span style="opacity:.65">(' + gpEsc(x.nota) + ')</span>' : '') + '</span><span style="white-space:nowrap">' + (x.estim ? '≈ ' : '') + fmt(Math.round(x.val)) + '</span></div>';
+  }).join('');
 }
 
 // Punto de entrada para todos los módulos (misma firma de siempre).
@@ -825,6 +901,8 @@ function renderGastosPagos() {
     '.gp-card{background:rgba(32,36,31,.03);border:1px solid rgba(32,36,31,.1);border-radius:8px;padding:10px 12px;font-size:.78rem}</style>' +
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
       '<div class="adm-sec-title" style="margin:0">Gastos y Pagos</div>' +
+      '<button class="gp-btn pri" onclick="document.getElementById(\'recPdfInput\').click()" style="margin-left:auto;flex-shrink:0">📄 Importar recibos de sueldo</button>' +
+      '<input type="file" id="recPdfInput" accept="application/pdf" multiple style="display:none" onchange="recImportar(this.files)">' +
       '<button id="gpRefreshBtn" class="gp-btn" onclick="gpRefrescar(this)" style="flex-shrink:0">↻ Actualizar</button>' +
     '</div>' +
     '<div id="gpBody" style="font-size:.8rem;color:rgba(32,36,31,.5);padding:20px 4px">⏳ Cargando…</div>';
@@ -854,15 +932,16 @@ function gpSoloFalta(on) { _gpSoloFalta = !!on; gpRender(_gpMesAct); }
 function gpTotalDividirHtml(mes) {
   var t = gpTotalDividir(mes);
   if (!t) return '';
-  var ap = t.completo ? '' : '≈ ';
+  var ap = t.estimado ? '≈ ' : '';
   var fila = function (l, v) { return '<div style="display:flex;justify-content:space-between;gap:10px"><span>' + l + '</span><span>' + v + '</span></div>'; };
   return '<div id="gpTotalDiv" style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(31,58,46,.07);color:#1f3a2e;font-weight:700">' +
+    '<div style="font-weight:400;font-size:.72rem;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid rgba(31,58,46,.2)">' + gpPartesHtml(t) + '</div>' +
     fila('Total a dividir ÷ 13' + (t.manual != null ? ' (puesto a mano)' : ''), ap + fmt(t.total)) +
     fila('Por profesional', ap + fmt(Math.round(t.total / 13))) +
     '<div style="font-weight:400;font-size:.7rem;color:rgba(32,36,31,.6);margin-top:4px">' +
-      (t.manual != null ? (t.manual !== t.suma ? 'La suma automática da ' + (t.faltan.length ? '≈ ' : '') + fmt(t.suma) + '. Borrá el importe a mano para usarla.' : '')
-        : (t.faltan.length ? '≈ estimado: falta cargar ' + gpEsc(t.faltan.join(', ')) + ' (se usó el último valor conocido).' + (t.aguinaldo ? ' <b>No incluye el aguinaldo.</b>' : '')
-          : '✓ Todo cargado. Pasa solo a la pantalla «Gastos A».')) + '</div></div>';
+      (t.manual != null ? (t.manual !== t.suma ? 'La suma automática da ' + fmt(t.suma) + '. Borrá el importe a mano para usarla.' : '')
+        : (t.faltan.length ? '<b style="color:#8a5a00">Falta cargar ' + gpEsc(t.faltan.join(', ')) + '.</b> Después pasa solo a «Gastos A».'
+          : '✓ Pasa solo a la pantalla «Gastos A».' + (t.estimado ? ' Lo marcado con ≈ es estimado.' : ''))) + '</div></div>';
 }
 function gpRender(mes) {
   if (!GP_DATA) return;
@@ -1021,7 +1100,7 @@ function gpRender(mes) {
   };
   h += '<div style="margin-top:18px"><div class="adm-sec-title" style="font-size:.8rem">Totales del mes</div><div class="gp-card">' +
     lin('Servicios · alquiler · honorarios', d.total) +
-    lin('Sueldos empleados' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + ' + B ' + fmt(sc.sueldoB || 0) + ')' : ''), sueldoTot) +
+    lin('Sueldos empleados, sin aguinaldo' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + (sc.sueldoB ? ' + B ' + fmt(sc.sueldoB) : ', B sin cargar') + ')' : ''), sueldoTot) +
     linEd('Cargas sociales', 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
     linEd('Otros gastos del mes (arreglos, etc.)', 'extra') +
     gpTotalDividirHtml(mes) + linEd('Corregir el total a mano (opcional)', 'divMonto') +
@@ -1042,7 +1121,8 @@ function gpRender(mes) {
     var nSinSueldo = emp.filter(function (e) { return e.sa == null && e.sb == null; }).length;
     h += '<details style="margin-top:14px"' + (puedeEditar && nSinSueldo ? ' open' : '') + '><summary style="cursor:pointer;font-size:.78rem;font-weight:700;color:rgba(32,36,31,.65)">Sueldos (' + emp.length + ')' + (real && nSinSueldo ? ' — <span style="color:#b7791f">' + nSinSueldo + ' sin cargar</span>' : '') + '</summary>' +
       '<div class="adm-table-wrap" style="margin-top:8px"><table class="adm-table"><thead><tr><th>Empleado</th><th style="text-align:right">Sueldo A</th><th style="text-align:right">Sueldo B</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>' + empRows + '</tbody></table></div>' +
-      (puedeEditar ? '<button class="gp-btn" style="margin-top:6px" onclick="gpAgregarEmp(\'' + mes + '\')">＋ Agregar persona</button>' : '') + '</details>';
+      (puedeEditar ? '<button class="gp-btn" style="margin-top:6px" onclick="gpAgregarEmp(\'' + mes + '\')">＋ Agregar persona</button>' +
+        ' <button class="gp-btn" style="margin-top:6px" onclick="gpTraerSueldoB(\'' + mes + '\')">⏱ Traer Sueldo B de la planilla de horarios</button>' : '') + '</details>';
   }
 
   // ── Efectivo que dejaron médicos (lo usa Retiro de efectivo) ──
