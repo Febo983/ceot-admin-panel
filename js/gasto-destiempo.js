@@ -12,9 +12,9 @@
 //
 // Cada aplicación queda registrada (ceot_gastos_destiempo, con sync) con los
 // importes exactos restados por cheque, para poder deshacerla.
-// OJO: si después se vuelve a "Calcular distribución" de un mes con el
-// importador, esa distribución pisa estos descuentos (el importador reescribe
-// el cheque completo). Re-aplicar el gasto desde acá si pasa.
+// OJO: si después se vuelve a importar un mes, la distribución pisa estos
+// descuentos (el importador reescribe el cheque completo). El panel lo detecta,
+// avisa y permite volver a aplicarlos: ver gdMarcarPisados / gdReaplicar.
 
 // Ids de período del panel (2026 sin año, 2027 con año pegado) — js/datos.js.
 var GD_MESES = PERIODOS_TODOS;
@@ -397,6 +397,7 @@ async function gdAplicar() {
     btn.style.display = 'none';
     document.getElementById('gdConcepto').value = '';
     document.querySelectorAll('#gdSocios .gd-monto').forEach(function(el) { el.value = ''; });
+    gdTrasEscribir();
     gdMensaje('✓ Descontado y verificado en la planilla (' + (p.destino === 'cm'
       ? 'acreditación CM de ' + gdEsc(periodoNombre(p.futuros[0].mes)) : hechos.length + ' cheque(s)') + ').', 'ok');
   } catch (e) {
@@ -408,25 +409,257 @@ async function gdAplicar() {
 async function gdDeshacer(id) {
   var g = GASTOS_DESTIEMPO.filter(function(x) { return x.id === id; })[0];
   if (!g || g.estado !== 'aplicado') return;
-  if (!confirm('¿Deshacer «' + g.concepto + '»? Se le suma de vuelta a cada cheque lo que se había descontado.')) return;
+  var restados = (g.aplicado || []).length, perdidos = (g.perdido || []).length;
+  if (!confirm(!restados && perdidos
+    ? '¿Descartar «' + g.concepto + '»? No está restado en la planilla: no se modifica ningún cheque y no se vuelve a descontar.'
+    : '¿Deshacer «' + g.concepto + '»? Se le suma de vuelta a cada cheque lo que se había descontado.'
+      + (perdidos ? '\n\nLo que no está en la planilla (' + perdidos + ' cheque/s) no se devuelve, porque nunca quedó restado.' : ''))) return;
   gdMensaje('Devolviendo importes a la planilla…');
   try {
-    await gdAplicarDeltas(g.aplicado, -1);
+    if (restados) await gdAplicarDeltas(g.aplicado, -1);
     g.estado = 'deshecho';
     g.deshecho = new Date().toISOString();
     gdGuardar();
     gdRenderHistorial();
-    gdMensaje('✓ Gasto deshecho y verificado en la planilla.', 'ok');
+    if (restados) gdTrasEscribir();
+    gdMensaje(restados ? '✓ Gasto deshecho y verificado en la planilla.' : '✓ Gasto descartado. La planilla no se modificó.', 'ok');
   } catch (e) {
     gdMensaje('✗ ' + gdEsc(e.message) + ' — revisá la planilla antes de reintentar.', 'err');
   }
+}
+
+// ══════ Descuentos que borró una reimportación (pedido de Marcelo, 23/12/2026) ══════
+// El importador reescribe el cheque entero: si ya tenía gastos a destiempo
+// restados, se pierden (pasó con los honorarios del contador de Bruni y
+// Deganutti: figuraban "ya restados" y en la planilla no estaban).
+// Cuando se graba una importación, los descuentos de esos cheques pasan de
+// g.aplicado a g.perdido. Como todo lo demás (.txt de Transferencias, portal,
+// cuotas de obra, "deshacer") lee solo g.aplicado, deja de mostrarlos como
+// restados. Desde acá se vuelven a aplicar:
+//   - "en los mismos cheques": deja la planilla como estaba antes de reimportar.
+//   - "los ya acreditados, en el próximo cheque": para cuando esa plata nunca se
+//     le llegó a descontar al profesional.
+function gdLeerLocal() {
+  try { GASTOS_DESTIEMPO = JSON.parse(localStorage.getItem('ceot_gastos_destiempo') || '[]') || []; } catch (e) {}
+  return GASTOS_DESTIEMPO;
+}
+function gdItemTotal(a) {
+  return Object.keys(a.d || {}).reduce(function(s, k) { return s + (a.d[k] || 0); }, 0);
+}
+function gdItemNombre(a) {
+  return a.tipo === 'cm' ? 'CM ' + periodoNombre(a.mes) : a.fecha;
+}
+function gdConPerdidos(lista) {
+  return (lista || GASTOS_DESTIEMPO).filter(function(g) { return g && g.estado === 'aplicado' && g.perdido && g.perdido.length; });
+}
+function gdMoverAPerdido(g, esPerdido, lote) {
+  var quedan = [], n = 0;
+  (g.aplicado || []).forEach(function(a) {
+    if (!esPerdido(a)) { quedan.push(a); return; }
+    n++;
+    g.perdido = (g.perdido || []).concat([Object.assign({}, a, { lote: lote, visto: new Date().toISOString() })]);
+  });
+  if (n) g.aplicado = quedan;
+  return n;
+}
+// Llamado por el importador después de grabar bien 'dist' o 'cm'. `fechas`: los
+// cheques que se reescribieron. Devuelve el lote (para deshacer) o null.
+function gdMarcarPisados(tipo, mes, fechas) {
+  gdLeerLocal();
+  var dm = (fechas || []).map(tsFechaDM), n = 0;
+  var lote = 'imp' + Date.now() + tipo;
+  GASTOS_DESTIEMPO.forEach(function(g) {
+    if (!g || g.estado !== 'aplicado') return;
+    n += gdMoverAPerdido(g, function(a) {
+      if (a.mes !== mes) return false;
+      return tipo === 'cm' ? a.tipo === 'cm' : (a.tipo !== 'cm' && dm.indexOf(tsFechaDM(a.fecha)) !== -1);
+    }, lote);
+  });
+  if (!n) return null;
+  gdGuardar();
+  gdRenderHistorial();
+  return lote;
+}
+// "Deshacer" de la importación: la planilla volvió a tener esos descuentos.
+function gdRestaurarLote(lote) {
+  gdLeerLocal();
+  GASTOS_DESTIEMPO.forEach(function(g) {
+    var vuelven = (g.perdido || []).filter(function(a) { return a.lote === lote; });
+    if (!vuelven.length) return;
+    g.perdido = g.perdido.filter(function(a) { return a.lote !== lote; });
+    vuelven.forEach(function(a) { gdSumarAplicado(g, a); });
+  });
+  gdGuardar();
+  gdRenderHistorial();
+}
+// Agrega a g.aplicado; si ya hay un descuento de ese gasto en el cheque, lo suma.
+function gdSumarAplicado(g, a) {
+  g.aplicado = g.aplicado || [];
+  var ya = g.aplicado.filter(function(x) { return x.mes === a.mes && x.fecha === a.fecha && (x.tipo || '') === (a.tipo || ''); })[0];
+  if (!ya) {
+    ya = { mes: a.mes, fecha: a.fecha, d: {} };
+    if (a.tipo) ya.tipo = a.tipo;
+    g.aplicado.push(ya);
+  }
+  Object.keys(a.d || {}).forEach(function(k) { ya.d[k] = (ya.d[k] || 0) + a.d[k]; });
+}
+function gdHoy() { var h = new Date(); h.setHours(0, 0, 0, 0); return h; }
+// ¿Cheque ya acreditado? (el de hoy todavía se puede corregir en el lugar)
+function gdYaAcreditado(a) {
+  if (a.tipo === 'cm') return false;
+  var f = gdFechaCheque(a.fecha, a.mes);
+  return !!f && f < gdHoy();
+}
+
+// Aviso rojo. `conBoton`: link para ir a la pantalla (en Transferencias).
+function gdPerdidosAvisoHtml(conBoton) {
+  // Lee lo guardado sin tocar GASTOS_DESTIEMPO (se puede pintar en medio de una escritura).
+  var lista = [];
+  try { lista = JSON.parse(localStorage.getItem('ceot_gastos_destiempo') || '[]') || []; } catch (e) {}
+  var gs = gdConPerdidos(lista);
+  if (!gs.length) return '';
+  return '<div class="gd-perdidos" style="margin:0 0 12px;padding:10px 12px;border:1px solid #b13a2c;background:rgba(177,58,44,.07);border-radius:8px;font-size:.74rem;line-height:1.5;color:#7a2419">'
+    + '<b>⚠ Descuentos que no están en la planilla.</b> Se reimportó la liquidación (o los marcaste así) y estos gastos a destiempo quedaron sin restar:'
+    + gs.map(function(g) {
+      return '<div>• <b>' + gdEsc(g.concepto) + '</b> — ' + fmtImp(g.perdido.reduce(function(s, a) { return s + gdItemTotal(a); }, 0))
+        + ' · ' + g.perdido.map(function(a) { return gdEsc(gdItemNombre(a)); }).join(', ') + '</div>';
+    }).join('')
+    + (conBoton ? '<button type="button" class="ts-vista" style="margin-top:6px" onclick="abrirGastoDestiempo()">Revisar y volver a aplicar</button>'
+      : (gs.length > 1 ? '<button type="button" class="imp-btn-blue" style="margin-top:8px" onclick="gdReaplicar(null, false)">Volver a aplicar todos en los mismos cheques</button>' : ''))
+    + '</div>';
+}
+
+// Primer cheque Colón de la planilla con fecha posterior a hoy: {mes, fecha, d}.
+async function gdProximoCheque() {
+  var hoy = gdHoy(), id = periodoIdDe(hoy.getFullYear(), hoy.getMonth());
+  var i0 = Math.max(0, GD_MESES.indexOf(id)), mejor = null;
+  for (var i = i0; i < Math.min(i0 + 3, GD_MESES.length) && !mejor; i++) {
+    (await gdLeerMes(GD_MESES[i])).forEach(function(c) {
+      var f = gdFechaCheque(c.fecha, GD_MESES[i]);
+      if (f && f > hoy && (!mejor || f < mejor.f)) mejor = { mes: GD_MESES[i], fecha: c.fecha, f: f };
+    });
+  }
+  return mejor;
+}
+
+// id: un gasto, o null = todos los que tengan descuentos perdidos.
+// alProximo: lo de cheques ya acreditados se cobra junto en el próximo cheque.
+var _gdReaplicando = false;
+async function gdReaplicar(id, alProximo) {
+  if (_gdReaplicando) return;
+  _gdReaplicando = true;
+  var escrito = 0;
+  try {
+    gdLeerLocal();
+    var gs = gdConPerdidos().filter(function(g) { return !id || g.id === id; });
+    if (!gs.length) return;
+    gdMensaje('Leyendo la planilla…');
+    var prox = null;
+    if (alProximo && gs.some(function(g) { return g.perdido.some(gdYaAcreditado); })) {
+      prox = await gdProximoCheque();
+      if (!prox) { gdMensaje('No hay ningún cheque Colón por acreditar cargado en la planilla.', 'err'); return; }
+    }
+    // Un movimiento por descuento perdido, y un solo total por cheque.
+    var movs = [], destinos = [];
+    gs.forEach(function(g) {
+      g.perdido.forEach(function(a) {
+        var va = prox && gdYaAcreditado(a) ? { mes: prox.mes, fecha: prox.fecha, d: a.d } : { mes: a.mes, fecha: a.fecha, tipo: a.tipo, d: a.d };
+        movs.push({ g: g, perdido: a, va: va });
+        var t = destinos.filter(function(x) { return x.mes === va.mes && x.fecha === va.fecha && (x.tipo || '') === (va.tipo || ''); })[0];
+        if (!t) { t = { mes: va.mes, fecha: va.fecha, tipo: va.tipo, d: {} }; destinos.push(t); }
+        Object.keys(va.d).forEach(function(k) { t.d[k] = (t.d[k] || 0) + va.d[k]; });
+      });
+    });
+    var cuando = function(t) { return t.tipo === 'cm' ? Infinity : (gdFechaCheque(t.fecha, t.mes) || 0); };
+    destinos.sort(function(a, b) { var x = cuando(a), y = cuando(b); return x < y ? -1 : (x > y ? 1 : 0); });
+    // Que exista cada cheque y que nadie quede en negativo, antes de escribir nada.
+    var lecturas = {}, problemas = [];
+    for (var i = 0; i < destinos.length; i++) {
+      var t = destinos[i], kl = t.mes + '|' + (t.tipo || '');
+      if (!lecturas[kl]) lecturas[kl] = t.tipo === 'cm' ? await gdLeerCM(t.mes) : await gdLeerMes(t.mes);
+      var act = t.tipo === 'cm' ? lecturas[kl] : (lecturas[kl].filter(function(c) { return c.fecha === t.fecha; })[0] || {}).d;
+      if (!act) { problemas.push('el cheque ' + t.fecha + ' no está en la pestaña de ' + periodoNombre(t.mes)); continue; }
+      Object.keys(t.d).forEach(function(k) {
+        if ((act[k] || 0) - t.d[k] < 0) problemas.push(k + ' quedaría en ' + fmtImp((act[k] || 0) - t.d[k]) + ' en ' + gdItemNombre(t));
+      });
+    }
+    if (problemas.length) { gdMensaje('✗ No se aplicó nada: ' + problemas.map(gdEsc).join('; ') + '.', 'err'); return; }
+    var txt = destinos.map(function(t) {
+      return '• ' + gdItemNombre(t) + ': ' + Object.keys(t.d).map(function(k) { return k + ' −' + fmtImp(t.d[k]); }).join(', ');
+    }).join('\n');
+    if (!confirm('Se va a restar en la planilla (' + gs.map(function(g) { return '«' + g.concepto + '»'; }).join(', ') + '):\n\n' + txt + '\n\n¿Confirmás?')) { gdMensaje(''); return; }
+
+    // De a una pestaña por vez, anotando cada una apenas queda verificada: si
+    // algo falla a mitad de camino, reintentar no resta dos veces.
+    gdMensaje('Escribiendo en la planilla…');
+    var grupos = [];
+    destinos.forEach(function(t) { var k = t.mes + '|' + (t.tipo || ''); if (grupos.indexOf(k) === -1) grupos.push(k); });
+    for (var j = 0; j < grupos.length; j++) {
+      var esGrupo = function(x) { return x.mes + '|' + (x.tipo || '') === grupos[j]; };
+      await gdAplicarDeltas(destinos.filter(esGrupo), +1);
+      // Se relee el registro: pudo recargarse (sync) mientras se escribía.
+      gdLeerLocal();
+      movs.filter(function(m) { return esGrupo(m.va); }).forEach(function(m) {
+        var g = GASTOS_DESTIEMPO.filter(function(x) { return x.id === m.g.id; })[0];
+        if (!g) return;
+        var firma = JSON.stringify(m.perdido), i = (g.perdido || []).map(function(a) { return JSON.stringify(a); }).indexOf(firma);
+        if (i !== -1) g.perdido.splice(i, 1);
+        gdSumarAplicado(g, m.va);
+        g.reaplicado = new Date().toISOString();
+        escrito++;
+      });
+      gdGuardar();
+    }
+    gdMensaje('✓ Descuentos aplicados de nuevo y verificados en la planilla.', 'ok');
+  } catch (e) {
+    gdMensaje('✗ ' + gdEsc(e.message) + (escrito ? ' — una parte ya quedó aplicada y anotada.' : '') + ' Revisá la planilla antes de reintentar.', 'err');
+  } finally {
+    _gdReaplicando = false;
+    gdRenderHistorial();
+    if (escrito) gdTrasEscribir();
+  }
+}
+
+// Después de tocar la planilla: el backup de "Deshacer importación" quedó viejo
+// (restaurarlo borraría lo recién escrito) y los netos del panel hay que releerlos.
+function gdTrasEscribir() {
+  if (typeof impUndoLista !== 'undefined' && impUndoLista.length) {
+    impUndoLista = impUndoLista.filter(function(u) { return u.tipo !== 'dist' && u.tipo !== 'cm'; });
+    var area = document.getElementById('impUndoArea'), lab = document.getElementById('impUndoLabel');
+    if (lab) lab.textContent = impUndoLista.map(function(u) { return u.label + ' ' + periodoNombre(u.mes); }).join(', ');
+    if (area && !impUndoLista.length) area.style.display = 'none';
+  }
+  var av = document.getElementById('impGdAviso');
+  if (av) av.innerHTML = gdPerdidosAvisoHtml(true);
+  if (typeof cargarLiquidacionRemota !== 'function') return;
+  Promise.resolve(cargarLiquidacionRemota()).then(function() {
+    if (document.getElementById('sueldoDirectorScreenRoot')) renderSueldoDirector();
+  });
+}
+
+// Marcar a mano un descuento viejo que se perdió antes de que existiera el aviso.
+function gdNoEstaAbrir(id) {
+  var el = document.getElementById('gdNoEsta_' + id);
+  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+function gdNoEstaMarcar(id) {
+  var el = document.getElementById('gdNoEsta_' + id);
+  var g = gdLeerLocal().filter(function(x) { return x.id === id; })[0];
+  if (!el || !g || g.estado !== 'aplicado') return;
+  var elegidos = [].slice.call(el.querySelectorAll('input:checked')).map(function(c) { return c.value; });
+  if (!elegidos.length) return;
+  if (!confirm('¿Seguro que «' + g.concepto + '» NO está restado en la planilla en ' + elegidos.length + ' cheque(s)?\n\nTodavía no se modifica la planilla. Si después lo volvés a aplicar y en realidad ya estaba restado, se descontaría dos veces.')) return;
+  gdMoverAPerdido(g, function(a) { return elegidos.indexOf(a.mes + '|' + a.fecha + '|' + (a.tipo || '')) !== -1; }, 'mano' + Date.now());
+  gdGuardar();
+  gdRenderHistorial();
+  if (document.getElementById('sueldoDirectorScreenRoot')) renderSueldoDirector();
 }
 
 function gdRenderHistorial() {
   var el = document.getElementById('gdHistorial');
   if (!el) return;
   if (!GASTOS_DESTIEMPO.length) { el.innerHTML = ''; return; }
-  el.innerHTML = '<div style="font-size:.7rem;font-weight:800;margin:10px 0 4px">Gastos a destiempo cargados</div>' +
+  el.innerHTML = '<div style="margin-top:12px">' + gdPerdidosAvisoHtml(false) + '</div><div style="font-size:.7rem;font-weight:800;margin:10px 0 4px">Gastos a destiempo cargados</div>' +
     GASTOS_DESTIEMPO.slice().reverse().map(function(g) {
       var total = Object.keys(g.montos || {}).reduce(function(s, k) { return s + g.montos[k]; }, 0);
       var det = Object.keys(g.montos || {}).map(function(k) { return gdEsc(k) + ' ' + fmtImp(g.montos[k]); }).join(' · ');
@@ -435,10 +668,24 @@ function gdRenderHistorial() {
       }).join(', ');
       var fecha = new Date(g.alta).toLocaleDateString('es-AR');
       var activo = g.estado === 'aplicado';
+      var perd = activo ? (g.perdido || []) : [], hayRestados = (g.aplicado || []).length > 0;
+      var lnk = function(js, txt, color) { return ' <a href="javascript:void(0)" onclick="' + js + '" style="color:' + color + ';text-decoration:underline;margin-left:6px">' + txt + '</a>'; };
       return '<div style="font-size:.68rem;padding:6px 0;border-top:1px solid rgba(32,36,31,.1);' + (activo ? '' : 'opacity:.5') + '">'
-        + '<strong>' + gdEsc(g.concepto) + '</strong> — ' + fmtImp(total) + ' · ' + fecha + (activo ? '' : ' · <em>deshecho</em>') + '<br>'
-        + '<span style="color:rgba(32,36,31,.6)">' + det + '<br>Cheques: ' + cheq + '</span>'
-        + (activo ? ' <a href="javascript:void(0)" onclick="gdDeshacer(\'' + g.id + '\')" style="color:#b13a2c;text-decoration:underline;margin-left:6px">deshacer</a>' : '')
+        + '<strong>' + gdEsc(g.concepto) + '</strong> — ' + fmtImp(total) + ' · ' + fecha + (activo ? (g.reaplicado ? ' · reaplicado ' + new Date(g.reaplicado).toLocaleDateString('es-AR') : '') : ' · <em>deshecho</em>') + '<br>'
+        + '<span style="color:rgba(32,36,31,.6)">' + det + '<br>Cheques: ' + (cheq || 'ninguno') + '</span>'
+        + (activo ? lnk('gdDeshacer(\'' + g.id + '\')', hayRestados ? 'deshacer' : 'descartar', '#b13a2c') : '')
+        + (activo && hayRestados ? lnk('gdNoEstaAbrir(\'' + g.id + '\')', 'no está en la planilla…', '#6b6b6b') : '')
+        + (perd.length ? '<div style="margin-top:4px;color:#b13a2c"><b>⚠ Sin restar en la planilla:</b> '
+          + perd.map(function(a) { return gdEsc(gdItemNombre(a)) + ' (' + fmtImp(gdItemTotal(a)) + ')'; }).join(', ') + '<br>'
+          + lnk('gdReaplicar(\'' + g.id + '\', false)', 'volver a aplicar en los mismos cheques', '#1d4ed8')
+          + (perd.some(gdYaAcreditado) ? '<br>' + lnk('gdReaplicar(\'' + g.id + '\', true)', 'nunca se le descontó: cobrar los ya acreditados en el próximo cheque', '#1d4ed8') : '')
+          + '</div>' : '')
+        + (activo && hayRestados ? '<div id="gdNoEsta_' + g.id + '" style="display:none;margin-top:6px;padding:8px;border:1px solid rgba(32,36,31,.15);border-radius:6px">'
+          + 'Marcá los cheques donde este descuento <b>no</b> está restado en la planilla:<br>'
+          + g.aplicado.map(function(a) {
+            return '<label style="display:inline-block;margin:4px 12px 0 0"><input type="checkbox" value="' + gdEsc(a.mes + '|' + a.fecha + '|' + (a.tipo || '')) + '"> ' + gdEsc(gdItemNombre(a)) + '</label>';
+          }).join('')
+          + '<br><button type="button" class="ts-vista" style="margin-top:6px" onclick="gdNoEstaMarcar(\'' + g.id + '\')">Marcar como no restado</button></div>' : '')
         + '</div>';
     }).join('');
 }
