@@ -488,13 +488,14 @@ function gpsRepintar() { if (document.getElementById("gpBody") && GP_DATA) gpRen
 //                   ellos el total no pasa solo a "Gastos A"
 //   sueldo B      → horas de la planilla de horarios × tarifa + facturación
 //   cargas        → % de los sueldos A: el del último mes (cargas ÷ sueldos A),
-//                   redondeado a los $ 100.000 de arriba. En enero y julio se
-//                   suman las del aguinaldo, que vienen en la misma boleta
+//                   redondeado a los $ 100.000 de arriba. Las del aguinaldo
+//                   (boletas de enero y julio) se descuentan junto con el
+//                   aguinaldo: solo se suman si se saca el tilde (sec.cargasAguSumar)
 //   sindicatos    → $ 500.000 ("suelen sumar entre 400.000 y 500.000")
 //   caja chica    → la última cargada, o $ 600.000
 //   otros gastos  → sec.extra
 // Un total puesto a mano (sec.divMonto) manda sobre la suma. El aguinaldo NO
-// entra: se paga y se les descuenta aparte a los profesionales (sus cargas sí).
+// entra: se paga y se les descuenta aparte a los profesionales, igual que sus cargas.
 var GP_SINDICATOS_EST = 500000;
 var GP_CAJA_CHICA_EST = 600000;
 var GP_REDONDEO_EST = 100000;
@@ -585,6 +586,12 @@ function gpAguinaldoA(mes) {
   return r;
 }
 
+// Tilde "ya descontadas" (Marcelo, 23/12/2026: las cargas del aguinaldo se les
+// descuentan a los profesionales junto con el aguinaldo). Viene tildado.
+function gpSetCargasAgu(mes, yaDescontadas) {
+  gpsEditar(mes, function (m) { m.sec = m.sec || {}; if (yaDescontadas) delete m.sec.cargasAguSumar; else m.sec.cargasAguSumar = true; });
+}
+
 // Devuelve { partes:[{k,lbl,val,estim,nota}], suma, manual, total, faltan,
 // estimado, listo } o null si el mes no existe. "faltan" = lo que impide que
 // el total pase solo; "estimado" = hay algún valor que no es definitivo.
@@ -645,7 +652,7 @@ function gpTotalDividir(mes) {
       parte("cargas", "Cargas sociales", uc != null ? gpArriba(uc) : 0, true, uc != null ? "las del último mes" : "");
       if (uc == null) faltan.push("las cargas sociales");
     }
-    if (gpMesConAguinaldo(mes)) {
+    if (gpMesConAguinaldo(mes) && sc.cargasAguSumar) {
       var ag = gpAguinaldoA(mes);
       if (ag.monto > 0) parte("cargasAgu", "Cargas sociales del aguinaldo", gpArriba(ag.monto * (cp ? cp.pct : 0.5)), true,
         Math.round((cp ? cp.pct : 0.5) * 100) + " % de " + fmt(Math.round(ag.monto)) + (ag.sinRecibo ? (ag.conRecibo ? "; sin recibo va medio sueldo" : ", medio sueldo de cada uno") : ""));
@@ -1145,8 +1152,9 @@ function gpRender(mes) {
   h += '<div style="margin-top:18px"><div class="adm-sec-title" style="font-size:.8rem">Totales del mes</div><div class="gp-card">' +
     lin('Servicios · honorarios', d.total) +
     lin('Sueldos empleados, sin aguinaldo' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + (sc.sueldoB ? ' + B ' + fmt(sc.sueldoB) : ', B sin cargar') + ')' : ''), sueldoTot) +
-    linEd('Cargas sociales' + (gpMesConAguinaldo(mes) ? ' (la boleta completa, con el aguinaldo)' : ''), 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
+    linEd('Cargas sociales' + (gpMesConAguinaldo(mes) ? (sc.cargasAguSumar ? ' (la boleta completa, con el aguinaldo)' : ' (sin la parte del aguinaldo)') : ''), 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
     linEd('Otros gastos del mes (arreglos, etc.)', 'extra') +
+    (gpMesConAguinaldo(mes) && puedeEditar ? '<label style="display:block;font-size:.74rem;margin-top:6px;cursor:pointer"><input type="checkbox" id="gpCargasAgu"' + (sc.cargasAguSumar ? '' : ' checked') + ' onchange="gpSetCargasAgu(\'' + mes + '\',this.checked)"> Las cargas del aguinaldo ya se les descontaron a los profesionales (no se suman)</label>' : '') +
     gpTotalDividirHtml(mes) + linEd('Corregir el total a mano (opcional)', 'divMonto') +
     '<div id="gpEfectivo">' + (typeof retResumenHtml === "function" ? retResumenHtml(mes) : '') + '</div>' +
     '</div></div>';
