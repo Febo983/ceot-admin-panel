@@ -149,6 +149,7 @@ function aguHorasAsegurar(ym) {
     aguHoras[ym] = d || null;
   }, function () { aguHoras[ym] = null; }).then(function () {
     delete aguHorasPend[ym];
+    if (typeof gpHorasListas === "function") gpHorasListas();
     if (document.getElementById("aguRoot")) renderAguinaldo(aguSemActual);
     if (document.getElementById("retRoot") && typeof renderRetiroEfectivo === "function") renderRetiroEfectivo();
   });
