@@ -487,12 +487,14 @@ function gpsRepintar() { if (document.getElementById("gpBody") && GP_DATA) gpRen
 //   sueldos A     → de los recibos (js/recibos-sueldo.js). NO se estima: sin
 //                   ellos el total no pasa solo a "Gastos A"
 //   sueldo B      → horas de la planilla de horarios × tarifa + facturación
-//   cargas        → las del último mes, redondeadas a los $ 100.000 de arriba
+//   cargas        → % de los sueldos A: el del último mes (cargas ÷ sueldos A),
+//                   redondeado a los $ 100.000 de arriba. En enero y julio se
+//                   suman las del aguinaldo, que vienen en la misma boleta
 //   sindicatos    → $ 500.000 ("suelen sumar entre 400.000 y 500.000")
 //   caja chica    → la última cargada, o $ 600.000
 //   otros gastos  → sec.extra
 // Un total puesto a mano (sec.divMonto) manda sobre la suma. El aguinaldo NO
-// entra: se paga y se les descuenta aparte a los profesionales.
+// entra: se paga y se les descuenta aparte a los profesionales (sus cargas sí).
 var GP_SINDICATOS_EST = 500000;
 var GP_CAJA_CHICA_EST = 600000;
 var GP_REDONDEO_EST = 100000;
@@ -550,6 +552,39 @@ function gpTraerSueldoB(mes) {
   });
 }
 
+// Los bloques de enero y julio pagan también las cargas del aguinaldo.
+function gpMesConAguinaldo(mes) { return /-(01|07)$/.test(gpMesYm(mes)); }
+// Cargas ÷ Sueldos A del último mes que tenga los dos (sin contar los que
+// traen el aguinaldo): { pct, mes } o null. Fuera de 30–80 % es que a ese mes
+// le falta cargar algo, y no se usa.
+function gpCargasPct(mes) {
+  var l = gpMesesPrevios(mes);
+  for (var i = 0; i < l.length; i++) {
+    var s = GP_DATA.porMes[l[i]].sec || {};
+    if (gpMesConAguinaldo(l[i]) || !(s.cargas > 0) || !(s.sueldoA > 0)) continue;
+    var p = s.cargas / s.sueldoA;
+    if (p >= 0.3 && p <= 0.8) return { pct: p, mes: l[i] };
+  }
+  return null;
+}
+// Aguinaldo A (neto) que se pagó antes del bloque "mes": los recibos del
+// módulo Aguinaldo y, a quien no lo tenga, medio sueldo.
+function gpAguinaldoA(mes) {
+  var emp = GP_DATA.porMes[mes].emp || [], prev = {}, r = { monto: 0, conRecibo: 0, sinRecibo: 0 };
+  gpEmpPrevios(mes, "sa").forEach(function (e) { prev[gpEmpClave(e.nombre)] = e.sa; });
+  if (!emp.length) emp = gpEmpPrevios(mes, "sa");
+  if (typeof aguSyncIniciar === "function") aguSyncIniciar();
+  var sem = typeof aguLoad === "function" ? aguLoad().semestres[premYmPrev(gpMesYm(mes))] || {} : {};
+  emp.forEach(function (e) {
+    var k = aguKey(gpLimpio(e.nombre)), man = (sem.netoManual || {})[k], recs = (sem.recibos || {})[k] || [];
+    var neto = man != null ? man : recs.reduce(function (a, x) { return a + (x.neto || 0); }, 0);
+    if (neto > 0) { r.monto += neto; r.conRecibo++; return; }
+    var sa = e.sa != null ? e.sa : prev[gpEmpClave(e.nombre)];
+    if (sa > 0) { r.monto += sa / 2; r.sinRecibo++; }
+  });
+  return r;
+}
+
 // Devuelve { partes:[{k,lbl,val,estim,nota}], suma, manual, total, faltan,
 // estimado, listo } o null si el mes no existe. "faltan" = lo que impide que
 // el total pase solo; "estimado" = hay algún valor que no es definitivo.
@@ -558,8 +593,8 @@ function gpTotalDividir(mes) {
   if (!d) return null;
   var sc = d.sec || {}, faltan = [], partes = [];
   var previos = gpMesesPrevios(mes);
-  var ultimo = function (campo) {
-    for (var i = 0; i < previos.length; i++) { var v = (GP_DATA.porMes[previos[i]].sec || {})[campo]; if (v != null) return v; }
+  var ultimo = function (campo, saltear) {
+    for (var i = 0; i < previos.length; i++) { if (saltear && saltear(previos[i])) continue; var v = (GP_DATA.porMes[previos[i]].sec || {})[campo]; if (v != null) return v; }
     return null;
   };
   var parte = function (k, lbl, val, estim, nota) { partes.push({ k: k, lbl: lbl, val: val || 0, estim: !!estim, nota: nota || "" }); };
@@ -603,9 +638,18 @@ function gpTotalDividir(mes) {
   // Cargas, sindicatos y caja chica
   if (sc.cargas != null) parte("cargas", "Cargas sociales", sc.cargas);
   else {
-    var uc = ultimo("cargas");
-    parte("cargas", "Cargas sociales", uc != null ? gpArriba(uc) : 0, true, uc != null ? "las del último mes" : "");
-    if (uc == null) faltan.push("las cargas sociales");
+    var uc = ultimo("cargas", gpMesConAguinaldo), cp = gpCargasPct(mes);
+    var sA0 = partes.filter(function (x) { return x.k === "sueldoA"; })[0].val;
+    if (cp && sA0 > 0) parte("cargas", "Cargas sociales", gpArriba(sA0 * cp.pct), true, Math.round(cp.pct * 100) + " % de los Sueldos A, como en " + periodoNombre(cp.mes));
+    else {
+      parte("cargas", "Cargas sociales", uc != null ? gpArriba(uc) : 0, true, uc != null ? "las del último mes" : "");
+      if (uc == null) faltan.push("las cargas sociales");
+    }
+    if (gpMesConAguinaldo(mes)) {
+      var ag = gpAguinaldoA(mes);
+      if (ag.monto > 0) parte("cargasAgu", "Cargas sociales del aguinaldo", gpArriba(ag.monto * (cp ? cp.pct : 0.5)), true,
+        Math.round((cp ? cp.pct : 0.5) * 100) + " % de " + fmt(Math.round(ag.monto)) + (ag.sinRecibo ? (ag.conRecibo ? "; sin recibo va medio sueldo" : ", medio sueldo de cada uno") : ""));
+    }
   }
   parte("sindicatos", "Sindicatos", sc.sindicatos != null ? sc.sindicatos : GP_SINDICATOS_EST, sc.sindicatos == null);
   var ucc = ultimo("cajaChica");
@@ -1101,7 +1145,7 @@ function gpRender(mes) {
   h += '<div style="margin-top:18px"><div class="adm-sec-title" style="font-size:.8rem">Totales del mes</div><div class="gp-card">' +
     lin('Servicios · honorarios', d.total) +
     lin('Sueldos empleados, sin aguinaldo' + ((sc.sueldoA != null || sc.sueldoB != null) ? ' (A ' + fmt(sc.sueldoA || 0) + (sc.sueldoB ? ' + B ' + fmt(sc.sueldoB) : ', B sin cargar') + ')' : ''), sueldoTot) +
-    linEd('Cargas sociales', 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
+    linEd('Cargas sociales' + (gpMesConAguinaldo(mes) ? ' (la boleta completa, con el aguinaldo)' : ''), 'cargas') + linEd('Sindicatos', 'sindicatos') + linEd('Fondo caja chica', 'cajaChica') +
     linEd('Otros gastos del mes (arreglos, etc.)', 'extra') +
     gpTotalDividirHtml(mes) + linEd('Corregir el total a mano (opcional)', 'divMonto') +
     '<div id="gpEfectivo">' + (typeof retResumenHtml === "function" ? retResumenHtml(mes) : '') + '</div>' +
