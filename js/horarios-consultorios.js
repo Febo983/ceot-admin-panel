@@ -53,6 +53,7 @@ function hcCfg() {
 }
 function hcCfgGuardar(c) {
   localStorage.setItem(HC_CFG_KEY, JSON.stringify(c));
+  if (HC_ENDPOINT) { hcSubir(); return; }
   if (typeof syncPush === "function") syncPush(HC_CFG_KEY);
 }
 // Tramos del día con cuántos consultorios quedan libres: [{a,b,libres,quienes}]
@@ -95,10 +96,12 @@ function hcTurnos() {
 }
 function hcGuardar(turnos) {
   localStorage.setItem(HC_KEY, JSON.stringify({ act: new Date().toISOString(), base: HC_BASE_VER, turnos: turnos.map(function (x) { return { n: x.n, d: x.d, a: x.a, b: x.b, s: x.s }; }) }));
+  if (HC_ENDPOINT) { hcSubir(); return; }
   clearTimeout(_hcPushT);
   _hcPushT = setTimeout(function () { if (typeof syncPush === "function") syncPush(HC_KEY); }, 700);
 }
 function hcPull() {
+  if (HC_ENDPOINT) { if (Date.now() - _hcBajado > 10000) hcBajar(); return; } // se llama en cada redibujo
   if (typeof syncPull !== "function" || _hcPulled) return;
   _hcPulled = true;
   syncPull(HC_KEY, function () { if (document.getElementById("hcAdmin") && !_hcEditando) renderHorariosConsultorios(); });
@@ -171,7 +174,7 @@ function renderHorariosConsultorios() {
   if (sb) sb.className = "adm-sidenav-btn active";
   hcEstilos();
   hcPull();
-  if (!_hcPulledCfg && typeof syncPull === "function") { _hcPulledCfg = true; syncPull(HC_CFG_KEY, function () { if (document.getElementById("hcAdmin") && !_hcEditando) renderHorariosConsultorios(); }); }
+  if (!HC_ENDPOINT && !_hcPulledCfg && typeof syncPull === "function") { _hcPulledCfg = true; syncPull(HC_CFG_KEY, function () { if (document.getElementById("hcAdmin") && !_hcEditando) renderHorariosConsultorios(); }); }
   var T = hcTurnos(), cfg = hcCfg();
   var pros = [];
   T.forEach(function (t) { if (pros.indexOf(t.n) < 0) pros.push(t.n); });
@@ -182,7 +185,10 @@ function renderHorariosConsultorios() {
   var html = '<div id="hcAdmin"' + (_hcEditando ? ' class="hc-edit"' : '') + '><h2 class="hc-tit">Horarios de consultorios</h2>'
     + '<p class="hc-lead">' + (_hcEditando ? 'Modo edición: completá el formulario para agregar un turno, o tocá un turno de la grilla para cambiarlo o borrarlo.' : 'Cada día, quién atiende en cada sede y en qué horario (ordenado por hora de entrada). Tocá un nombre para marcar todos sus turnos de la semana.') + '</p>'
     + '<div class="hc-bar"><button type="button" data-hca="editar" class="' + (_hcEditando ? 'on' : '') + '">' + (_hcEditando ? '✓ Terminar edición' : '✏️ Editar') + '</button>'
-    + '<button type="button" data-hca="pdf" data-sede="">📄 PDF semana</button><button type="button" data-hca="pdf" data-sede="C">📄 PDF Consul 11</button><button type="button" data-hca="pdf" data-sede="J">📄 PDF 14 de julio</button></div>'
+    + '<button type="button" data-hca="pdf" data-sede="">📄 PDF semana</button><button type="button" data-hca="pdf" data-sede="C">📄 PDF Consul 11</button><button type="button" data-hca="pdf" data-sede="J">📄 PDF 14 de julio</button>'
+    + (HC_ENDPOINT && !_hcClave ? '<button type="button" data-hca="compartir" class="' + (_hcCompartir ? 'on' : '') + '">🔗 Compartir</button>' : '') + '</div>'
+    + (HC_ENDPOINT ? '<p class="hc-lead" id="hcEstado" role="status"></p>' : '')
+    + (_hcCompartir ? '<div class="hc-form" id="hcLink"></div>' : '')
     + (_hcEditando ? '<form class="hc-form" id="hcForm" autocomplete="off">' + dl
       + '<label>Profesional<input id="hcFn" list="hcPros" required value="' + (ed ? hcEsc(ed.n) : '') + '" style="width:160px"></label>'
       + '<label>Día<select id="hcFd">' + opt(HC_DIAS, ed ? ed.d : "L") + '</select></label>'
@@ -220,6 +226,9 @@ function renderHorariosConsultorios() {
     if (a) {
       var k = a.dataset.hca;
       if (k === "editar") { _hcEditando = !_hcEditando; _hcEditIdx = -1; renderHorariosConsultorios(); }
+      else if (k === "compartir") { _hcCompartir = !_hcCompartir; renderHorariosConsultorios(); if (_hcCompartir) hcLinkPedir("link"); }
+      else if (k.indexOf("link") === 0) hcLinkAccion(k);
+      else if (k === "reintentar") hcSubir();
       else if (k === "pdf") hcPdf(a.dataset.sede || "");
       else if (k === "pdflib") hcPdfLibres(_hcSedeLib);
       else if (k === "sedelib") { _hcSedeLib = a.dataset.sede; renderHorariosConsultorios(); var w = document.getElementById("hcLib"); if (w) w.scrollIntoView({ block: "start" }); }
@@ -254,6 +263,174 @@ function renderHorariosConsultorios() {
     hcGuardar(T); _hcEditIdx = -1; renderHorariosConsultorios();
   });
   pintar();
+  hcEstadoPintar();
+  if (_hcCompartir) hcLinkPintar();
+}
+
+// ── Guardado propio y link para las secretarias (22/12/2026) ─────────
+// Con HC_ENDPOINT cargado, los horarios se guardan en su propia función de Supabase
+// (tools/supabase/horarios/) y no en el sync general: así el link de
+// las secretarias abre SOLO esto. Vacío = todo como antes (syncPush/syncPull).
+// Lo que está en el servidor manda siempre, aunque cambie HC_BASE_VER.
+// Cada guardado dice sobre qué versión (rev) se hizo: si otra persona guardó en
+// el medio, el servidor lo rechaza y se muestra lo último en vez de pisarlo.
+var HC_ENDPOINT = "https://hzsozwckewhmkfzsorsd.supabase.co/functions/v1/horarios";
+var _hcClave = "";          // clave del link; vacía en el panel
+var _hcRev = null;          // versión del servidor que se está viendo
+var _hcInfo = null;         // {act, por} del último cambio
+var _hcSubiendo = false, _hcOtraVez = false, _hcPendiente = false, _hcError = "", _hcBajando = false, _hcBajado = 0;
+var _hcCompartir = false, _hcLinkK = null, _hcLinkMsg = "";
+
+function hcPedir(accion, extra) {
+  var c = Object.assign({ accion: accion }, extra || {});
+  if (_hcClave) c.k = _hcClave; else c.token = (typeof AUTH_TOKEN !== "undefined" && AUTH_TOKEN) || "";
+  // Sin headers: text/plain no dispara preflight.
+  return fetch(HC_ENDPOINT, { method: "POST", body: JSON.stringify(c), signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined }).then(function (r) { return r.json(); });
+}
+function hcDatos() {
+  return { turnos: hcTurnos().map(function (x) { return { n: x.n, d: x.d, a: x.a, b: x.b, s: x.s }; }), cfg: hcCfg() };
+}
+// Deja lo del servidor como lo que se ve. Devuelve true si cambió algo.
+function hcAdoptar(r) {
+  var antes = JSON.stringify(hcDatos());
+  _hcRev = r.rev; _hcInfo = { act: r.act, por: r.por };
+  localStorage.setItem(HC_KEY, JSON.stringify({ act: r.act, base: HC_BASE_VER, turnos: r.datos.turnos }));
+  localStorage.setItem(HC_CFG_KEY, JSON.stringify(r.datos.cfg));
+  return JSON.stringify(hcDatos()) !== antes;
+}
+function hcEnPantalla() { return !!document.getElementById("hcAdmin"); }
+function hcErrorTxt(e) {
+  return e === "link" ? "este link fue anulado; pedí uno nuevo" : e === "unauthorized" ? "la sesión venció, volvé a entrar"
+    : e === "datos" ? "hay un dato que el servidor no acepta" : "no hubo conexión con el servidor";
+}
+function hcBajar(alTerminar) {
+  if (_hcBajando || _hcSubiendo || _hcPendiente || (_hcEditando && _hcRev !== null)) return;
+  _hcBajando = true; _hcBajado = Date.now();
+  hcPedir("leer").then(function (r) {
+    _hcBajando = false;
+    if (r.error) { _hcError = r.error; if (alTerminar) alTerminar(r.error); else hcEstadoPintar(); return; }
+    _hcError = "";
+    // Si se tocó algo mientras bajaba, no pisarlo: lo resuelve el guardado.
+    if (_hcPendiente) { _hcRev = r.rev; hcSubir(); return; }
+    if (!r.datos) {
+      if (_hcClave) { if (alTerminar) alTerminar("vacio"); return; }
+      _hcRev = 0; hcSembrar(); return;
+    }
+    var cambio = hcAdoptar(r);
+    if (alTerminar) alTerminar("");
+    else if (cambio && hcEnPantalla() && !_hcEditando) renderHorariosConsultorios();
+    else hcEstadoPintar();
+  }).catch(function () { _hcBajando = false; _hcError = "red"; if (alTerminar) alTerminar("red"); else hcEstadoPintar(); });
+}
+// Primera vez: pasa al servidor nuevo lo que ya estaba en el sync general.
+function hcSembrar() {
+  if (typeof syncPull !== "function") return;
+  var nada = function () {};
+  syncPull(HC_KEY, nada, nada, function () { syncPull(HC_CFG_KEY, nada, nada, function () {
+    hcSubir(); if (hcEnPantalla() && !_hcEditando) renderHorariosConsultorios();
+  }); });
+}
+function hcSubir() {
+  _hcPendiente = true;
+  if (_hcSubiendo) { _hcOtraVez = true; return; }
+  if (_hcRev === null) { // todavía no se sabe sobre qué versión se edita
+    if (!_hcBajando) hcPedirRev();
+    hcEstadoPintar(); return;
+  }
+  _hcSubiendo = true; _hcOtraVez = false; _hcError = ""; hcEstadoPintar();
+  hcPedir("guardar", { rev: _hcRev, datos: hcDatos() }).then(function (r) {
+    _hcSubiendo = false;
+    if (r.error === "conflicto") {
+      _hcPendiente = _hcOtraVez = false; _hcEditIdx = -1;
+      hcAdoptar(r); if (hcEnPantalla()) renderHorariosConsultorios();
+      alert("Otra persona cambió los horarios al mismo tiempo, así que tu último cambio no se guardó. Ya estás viendo la versión actual: revisala y volvé a hacerlo.");
+      return;
+    }
+    if (r.error) { _hcError = r.error; hcEstadoPintar(); return; }
+    _hcRev = r.rev; _hcInfo = { act: r.act, por: r.por };
+    if (_hcOtraVez) { hcSubir(); return; }
+    _hcPendiente = false; hcEstadoPintar();
+    if (_hcCompartir) hcLinkPedir("link");
+  }).catch(function () { _hcSubiendo = false; _hcError = "red"; hcEstadoPintar(); });
+}
+function hcPedirRev() {
+  _hcBajando = true;
+  hcPedir("leer").then(function (r) {
+    _hcBajando = false;
+    if (r.error) { _hcError = r.error; hcEstadoPintar(); return; }
+    // Lo editado partió de una copia que puede ser vieja: con rev -1 el
+    // servidor la acepta solo si es igual, y si no devuelve la actual.
+    _hcRev = r.datos ? -1 : 0; hcSubir();
+  }).catch(function () { _hcBajando = false; _hcError = "red"; hcEstadoPintar(); });
+}
+function hcEstadoPintar() {
+  var el = document.getElementById("hcEstado");
+  if (!el) return;
+  var t = "";
+  if (_hcError) t = '<b style="color:#b13a2c">⚠️ ' + (_hcPendiente ? "El último cambio NO se guardó: " : "No se pudo traer lo último: ") + hcErrorTxt(_hcError) + '.</b>'
+    + (_hcPendiente && _hcError !== "link" ? ' <button type="button" data-hca="reintentar">Reintentar</button>' : '');
+  else if (_hcSubiendo || _hcPendiente) t = "Guardando…";
+  else if (_hcInfo && _hcInfo.act) {
+    var d = new Date(_hcInfo.act), z = function (n) { return ("0" + n).slice(-2); };
+    t = "✓ Guardado · último cambio " + d.getDate() + "/" + (d.getMonth() + 1) + " a las " + d.getHours() + ":" + z(d.getMinutes()) + (_hcInfo.por ? " · " + hcEsc(_hcInfo.por) : "");
+  } else t = "Buscando la última versión…";
+  el.innerHTML = t;
+}
+
+// Cuadro "Compartir" (solo en el panel)
+function hcLinkUrl() { return new URL("horarios/#k=" + _hcLinkK, location.origin + location.pathname.replace(/[^/]*$/, "")).href; }
+function hcLinkPedir(accion) {
+  _hcLinkMsg = "Un momento…"; hcLinkPintar();
+  hcPedir(accion).then(function (r) {
+    if (r.error) _hcLinkMsg = r.error === "vacio" ? "Todavía se están pasando los horarios. Probá de nuevo en unos segundos." : "No se pudo: " + hcErrorTxt(r.error) + ".";
+    else { _hcLinkK = r.k; _hcLinkMsg = accion === "link_anular" ? "Link anulado: ya no abre." : accion === "link_crear" ? "Link listo. Si había uno anterior, dejó de funcionar." : ""; }
+    hcLinkPintar();
+  }).catch(function () { _hcLinkMsg = "No se pudo: " + hcErrorTxt("red") + "."; hcLinkPintar(); });
+}
+function hcLinkPintar() {
+  var el = document.getElementById("hcLink");
+  if (!el) return;
+  el.innerHTML = '<div style="flex-basis:100%;font-size:.88rem"><b>Link para las secretarias.</b> Abre solo los horarios, sin usuario ni clave, y permite editarlos. Lo puede usar cualquiera que lo tenga: si se filtra, anulalo.</div>'
+    + (_hcLinkK ? '<label style="flex:1 1 260px">Link<input id="hcLinkTxt" readonly value="' + hcEsc(hcLinkUrl()) + '" style="width:100%"></label>'
+      + '<button type="button" data-hca="linkcopiar">Copiar</button><button type="button" data-hca="linkwa">WhatsApp</button>'
+      + '<button type="button" data-hca="linkotro">Generar otro</button><button type="button" class="borrar" data-hca="linkanular">Anular</button>'
+      : _hcLinkK === "" ? '<button type="button" data-hca="linkotro">Crear link</button>' : '')
+    + '<div class="hc-msg" style="color:var(--hc-dim)" role="status">' + hcEsc(_hcLinkMsg) + '</div>';
+}
+function hcLinkAccion(k) {
+  if (k === "linkcopiar") {
+    var i = document.getElementById("hcLinkTxt"); i.select();
+    var ok = function () { _hcLinkMsg = "Copiado."; hcLinkPintar(); };
+    if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(ok, function () { document.execCommand("copy"); ok(); });
+    else { document.execCommand("copy"); ok(); }
+  } else if (k === "linkwa") window.open("https://wa.me/?text=" + encodeURIComponent("Horarios de consultorios CEOT: " + hcLinkUrl()), "_blank", "noopener");
+  else if (k === "linkotro") { if (!_hcLinkK || confirm("El link actual va a dejar de funcionar y vas a tener que mandar el nuevo. ¿Seguir?")) hcLinkPedir("link_crear"); }
+  else if (k === "linkanular") { if (confirm("¿Anular el link? Las secretarias no van a poder entrar hasta que les mandes otro.")) hcLinkPedir("link_anular"); }
+}
+
+// Página de las secretarias (horarios/index.html)
+function hcPaginaIniciar() {
+  var cont = document.getElementById("adm-content");
+  function aviso(t, d, boton) {
+    cont.innerHTML = '<div class="aviso" role="alert"><h1>' + t + '</h1><p>' + d + '</p>' + (boton ? '<button type="button">Reintentar</button>' : '') + '</div>';
+    if (boton) cont.querySelector("button").onclick = cargar;
+  }
+  function cargar() {
+    hcBajar(function (err) {
+      if (!err) renderHorariosConsultorios();
+      else if (err === "link") aviso("Este link ya no funciona", "Pedile uno nuevo a la administración de CEOT.");
+      else if (err === "vacio") aviso("Todavía no hay horarios cargados", "Probá más tarde.", true);
+      else aviso("No se pudieron traer los horarios", "Revisá la conexión y probá de nuevo.", true);
+    });
+  }
+  _hcClave = (location.hash.match(/[#&]k=([0-9a-f]{64})(?:&|$)/) || [])[1] || "";
+  window.addEventListener("hashchange", function () { location.reload(); });
+  if (!_hcClave || !HC_ENDPOINT) { aviso("Este link está incompleto", "Abrilo de nuevo desde el mensaje, o pedí que te lo reenvíen."); return; }
+  cargar();
+  function refrescar() { if (!document.hidden && hcEnPantalla()) hcBajar(); }
+  document.addEventListener("visibilitychange", refrescar);
+  setInterval(refrescar, 60000);
+  window.addEventListener("beforeunload", function (e) { if (_hcPendiente) e.preventDefault(); });
 }
 
 // ── Consultorios libres ──────────────────────────────────────────────
