@@ -63,6 +63,7 @@ function aguSyncIniciar() {
     }
     aguData = null;
     if (document.getElementById("aguRoot")) renderAguinaldo(aguSemActual);
+    if (typeof gpHorasListas === "function") gpHorasListas();
   }, function () {
     if (localStorage.getItem(AGU_KEY)) syncPush(AGU_KEY);
   });
