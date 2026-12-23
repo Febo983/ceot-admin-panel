@@ -82,6 +82,7 @@ function abrirImportModal() {
   document.getElementById('impSheetMsg').innerHTML       = '';
   document.getElementById('impSheetMsg').className       = 'imp-sheet-msg';
   document.getElementById('impUndoArea').style.display   = 'none';
+  document.getElementById('impGdAviso').innerHTML        = '';
   document.getElementById('impError').style.display      = 'none';
   document.getElementById('impCMResultados').style.display = 'none';
   document.getElementById('impCMError').style.display    = 'none';
@@ -2281,7 +2282,13 @@ async function cargarTodoEnSheet() {
         } else {
           lineas.push('✓ ' + it.label + ' (' + periodoNombre(it.mes) + '): ' + data.escritos + ' celdas');
         }
-        if (backups[i] !== null) undo.push({ tipo: it.tipo, mes: it.mes, label: it.label, data: backups[i] });
+        // Los gastos a destiempo restados de estos cheques se acaban de pisar.
+        var gdLote = null;
+        if (it.tipo === 'dist' || it.tipo === 'cm') {
+          gdLote = gdMarcarPisados(it.tipo, it.mes, impColonCheques.map(function(c) { return c.fecha; })
+            .filter(function(f) { return noEnc.map(tsFechaDM).indexOf(tsFechaDM(f)) === -1; }));
+        }
+        if (backups[i] !== null) undo.push({ tipo: it.tipo, mes: it.mes, label: it.label, data: backups[i], gdLote: gdLote });
         impPostCarga(it);
       } else if (data.ok) {
         hayError = true;
@@ -2296,6 +2303,7 @@ async function cargarTodoEnSheet() {
     }
   }
   msgEl.innerHTML = lineas.map(function(l) { return '<div>' + escAttr(l) + '</div>'; }).join('');
+  document.getElementById('impGdAviso').innerHTML = gdPerdidosAvisoHtml(true);
   msgEl.className = 'imp-sheet-msg ' + (hayError ? 'imp-err' : 'imp-ok');
   impUndoLista = undo;
   if (undo.length) {
@@ -2485,13 +2493,17 @@ async function deshacerImport() {
     var u = pendientes[i];
     try {
       var data = await impEscribirSheet(u.tipo, u.mes, u.tipo === 'dist' ? { cheques: u.data } : { valores: u.data });
-      if (data.ok) lineas.push('✓ ' + u.label + ' (' + periodoNombre(u.mes) + ') restaurado');
+      if (data.ok) {
+        lineas.push('✓ ' + u.label + ' (' + periodoNombre(u.mes) + ') restaurado');
+        if (u.gdLote) gdRestaurarLote(u.gdLote);
+      }
       else { fallidos.push(u); lineas.push('✗ ' + u.label + ': ' + (data.error || 'error al deshacer')); }
     } catch (err) {
       fallidos.push(u); lineas.push('✗ ' + u.label + ': ' + err.message);
     }
   }
   impUndoLista = fallidos.reverse();
+  document.getElementById('impGdAviso').innerHTML = gdPerdidosAvisoHtml(true);
   msgEl.innerHTML = lineas.map(function(l) { return '<div>' + escAttr(l) + '</div>'; }).join('')
     + '<div style="font-size:.7rem;color:rgba(32,36,31,.5)">Débitos, REDSOM, Fondo CEOT y Fondo laparoscópico no se deshacen: se corrigen reimportando.</div>';
   msgEl.className = 'imp-sheet-msg ' + (fallidos.length ? 'imp-err' : 'imp-ok');
