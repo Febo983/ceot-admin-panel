@@ -33,8 +33,9 @@ No hay build: lo que está en `master` es lo que ven los profesionales.
      - Historial y Mi Panel abren sin error.
    - Login **admin**.
      - Home de accesos carga.
-     - "Transferencias del Mes": Sueldo Director, Resto, Gastos A e Inversiones
+     - "Transferencias del Mes": Sueldo Director y Resto
        renderizan; los checks de "transferido" tildan y quedan.
+     - "Gastos y Pagos": sus dos pestañas (Gastos del mes y Reparto) abren.
      - "Liquidaciones" del mes actual renderiza.
    - Consola del navegador sin errores en rojo.
 
