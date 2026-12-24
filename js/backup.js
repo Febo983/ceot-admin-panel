@@ -29,7 +29,7 @@ function backupExportar() {
   try {
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (k === BACKUP_ULTIMO_KEY) continue;
+      if (k === BACKUP_ULTIMO_KEY || k === RF_KEY) continue; // la firma no sale de esta PC
       datos[k] = localStorage.getItem(k);
     }
   } catch (e) {
