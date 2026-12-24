@@ -989,9 +989,10 @@ function renderGastosPagos() {
     '.gp-btn.pri{background:#1f3a2e;border-color:#1f3a2e;color:#fff}.gp-btn:disabled{opacity:.45;cursor:default}' +
     '.gp-x{border:0;background:none;cursor:pointer;color:rgba(32,36,31,.3);font-size:.85rem;padding:0 4px}.gp-x:hover{color:#b13a2c}' +
     '.gp-card{background:rgba(32,36,31,.03);border:1px solid rgba(32,36,31,.1);border-radius:8px;padding:10px 12px;font-size:.78rem}</style>' +
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+    '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">' +
       '<div class="adm-sec-title" style="margin:0">Gastos y Pagos</div>' +
       '<button class="gp-btn pri" onclick="document.getElementById(\'recPdfInput\').click()" style="margin-left:auto;flex-shrink:0">📄 Importar recibos de sueldo</button>' +
+      '<button class="gp-btn" onclick="rfAbrir()" style="flex-shrink:0">✍ Firmar recibos</button>' +
       '<input type="file" id="recPdfInput" accept="application/pdf" multiple style="display:none" onchange="recImportar(this.files)">' +
       '<button id="gpRefreshBtn" class="gp-btn" onclick="gpRefrescar(this)" style="flex-shrink:0">↻ Actualizar</button>' +
     '</div>' +
