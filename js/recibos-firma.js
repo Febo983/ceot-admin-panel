@@ -4,9 +4,8 @@
 //
 //   · Va en el espacio del empleador. El del empleado queda libre: lo firma
 //     cada persona, es su constancia de que recibió el recibo.
-//   · El lugar se marca con un clic la primera vez y queda recordado (los
-//     recibos del estudio tienen siempre el mismo formato). Se puede mover en
-//     una página sola o sacar la firma de alguna.
+//   · Se firman solo las hojas que dicen DUPLICADO (ahí está "Firma Empleador"),
+//     siempre a la misma altura. Se puede mover, o elegir hoja por hoja.
 //   · La firma y los recibos no salen de esta computadora: la imagen queda en
 //     localStorage SIN syncPush, y nunca va en el código (el sitio es público).
 //   · Se estampa con pdf-lib sobre el PDF original, sin volver a escanearlo.
@@ -14,7 +13,9 @@
 
 var RF_KEY = "ceot_recibos_firma_local";   // { img, texto, pos } — solo en esta PC, no se sincroniza
 var RF_PDFLIB = "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js";
-var RF = null;   // { archivos:[{nombre, bytes, pdf}], pags:[{a, p, no, pos}], i, sello, solo }
+var RF_POS = { x: 0.587, y: 0.86, w: 0.222 };      // sobre "Firma Empleador" del recibo del estudio
+var RF_COPIA = [0.80, 0.918, 0.172, 0.040];        // donde dice ORIGINAL / DUPLICADO [x, y, ancho, alto]
+var RF = null;   // { archivos:[{nombre, bytes, pdf}], pags:[{a, p, no, pos, copia}], i, sello, solo, leyendo }
 
 function rfCfg() { try { return JSON.parse(localStorage.getItem(RF_KEY) || "{}") || {}; } catch (e) { return {}; } }
 function rfGuardarCfg(c) {
@@ -66,12 +67,23 @@ async function rfLimpiarFirma(file) {
   return r.toDataURL("image/png");
 }
 
+// La primera versión ponía "Labayen / Empleador" abajo: el sello ya lo dice.
+// Se saca sin que el sello cambie de altura.
+function rfSinTextoViejo() {
+  var c = rfCfg();
+  if (c.texto !== "Labayen\nEmpleador") return;
+  c.texto = "";
+  if (c.pos) c.pos.y -= c.pos.w * (138 / 900) / 2 / 1.414;
+  rfGuardarCfg(c);
+}
+function rfPosGral() { return rfCfg().pos || RF_POS; }
+
 // Firma + aclaración en una sola imagen: lo que se ve es lo que se estampa.
 async function rfSello(cfg) {
   if (!cfg.img) return null;
   var im = await rfImagen(cfg.img), W = 900, hF = Math.min(W * im.height / im.width, 420), wF = hF * im.width / im.height;
   var lineas = String(cfg.texto || "").split("\n").map(function (t) { return t.trim(); }).filter(Boolean);
-  var c = document.createElement("canvas"); c.width = W; c.height = Math.round(hF + 14 + lineas.length * 62);
+  var c = document.createElement("canvas"); c.width = W; c.height = Math.round(hF + (lineas.length ? 14 + lineas.length * 62 : 0));
   var x = c.getContext("2d");
   x.drawImage(im, (W - wF) / 2, 0, wF, hF);
   x.fillStyle = "#111"; x.textAlign = "center"; x.textBaseline = "top";
@@ -100,7 +112,7 @@ function rfAbrir() {
     '<div id="rfCaja" role="dialog" aria-label="Firmar recibos"><div>' +
       '<h3>✍ Firmar recibos (empleador)</h3><div class="rf-sub">Todo queda en esta computadora: ni los recibos ni la firma se suben.</div>' +
       '<div class="rf-paso">1. Firma del empleador</div><div id="rfFirma"></div>' +
-      '<div class="rf-paso">Aclaración</div><textarea id="rfTexto" rows="2" oninput="rfTexto(this.value)"></textarea>' +
+      '<div class="rf-paso">Texto debajo (opcional)</div><textarea id="rfTexto" rows="2" oninput="rfTexto(this.value)"></textarea>' +
       '<div class="rf-paso">2. Recibos del estudio</div><button class="gp-btn pri" style="margin-top:6px" onclick="document.getElementById(\'rfPdf\').click()">📄 Elegir PDF</button>' +
       '<input type="file" id="rfPdf" accept="application/pdf" multiple style="display:none" onchange="rfPdfs(this.files);this.value=\'\'"><div id="rfArch" class="rf-sub"></div>' +
       '<div class="rf-paso">3. Lugar de la firma</div><div id="rfAyuda" class="rf-sub"></div>' +
@@ -110,9 +122,9 @@ function rfAbrir() {
     '<div><div id="rfNav"></div><div id="rfHoja" style="display:none"><canvas></canvas><img id="rfSelloVer" alt="Firma" draggable="false" style="display:none"></div></div></div>' +
     '<input type="file" id="rfImg" accept="image/png,image/jpeg" style="display:none" onchange="rfCargarFirma(this.files[0]);this.value=\'\'">';
   document.body.appendChild(ov);
-  var cfg = rfCfg();
-  document.getElementById("rfTexto").value = cfg.texto != null ? cfg.texto : "Labayen\nEmpleador";
-  document.getElementById("rfTam").value = (cfg.pos && cfg.pos.w * 100) || 22;
+  rfSinTextoViejo();
+  document.getElementById("rfTexto").value = rfCfg().texto || "";
+  document.getElementById("rfTam").value = rfPosGral().w * 100;
   rfConectar();
   rfActualizarSello();
 }
@@ -157,14 +169,58 @@ async function rfPdfs(files) {
       var bytes = new Uint8Array(await files[f].arrayBuffer());
       var pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
       arch.push({ nombre: files[f].name, bytes: bytes, pdf: pdf });
-      for (var p = 1; p <= pdf.numPages; p++) pags.push({ a: arch.length - 1, p: p, no: false, pos: null });
+      for (var p = 1; p <= pdf.numPages; p++) pags.push({ a: arch.length - 1, p: p, no: true, pos: null, copia: "" });
     }
   } catch (e) { if (RF === yo) document.getElementById("rfArch").textContent = ""; alert("No se pudo abrir el PDF: " + (e && e.message || e)); return; }
   if (RF !== yo) return;
   RF.archivos = arch; RF.pags = pags; RF.i = 0; RF.solo = false;
   document.getElementById("rfArch").textContent = arch.map(function (a) { return a.nombre; }).join(", ") + " · " + pags.length + (pags.length === 1 ? " página" : " páginas");
   rfHoja();
+  rfBuscarDuplicados();
 }
+
+// ¿La hoja es ORIGINAL o DUPLICADO? El PDF puede traer texto o venir escaneado.
+function rfTipoCopia(t) {
+  t = String(t).toUpperCase().replace(/[^A-Z]/g, "");
+  return /DUPLI|PLICAD/.test(t) ? "dup" : /ORIGI|RIGINA|GINAL/.test(t) ? "orig" : "";
+}
+async function rfBuscarDuplicados() {
+  var yo = RF, pags = RF.pags, ws = [], sig = 0, hechas = 0, sigue = function () { return RF === yo && yo.pags === pags; };
+  yo.leyendo = "Buscando los duplicados…"; rfPintar();
+  try {
+    var falta = [];
+    for (var i = 0; i < pags.length; i++) {
+      var g = pags[i], tc = await (await yo.archivos[g.a].pdf.getPage(g.p)).getTextContent();
+      if (!sigue()) return;
+      g.copia = rfTipoCopia(tc.items.map(function (x) { return x.str; }).join(" "));
+      if (!g.copia) falta.push(g);
+    }
+    if (falta.length) ws = await recLectores(Math.max(1, Math.min(3, falta.length, (navigator.hardwareConcurrency || 2) - 1)));
+    await Promise.all(ws.map(async function (w) {
+      while (sig < falta.length && sigue()) {
+        var g = falta[sig++], page = await yo.archivos[g.a].pdf.getPage(g.p), vp = page.getViewport({ scale: 2400 / page.getViewport({ scale: 1 }).width });
+        var cv = document.createElement("canvas"), q = RF_COPIA;
+        cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+        var c = document.createElement("canvas"), an = Math.round(q[2] * cv.width), al = Math.round(q[3] * cv.height);
+        c.width = an + 40; c.height = al + 40;
+        var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(cv, Math.round(q[0] * cv.width), Math.round(q[1] * cv.height), an, al, 20, 20, an, al);
+        g.copia = rfTipoCopia((await w.recognize(c)).data.text);
+        hechas++;
+        if (sigue()) { yo.leyendo = "Buscando los duplicados: " + hechas + " de " + falta.length + "…"; rfPintar(); }
+      }
+    }));
+  } catch (e) { if (sigue()) alert("No se pudo leer qué hojas son DUPLICADO (" + (e && e.message || e) + "). Tildá a mano las que van firmadas."); }
+  finally { ws.forEach(function (w) { try { w.terminate(); } catch (e) {} }); }
+  if (!sigue()) return;
+  // Si mientras tanto tildó o destildó alguna, se respeta.
+  pags.forEach(function (g) { if (!g.mano) g.no = g.copia !== "dup"; });
+  yo.leyendo = "";
+  var d = pags.findIndex(function (g) { return !g.no; });
+  if (d > 0 && yo.i === 0) { yo.i = d; rfHoja(); } else rfPintar();
+}
+function rfVer(i) { RF.i = i; rfIr(0); }
 async function rfHoja() {
   var yo = RF, g = RF.pags[RF.i], vez = (RF.vezH = (RF.vezH || 0) + 1);
   if (!g) return;
@@ -180,7 +236,7 @@ async function rfHoja() {
 function rfIr(d) { RF.i = Math.max(0, Math.min(RF.pags.length - 1, RF.i + d)); RF.solo = !!RF.pags[RF.i].pos; rfHoja(); }
 
 // ── Lugar: { x, y, w } en fracción de la hoja como se ve (x, y = centro) ──
-function rfPos(g) { return (g && g.pos) || rfCfg().pos || null; }
+function rfPos(g) { return (g && g.pos) || rfPosGral(); }
 function rfPonerPos(pos) {
   var g = RF.pags[RF.i];
   if (!g) return;
@@ -192,7 +248,7 @@ function rfPonerPos(pos) {
 }
 function rfTam(v) { var p = rfPos(RF.pags[RF.i]); if (p) rfPonerPos({ x: p.x, y: p.y, w: v / 100 }); }
 function rfSolo(si) { var g = RF.pags[RF.i]; RF.solo = si; g.pos = si && rfPos(g) ? Object.assign({}, rfPos(g)) : null; rfPintar(); }
-function rfNo(si) { RF.pags[RF.i].no = !si; rfPintar(); }
+function rfNo(si) { var g = RF.pags[RF.i]; g.no = !si; g.mano = true; rfPintar(); }
 function rfConectar() {
   var h = document.getElementById("rfHoja"), mov = null;
   var en = function (e) { var r = h.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
@@ -217,19 +273,20 @@ function rfPintar() {
     document.getElementById("rfTam").value = p.w * 100;
   } else im.style.display = "none";
   document.getElementById("rfNav").innerHTML = !g ? '<span class="rf-sub">Acá vas a ver los recibos.</span>' :
-    '<button class="gp-btn" aria-label="Página anterior" onclick="rfIr(-1)"' + (RF.i ? '' : ' disabled') + '>←</button><b>Página ' + (RF.i + 1) + ' de ' + n + '</b>' +
+    '<button class="gp-btn" aria-label="Página anterior" onclick="rfIr(-1)"' + (RF.i ? '' : ' disabled') + '>←</button><b>Página ' + (RF.i + 1) + ' de ' + n + (g.copia ? ' · ' + (g.copia === 'dup' ? 'DUPLICADO' : 'ORIGINAL') : '') + '</b>' +
     '<button class="gp-btn" aria-label="Página siguiente" onclick="rfIr(1)"' + (RF.i < n - 1 ? '' : ' disabled') + '>→</button>' +
     '<label><input type="checkbox" onchange="rfNo(this.checked)"' + (g.no ? '' : ' checked') + '> Firmar esta página</label>' +
     '<label><input type="checkbox" onchange="rfSolo(this.checked)"' + (RF.solo ? ' checked' : '') + (g.no ? ' disabled' : '') + '> Mover solo en esta página</label>';
-  document.getElementById("rfAyuda").innerHTML = p ? 'Arrastrá la firma para moverla: cambia en todas las páginas y queda recordado. Revisá que <b>no tape</b> el lugar del empleado.'
-    : 'Tocá en la hoja donde dice <b>firma del empleador</b>. El lugar del empleado queda libre para que firme cada uno.';
+  document.getElementById("rfAyuda").innerHTML = 'Se firman solo las hojas <b>DUPLICADO</b>, siempre a la misma altura. Si hace falta, arrastrá la firma: cambia en todas y queda recordado.';
   var firmadas = RF.pags.filter(function (x) { return !x.no; }), falta = [];
+  var dudas = RF.pags.map(function (x, i) { return x.copia || x.mano ? -1 : i; }).filter(function (i) { return i >= 0; });
   if (!RF.sello) falta.push("cargar la firma");
   if (!n) falta.push("elegir el PDF");
   else if (!firmadas.length) falta.push("dejar al menos una página para firmar");
-  else if (firmadas.some(function (x) { return !rfPos(x); })) falta.push("marcar el lugar");
-  document.getElementById("rfBajar").disabled = !!falta.length || !!RF.bajando;
-  document.getElementById("rfFalta").textContent = falta.length ? "Falta " + falta.join(", ") + "." : "Se firman " + firmadas.length + " de " + n + " páginas.";
+  document.getElementById("rfBajar").disabled = !!falta.length || !!RF.bajando || !!RF.leyendo;
+  document.getElementById("rfFalta").innerHTML = RF.leyendo ? "⏳ " + RF.leyendo : (falta.length ? "Falta " + falta.join(", ") + "." : "Se firman " + firmadas.length + " de " + n + " páginas.") +
+    (n && dudas.length ? '<div style="color:#8a5a00">⚠ No se lee si son original o duplicado, y quedan sin firmar. Miralas y tildá las que correspondan: ' +
+      dudas.map(function (i) { return '<a href="#" onclick="rfVer(' + i + ');return false">pág. ' + (i + 1) + '</a>'; }).join(", ") + '</div>' : '');
 }
 
 // Un PDF firmado por cada PDF elegido.
