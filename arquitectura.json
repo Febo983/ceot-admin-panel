@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-23-para-transferir",
+  "version": "2026-12-23-transferencias-como-antes",
   "generado": "2026-12-24",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 11051
+      "lineas": 11031
     },
     {
       "ruta": "js/datos.js",
@@ -459,11 +459,6 @@
       "ruta": "js/retiro-efectivo.js",
       "rol": "Retiro de efectivo de fin de mes: cálculo desde Gastos y Pagos (+ horarios y Aguinaldo), pendientes de la planilla, importes de débitos automáticos desde el resumen BBVA (conc_mov_*), registro del retiro y aviso en Tareas de hoy.",
       "lineas": 517
-    },
-    {
-      "ruta": "js/transferir.js",
-      "rol": "Lista «Para transferir» de Transferencias del Mes: qué mandar con cada acreditación, marcar lo transferido (portal y pendientes), alias y Gastos A publicados que descuenta el plan.",
-      "lineas": 277
     },
     {
       "ruta": "js/retencion-reporte.js",

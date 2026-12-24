@@ -1673,24 +1673,13 @@ body { background: var(--iv0); color: var(--ink); }
 .tc-plan-res:empty { display:none; }
 .tc-plan-sep { margin:0 7px; opacity:.5; }
 .tc-plan-res b { color:var(--co-ink,#20241f); }
-.th-box { margin:10px 14px 6px; border:2px solid #1f3a2e; border-radius:8px; padding:10px 12px; font-size:.8rem; }
-.th-tit { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.th-tit > b { font-size:.95rem; margin-right:6px; }
-.th-chip.on { background:#1f3a2e; border-color:#1f3a2e; color:#fff; }
-.th-chip.th-tarde:not(.on) { border-color:var(--co-warn,#92610f); color:var(--co-warn,#92610f); font-weight:700; }
-.th-res { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin:10px 0 4px; font-size:.86rem; }
-.th-fila { display:grid; grid-template-columns:120px minmax(0,1fr) minmax(0,1.2fr) auto 138px; gap:4px 12px; align-items:center; padding:5px 0; border-top:1px solid var(--co-line,#d9d0b8); }
-.th-ap { font-weight:700; }
-.th-alias { overflow-wrap:anywhere; font-size:.74rem; }
-.th-alias a { color:inherit; }
-.th-fila .tc-copy { opacity:.6; }
-.th-fila.ok > :not(.th-ok) { opacity:.5; }
-.th-btn, .th-ok { justify-self:end; }
-.th-ok { color:#16a34a; font-size:.74rem; font-weight:700; white-space:nowrap; }
-.th-des { border:0; background:none; cursor:pointer; color:inherit; opacity:.7; }
-.th-aviso { margin-top:7px; font-size:.75rem; color:var(--co-ink-dim,#6b6a5a); }
-@media (max-width:640px) { .th-fila { grid-template-columns:minmax(0,1fr) auto; } .th-btn, .th-ok { grid-column:1 / -1; } }
+.tc-agenda { margin:6px 14px 4px; border:1px solid var(--co-line,#d9d0b8); border-radius:6px; padding:6px 10px; }
+.tc-agenda > summary { cursor:pointer; font-size:.78rem; font-weight:700; }
+.tc-ag-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px 16px; padding:8px 0 4px; }
+.tc-ag-fecha { border-left:3px solid #1f3a2e; padding-left:8px; }
+.tc-ag-tit { font-weight:800; font-size:.8rem; margin-bottom:2px; }
 .tc-ag-ok { font-size:.6rem; font-weight:700; color:#16a34a; text-transform:uppercase; letter-spacing:.3px; }
+.tc-ag-item { display:flex; justify-content:space-between; gap:8px; font-size:.72rem; padding:1px 0; }
 .tc-fila.tc-sel .tc-fecha { color:#1d4ed8; }
 .tc-txtbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 14px 2px; font-size:.76rem; }
 .tc-txtbar .tc-lbl { color:var(--co-ink-dim,#6b6a5a); margin-right:2px; }
@@ -3020,56 +3009,55 @@ html[data-theme="boceto"] #portalView th[style*="background:#fbf8f0"], html[data
   </div>
 </div>
 
-<script src="js/datos.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/portal-render.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/backup.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/admin-home.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gastos-pagos.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gastos-obra.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/coberturas.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/convenios-datos.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/convenios.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/cirugias.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/control-cx.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/horarios-consultorios.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/presentacion.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/sueldo-b.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/aguinaldo.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/retiro-efectivo.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/transferir.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/comprobantes-pdf.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/importar-liquidacion.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/fondo-laparoscopico.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gasto-equipo-anual.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gasto-equipo-anual-viz.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gasto-destiempo.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/encuestas-tv.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/importador-pasos.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/retencion-reporte.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/fondo-iibb.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/dla.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/redsom.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/seguimiento-cobro.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/conciliacion.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/nun-data.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/accesos-debitos.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/protocolos-nun-motor.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/recibos-sueldo.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/protocolos-nun.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/tareas-hoy.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/estadisticas-datos.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/estadisticas.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/estadisticas-secretarias.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/estadisticas-export.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/estadisticas-reportes.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/estadisticas-general-pdf.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/buzon.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/gastos-casa.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/notas.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/modulo-solo.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
-<script src="js/movimiento.js?v=2026-12-24-aporte-delacolina-3m-ab"></script>
+<script src="js/datos.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/portal-render.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/backup.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/admin-home.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gastos-pagos.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gastos-obra.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/coberturas.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/convenios-datos.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/convenios.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/cirugias.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/control-cx.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/horarios-consultorios.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/presentacion.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/sueldo-b.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/aguinaldo.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/retiro-efectivo.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/comprobantes-pdf.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/importar-liquidacion.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/fondo-laparoscopico.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gasto-equipo-anual.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gasto-equipo-anual-pdf.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gasto-equipo-anual-viz.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gasto-equipo-torre-deuda.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gasto-destiempo.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/encuestas-tv.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/importador-pasos.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/retencion-reporte.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/fondo-iibb.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/dla.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/redsom.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/seguimiento-cobro.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/conciliacion.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/nun-data.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/accesos-debitos.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/protocolos-nun-motor.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/recibos-sueldo.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/protocolos-nun.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/tareas-hoy.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/estadisticas-datos.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/estadisticas.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/estadisticas-secretarias.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/estadisticas-export.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/estadisticas-reportes.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/estadisticas-general-pdf.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/buzon.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/gastos-casa.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/notas.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/modulo-solo.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
+<script src="js/movimiento.js?v=2026-12-24-aporte-delacolina-3m-ac"></script>
 <script>
 // ══════ ARRANQUE ════════════════════════════════════════════
 // Datos, config, endpoints y helpers base viven en js/datos.js (carga arriba).
@@ -5084,6 +5072,13 @@ function chequeNotaSet(clave, campo, valor) {
   if (Object.keys(e).length) CHEQUE_NOTAS[clave] = e; else delete CHEQUE_NOTAS[clave];
   chequeNotasGuardar();
 }
+// Tilde: se guarda y se marca la fila sin repintar toda la pantalla, así no
+// se cierra nada ni se pierde lo que se esté escribiendo en otra nota.
+function chequeNotaTilde(el, clave) {
+  chequeNotaSet(clave, 'ok', el.checked);
+  var fila = el.closest('.tc-fila');
+  if (fila) fila.classList.toggle('ok', el.checked);
+}
 function transfSimpleVista(detalle) {
   TS_VISTA_DETALLE = !!detalle;
   renderSueldoDirector();
@@ -5437,10 +5432,7 @@ function planTransferenciasCalc_(periodo, apellido) {
   var conObra = obraFinCuotas(apellido).some(function(x) { return x.mes === periodo || (x.tipo === 'cm' && periodoAnterior(x.mes) === periodo); });
   var pref = periodo + '|' + apellido + '|';
   var conReal = Object.keys(PLAN_REAL.real).some(function(k) { return k.indexOf(pref) === 0; });
-  // Desde Diciembre 26 hay plan para todos (el que no tiene sueldo ni familiares
-  // cobra cada cheque como dividendo): así "Para transferir" los incluye.
-  var paraTodos = PERIODOS_TODOS.indexOf(periodo) >= PERIODOS_TODOS.indexOf(PLAN_ARRASTRE_DESDE);
-  if (!objetivos.length && !conArrastre && !conObra && !conReal && !paraTodos) return null;
+  if (!objetivos.length && !conArrastre && !conObra && !conReal) return null;
   var doc = DOCTORES.filter(function(d) { return d.apellido === apellido; })[0];
   var base = doc ? transfDetalleCheques(periodo, doc) : null;
   if (!base) return null;
@@ -5450,7 +5442,6 @@ function planTransferenciasCalc_(periodo, apellido) {
     .filter(function(m) { return m.importe; })
     .sort(function(a, b) { return (a.num || 0) - (b.num || 0) || a.i - b.i; });
 
-  var ga = planGastosA(periodo, apellido, base.detalle);
   var saldo = arrastre ? arrastre.retenido : 0;
   var ultimaFecha = 0, filas = {}, resumen = [], dividendos = 0, primerDividendo = null;
   // ¿Puede entrar más plata este mes? CEM/OSDE pendientes, o el mes todavía
@@ -5473,78 +5464,46 @@ function planTransferenciasCalc_(periodo, apellido) {
     var neto = netoEfectivo(transfFamKey(periodo, apellido, d.fecha), d.neto);
     var num = planFechaNum(d.fecha);
     if (num !== null) ultimaFecha = num;
-    var fila = { acum: 0, objetivo: null, eventos: [], movs: [], deuda: 0, real: null, ga: 0 };
-    // Lo ya marcado como transferido (js/transferir.js) queda fijo.
-    var claveCh = chequeNotaClave(periodo, apellido, d.fecha), nota = CHEQUE_NOTAS[claveCh] || {}, fijo = nota.h || null;
-    var viejo = !!nota.ok && !fijo;
-    var esHecho = function(id, parcial) {
-      return viejo || !!(fijo && id in fijo) || (id === 'sueldo' && !parcial
-        && (SUELDO_DIRECTOR_LISTA.indexOf(apellido) !== -1 ? sueldoDirectorEstaHecho : sueldoBbvaEstaHecho)(periodo, apellido));
-    };
+    var fila = { acum: 0, objetivo: null, eventos: [], movs: [], deuda: 0, real: null };
     // Movimientos con fecha anterior a este cheque (o sin fecha) se descuentan antes.
     aplicarMovs(num !== null ? num - 1 : ultimaFecha, fila);
-    var rec = PLAN_REAL.real[claveCh];
-    // Gastos A publicados que salen de este cheque: no son para transferir.
-    if (ga && ga.porFecha[d.fecha] && !viejo && !(rec && (rec.items || []).some(function(it) { return planEsGastosA(it.d); }))) {
-      fila.ga = ga.porFecha[d.fecha];
-      neto -= fila.ga;
-    }
     saldo += neto;
 
+    var rec = PLAN_REAL.real[chequeNotaClave(periodo, apellido, d.fecha)];
     if (rec && rec.items && rec.items.length) {
       // Lo que se hizo de verdad con este cheque. Monto vacío = "el resto del cheque".
       fila.real = rec;
       var explicito = rec.items.reduce(function(s, it) { return s + (it.monto > 0 ? it.monto : 0); }, 0);
       var resto = Math.max(0, neto - explicito);
       rec.items.forEach(function(it) {
-        var m = (fijo && fijo[it.d] > 0) ? fijo[it.d] : (it.monto > 0 ? it.monto : resto);
+        var m = it.monto > 0 ? it.monto : resto;
         if (!m) return;
         if (it.d === 'retenido') { fila.eventos.push({ tipo: 'retenido', nombre: 'Retenido en cuenta CEOT', monto: m, real: true }); return; }
         saldo -= m;
         if (it.d === 'dividendo') {
           dividendos += m; if (!primerDividendo) primerDividendo = d.fecha;
-          fila.eventos.push({ id: 'dividendo', hecho: esHecho('dividendo'), tipo: 'dividendo', nombre: 'Dividendos', monto: m, real: true });
+          fila.eventos.push({ tipo: 'dividendo', nombre: 'Dividendos', monto: m, real: true });
           return;
         }
         var o = planBuscarObj(objetivos, it.d);
-        if (!o) { fila.eventos.push({ id: it.d, hecho: esHecho(it.d), tipo: 'otro', nombre: it.d.replace(/^fam:/, ''), monto: m, real: true }); return; }
+        if (!o) { fila.eventos.push({ tipo: 'otro', nombre: it.d.replace(/^fam:/, ''), monto: m, real: true }); return; }
         var antes = falta(o);
         o.pagado += m;
         var completo = falta(o) <= 0.5;
-        fila.eventos.push({ id: it.d, hecho: esHecho(it.d, !completo), tipo: o.tipo, nombre: o.nombre, monto: m, real: true, parcial: !completo });
+        fila.eventos.push({ tipo: o.tipo, nombre: o.nombre, monto: m, real: true, parcial: !completo });
         if (completo && antes > 0.5) resumen.push({ nombre: o.nombre, fecha: d.fecha, real: true });
       });
     } else {
-      // Primero lo que ya se transfirió con este cheque, con el importe que se marcó.
-      Object.keys(fijo || {}).forEach(function(id) {
-        var mf = fijo[id];
-        if (!(mf > 0)) return;
-        saldo -= mf;
-        if (id.indexOf('dividendo') === 0) {
-          dividendos += mf; if (!primerDividendo) primerDividendo = d.fecha;
-          fila.eventos.push({ id: id, hecho: true, tipo: 'dividendo', nombre: 'Dividendos', monto: mf });
-          return;
-        }
-        var of = planBuscarObj(objetivos, id);
-        if (!of) { fila.eventos.push({ id: id, hecho: true, tipo: 'otro', nombre: id.replace(/^fam:/, ''), monto: mf }); return; }
-        var antesF = falta(of);
-        of.pagado += mf;
-        fila.eventos.push({ id: id, hecho: true, tipo: of.tipo, nombre: of.nombre, monto: mf, parcial: falta(of) > 0.5 });
-        if (falta(of) <= 0.5 && antesF > 0.5) resumen.push({ nombre: of.nombre, fecha: d.fecha });
-      });
       // Plan: cada obligación sale entera con el cheque que la completa.
       var o;
       while ((o = siguiente()) && saldo >= falta(o) - 0.5) {
         var m = falta(o);
         saldo -= m; o.pagado += m;
-        fila.eventos.push({ id: o.id, hecho: esHecho(o.id), tipo: o.tipo, nombre: o.nombre, monto: m });
+        fila.eventos.push({ tipo: o.tipo, nombre: o.nombre, monto: m });
         resumen.push({ nombre: o.nombre, fecha: d.fecha });
       }
       if (!siguiente() && saldo > 0.5) {
-        // Si ya se mandaron dividendos con este cheque, lo que se agregue va aparte.
-        var idDiv = 'dividendo', nDiv = 2;
-        while (fijo && idDiv in fijo) idDiv = 'dividendo#' + nDiv++;
-        fila.eventos.push({ id: idDiv, hecho: esHecho(idDiv), tipo: 'dividendo', nombre: 'Dividendos', monto: saldo });
+        fila.eventos.push({ tipo: 'dividendo', nombre: 'Dividendos', monto: saldo });
         dividendos += saldo;
         if (!primerDividendo) primerDividendo = d.fecha;
         saldo = 0;
@@ -5566,7 +5525,7 @@ function planTransferenciasCalc_(periodo, apellido) {
     filas: filas, resumen: resumen, dividendos: dividendos, primerDividendo: primerDividendo,
     pendienteObjetivo: pend, faltan: pend ? falta(pend) - Math.max(0, saldo) : 0,
     pendientes: objetivos.filter(function(o) { return falta(o) > 0.5; }),
-    saldoFinal: saldo, movsFinales: movsFinales, hayPendiente: hayPendiente, gastosA: ga
+    saldoFinal: saldo, movsFinales: movsFinales, hayPendiente: hayPendiente
   };
 }
 
@@ -5579,8 +5538,7 @@ function planChipHtml(e, listo) {
   var txt = nom + ' <span class="tc-plan-m">' + fmt(e.monto) + '</span>' + (e.parcial ? ' <i>(parcial)</i>' : '');
   var title = e.real ? 'Registrado: lo que se hizo de verdad con este cheque'
             : (listo ? 'El cheque ya se acreditó: se puede transferir' : 'Transferir cuando se acredite el cheque');
-  if (e.hecho) title = 'Ya transferido';
-  return '<span class="tc-plan-chip ' + cls + (e.real ? ' tc-plan-real' : '') + '" title="' + title + '">' + (e.hecho ? '✓ ' : '') + (e.real ? '✎ ' : '') + txt + '</span>';
+  return '<span class="tc-plan-chip ' + cls + (e.real ? ' tc-plan-real' : '') + '" title="' + title + '">' + (e.real ? '✎ ' : '') + txt + '</span>';
 }
 
 // Renglón debajo de cada cheque: qué se transfiere con él o cuánto lleva juntado.
@@ -5591,7 +5549,6 @@ function planFilaHtml(plan, fecha) {
   fila.movs.forEach(function(m) {
     partes.push('<span class="tc-plan-mov">− ' + escAttr(m.concepto) + ' ' + fmt(m.importe) + (m.fecha ? ' (' + escAttr(m.fecha) + ')' : '') + '</span>');
   });
-  if (fila.ga) partes.push('<span class="tc-plan-mov" title="Su parte de los Gastos A publicados: queda en CEOT, no se transfiere">− Gastos A ' + fmt(fila.ga) + '</span>');
   var listo = chequeAcreditado(fecha);
   fila.eventos.forEach(function(e) { partes.push(planChipHtml(e, listo)); });
   if (fila.deuda) {
@@ -5638,9 +5595,6 @@ function planResumenHtml(plan) {
   }
   plan.movsFinales.forEach(function(m) {
     partes.push('<span class="tc-plan-mov">− ' + escAttr(m.concepto) + ' ' + fmt(m.importe) + ' (' + escAttr(m.fecha) + ', se descuenta de lo próximo)</span>');
-  });
-  if (plan.gastosA) plan.gastosA.espera.forEach(function(x) {
-    partes.push('<span class="tc-plan-falta">Gastos A ' + fmt(x.monto) + ' sale de «' + escAttr(x.clave) + '», ' + x.motivo + ': sin descontar</span>');
   });
   var sep = '<span class="tc-plan-sep">·</span>';
   return lineaArr + '<div class="tc-plan-res">' + partes.join(sep) + linkArr + '</div>';
@@ -5706,7 +5660,6 @@ function planRealGuardarPop(periodo, apellido, fecha) {
   if (sinMonto > 1) { alert('Solo un renglón puede quedar sin importe (el que se lleva el resto del cheque).'); return; }
   var clave = chequeNotaClave(periodo, apellido, fecha);
   var nota = (pop.querySelector('.plan-pop-nota').value || '').trim();
-  tsHechoAlEditar(clave, items.length > 0);
   if (!items.length) { delete PLAN_REAL.real[clave]; }
   else PLAN_REAL.real[clave] = { items: items, nota: nota, actualizado: new Date().toISOString() };
   planRealGuardar();
@@ -5714,8 +5667,6 @@ function planRealGuardarPop(periodo, apellido, fecha) {
   renderSueldoDirector();
 }
 function planRealQuitar(periodo, apellido, fecha) {
-  _planMemo = {};
-  tsHechoAlEditar(chequeNotaClave(periodo, apellido, fecha), false);
   delete PLAN_REAL.real[chequeNotaClave(periodo, apellido, fecha)];
   planRealGuardar();
   planPopCerrar();
@@ -5779,6 +5730,42 @@ function planArrastreQuitar(periodo, apellido) {
   renderSueldoDirector();
 }
 
+// Agenda del mes: qué transferir con cada acreditación, para todos.
+function planAgendaHtml(periodo) {
+  var porFecha = {}, orden = [];
+  SUELDO_DIRECTOR_LISTA.concat(PRESTAMO_CASA_SOCIOS).forEach(function(ap) {
+    var plan = planTransferencias(periodo, ap);
+    if (!plan) return;
+    Object.keys(plan.filas).forEach(function(f) {
+      plan.filas[f].eventos.forEach(function(e) {
+        if (e.tipo === 'retenido') return;
+        var rot = transfEsCemFin(f) ? f : (/CEM/.test(f) ? 'CEM' : (/OSDE/.test(f) ? 'OSDE' : f));
+        if (!porFecha[rot]) { porFecha[rot] = []; orden.push(rot); }
+        porFecha[rot].push({ ap: ap, e: e });
+      });
+    });
+  });
+  if (!orden.length) return '';
+  // El CEM a fin de mes va después del cheque Colón del mismo día.
+  var rank = function(r) { var n = planFechaNum(r); return n === null ? (r === 'CEM' ? -1 : 9999) : n + (transfEsCemFin(r) ? 0.5 : 0); };
+  orden.sort(function(a, b) { return rank(a) - rank(b); });
+  var bloques = orden.map(function(f) {
+    var items = porFecha[f].map(function(x) {
+      var e = x.e;
+      var que = e.tipo === 'dividendo' ? 'dividendos' : (e.tipo === 'sueldo' ? e.nombre.toLowerCase() : 'a ' + e.nombre);
+      return '<div class="tc-ag-item"><span>' + (e.real ? '✎ ' : '') + escAttr(x.ap) + ' — ' + escAttr(que) + (e.parcial ? ' (parcial)' : '') + '</span><span class="tc-monto" style="min-width:0">' + fmt(e.monto) + '</span></div>';
+    }).join('');
+    var listo = f !== 'CEM' && f !== 'OSDE' && chequeAcreditado(f);
+    return '<div class="tc-ag-fecha"><div class="tc-ag-tit">' + escAttr(f) + (listo ? ' <span class="tc-ag-ok">acreditado</span>' : '') + '</div>' + items + '</div>';
+  }).join('');
+  return '<details class="tc-agenda"' + (PLAN_AGENDA_ABIERTA ? ' open' : '') + ' ontoggle="PLAN_AGENDA_ABIERTA=this.open">'
+    + '<summary>📅 Qué transferir con cada acreditación (sueldos, familiares y dividendos)</summary>'
+    + '<div class="tc-ag-grid">' + bloques + '</div>'
+    + '<div class="tc-sub" style="padding:2px 2px 4px">Orden: lo adeudado del mes anterior → sueldo → familiares → dividendos. Cada transferencia sale entera con el cheque que la completa; lo que sobra pasa a juntar para la siguiente. ✎ = registrado a mano (lo que se hizo de verdad).</div>'
+    + '</details>';
+}
+var PLAN_AGENDA_ABIERTA = false;
+
 function transfChequesProfHtml(periodo, apellido) {
   var doc = DOCTORES.filter(function(d) { return d.apellido === apellido; })[0];
   if (!doc) return '';
@@ -5813,7 +5800,7 @@ function transfChequesProfHtml(periodo, apellido) {
       ? '<span class="tc-fecha" title="' + escAttr(d.cemInfo ? 'CEM, ' + d.cemInfo : d.fecha) + '">' + rotuloHtml + '</span>'
       : '<span class="tc-fecha tc-elegible" title="' + escAttr(d.cemInfo ? 'CEM, ' + d.cemInfo : d.fecha) + ' — clic para sumarlo/sacarlo del .txt" onclick="tsTxtToggle(\'' + tsJs(apellido) + '\',\'' + tsJs(d.fecha) + '\')">' + rotuloHtml + '</span>';
     return '<div class="tc-fila' + (est.ok ? ' ok' : '') + (sel ? ' tc-sel' : '') + '">'
-      + '<input type="checkbox" title="Marcar todo lo de este cheque como transferido"' + (est.ok ? ' checked' : '') + (d.pendiente ? ' disabled' : '') + ' onchange="tsMarcar(\'' + tsJs(periodo) + '\',[{ap:\'' + tsJs(apellido) + '\',fecha:\'' + tsJs(d.fecha) + '\',id:null}],this.checked)">'
+      + '<input type="checkbox" title="Marcar"' + (est.ok ? ' checked' : '') + (d.pendiente ? ' disabled' : '') + ' onchange="chequeNotaTilde(this,\'' + cJs + '\')">'
       + fechaHtml
       + montoHtml
       + '<div class="tc-linea">'
@@ -5975,7 +5962,6 @@ function tsEditGuardar(periodo, apellido) {
     if (cambios.neto[k] === null) delete NETO_OVERRIDE[k]; else NETO_OVERRIDE[k] = cambios.neto[k];
   });
   Object.keys(cambios.real).forEach(function(k) {
-    tsHechoAlEditar(k, !!cambios.real[k]);
     if (!cambios.real[k]) { delete PLAN_REAL.real[k]; return; }
     var prev = PLAN_REAL.real[k] || {};
     PLAN_REAL.real[k] = { items: cambios.real[k], nota: prev.nota || '', actualizado: new Date().toISOString() };
@@ -6400,8 +6386,8 @@ function transfSimpleHtml(periodo) {
   };
   return '<details class="tc-box"' + (TS_ABIERTO ? ' open' : '') + ' ontoggle="TS_ABIERTO=this.open">'
     + '<summary class="sd-acc-head">🧾 Cheques del mes — ' + periodoNombre(periodo) + '</summary>'
-    + tsHoyHtml(periodo)
     + tsTxtBarraHtml(periodo)
+    + planAgendaHtml(periodo)
     + '<div class="tc-cols">'
     +   col('Directores', SUELDO_DIRECTOR_LISTA)
     +   col('Resto de profesionales', PRESTAMO_CASA_SOCIOS)
@@ -8673,7 +8659,6 @@ function restoProfesionalesTabHtml(periodo) {
 // anotaciones derivadas sin cheque. No suma un total general a propósito: lo
 // de familiares sale de la misma plata del neto/saldo (se contaría doble).
 function transfResumenPendientes(periodo) {
-  _planMemo = {};
   var orden = [], porProf = {};
   function slot(ap) { if (!porProf[ap]) { porProf[ap] = []; orden.push(ap); } return porProf[ap]; }
   function docDe(ap) { return DOCTORES.filter(function(d) { return d.apellido === ap; })[0]; }
@@ -8684,7 +8669,7 @@ function transfResumenPendientes(periodo) {
     var s = transfSueldoDirector(periodo, doc, SUELDO_DIRECTOR_MONTO);
     var it = slot(ap);
     if (!s) { it.push({ txt: 'Sueldo Director', nota: 'sin datos cargados', est: 'no' }); return; }
-    if (sueldoDirectorEstaHecho(periodo, ap) || tsYaTransferido(periodo, ap).sueldo) return;
+    if (sueldoDirectorEstaHecho(periodo, ap)) return;
     if (!s.alcanza) {
       it.push({ txt: 'Sueldo Director', monto: s.monto, est: 'no', nota: 'no alcanza este mes, faltan ' + fmt(s.faltante) });
       totales.sueldoNo += s.monto;
@@ -8711,13 +8696,8 @@ function transfResumenPendientes(periodo) {
     if (SUELDO_BBVA_LISTA.indexOf(ap) !== -1) {
       notas.push('incluye sueldo BBVA ' + fmt(SUELDO_BBVA_MONTO) + (sueldoBbvaEstaHecho(periodo, ap) ? ' (ya transferido)' : ''));
     }
-    var yaT = tsYaTransferido(periodo, ap), queda = base.totalNetoMes - yaT.total - yaT.ga;
-    if (yaT.total) {
-      if (queda < 1) return;
-      notas.push('ya transferido ' + fmt(yaT.total));
-    }
-    it.push({ txt: 'Neto del mes', monto: queda, est: listo ? 'ya' : 'no', nota: notas.join(' · ') });
-    if (listo) totales.resto += queda; else totales.restoNo += queda;
+    it.push({ txt: 'Neto del mes', monto: base.totalNetoMes, est: listo ? 'ya' : 'no', nota: notas.join(' · ') });
+    if (listo) totales.resto += base.totalNetoMes; else totales.restoNo += base.totalNetoMes;
   });
 
   // Transferencias a familiares ya registradas y todavía no marcadas
@@ -8725,7 +8705,7 @@ function transfResumenPendientes(periodo) {
     var parts = key.split('|');
     if (parts[0] !== periodo || !porProf[parts[1]]) return;
     (TRANSF_FAM[key] || []).forEach(function(e, i) {
-      if (transfFamEstaTransferido(key, i) || tsYaTransferido(periodo, parts[1]).fam(e.nombre)) return;
+      if (transfFamEstaTransferido(key, i)) return;
       porProf[parts[1]].push({ txt: 'Familiar: ' + e.nombre, monto: e.importe, est: 'fam', nota: (e.cheques && e.cheques.length ? 'cheque ' + e.cheques.join(' + ') : '') });
       totales.fam += (e.importe || 0);
     });
@@ -8736,7 +8716,7 @@ function transfResumenPendientes(periodo) {
     var famArr = TRANSF_FAM[transfFamProfKey(periodo, ap)] || [];
     (TRANSF_DERIV[ap] || []).forEach(function(d) {
       var yaTiene = famArr.some(function(f) { return f.nombre === d.nombre; });
-      if (yaTiene || tsYaTransferido(periodo, ap).fam(d.nombre)) return;
+      if (yaTiene) return;
       porProf[ap].push({ txt: 'Familiar: ' + d.nombre, monto: d.importe, est: 'fam', nota: 'anotado, sin cheque asignado todavía' });
       totales.fam += (d.importe || 0);
     });
@@ -11015,7 +10995,7 @@ async function restaurarAporteCeotPct() {
 // IMPORTANTE al deployar: bumpear CURRENT_BUILD acá Y el contenido de version.txt
 // juntos, a un valor nuevo (fecha-hora alcanza), o este chequeo nunca detecta nada.
 (function () {
-  var CURRENT_BUILD = '2026-12-24-aporte-delacolina-3m-ab';
+  var CURRENT_BUILD = '2026-12-24-aporte-delacolina-3m-ac';
   window.CEOT_BUILD = CURRENT_BUILD;
   function mostrarBannerActualizacion() {
     var rb = document.getElementById('adminRefreshBtn');
