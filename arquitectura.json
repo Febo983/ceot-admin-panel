@@ -461,6 +461,11 @@
       "lineas": 517
     },
     {
+      "ruta": "js/transferir.js",
+      "rol": "Lista «Para transferir» de Transferencias del Mes: qué mandar con cada acreditación, marcar lo transferido (portal y pendientes), alias y Gastos A publicados que descuenta el plan.",
+      "lineas": 277
+    },
+    {
       "ruta": "js/retencion-reporte.js",
       "rol": "Reporte PDF individual de Retención Ganancias.",
       "lineas": 522
