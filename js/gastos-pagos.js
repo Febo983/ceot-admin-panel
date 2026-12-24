@@ -50,11 +50,18 @@ function gpNum(s) {
   var n = parseFloat(s);
   return isNaN(n) ? null : n;
 }
-function gpEstado(metodo, importe) {
+// Desde enero 2027 (24/12/2026) cargar el importe ya no es "pagado": lo es
+// cuando tiene fecha de pago (botón "Pagué", débitos y transferencias del BBVA).
+// Los meses anteriores quedan como estaban: se cargaban sin fecha.
+var GP_PAGO_DESDE = "enero2027";
+function gpPidePago(mes) { return !!mes && gpMesOrden(mes) >= gpMesOrden(GP_PAGO_DESDE); }
+function gpEstado(metodo, importe, fecha, mes) {
   if (importe == null) return "sindato";
-  var m = (metodo || "").toLowerCase();
+  var m = (metodo || "").toLowerCase(), nuevo = gpPidePago(mes);
+  if (nuevo && fecha) return "pagado";
   if (/pendiente|espera|tr[aá]mite/.test(m)) return "pendiente";
-  return "pagado";
+  if (!nuevo) return "pagado";
+  return gpEsDebitoAut(metodo) ? "debito" : "apagar";
 }
 // Débito automático: en el sheet figura como "🏦Adherido a Deb.Aut" (también
 // acepta "débito automático" / "deb. aut." escrito a mano).
@@ -95,6 +102,12 @@ function gpAPagar(mes) {
   });
   return g;
 }
+// Lo mismo, sin lo que ya se pagó. (Retiro de efectivo usa gpAPagar: necesita todo.)
+function gpPorPagar(mes) {
+  var g = gpAPagar(mes);
+  if (gpPidePago(mes)) Object.keys(g).forEach(function (k) { g[k] = g[k].filter(function (f) { return f.estado !== "pagado"; }); });
+  return g;
+}
 // Importe a usar en el listado: el real, o si falta el último conocido (estimado).
 function gpImp(f) { return f.importe != null ? f.importe : (f.ref != null ? f.ref : null); }
 function gpSuma(arr) { return arr.reduce(function (a, f) { return a + (gpImp(f) || 0); }, 0); }
@@ -112,7 +125,7 @@ function gpExportarAPagar(mes) {
   mes = mes || _gpMesAct;
   if (!GP_DATA || !mes) return;
   if (!window.jspdf) { alert("La librería PDF aún se está cargando. Esperá un segundo y volvé a intentar."); return; }
-  var g = gpAPagar(mes), d = GP_DATA.porMes[mes];
+  var g = gpPorPagar(mes), d = GP_DATA.porMes[mes];
   var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   var LM = 14, RM = 196, y = 18, hayEstim = false, total = 0;
   var X = { rubro: LM, det: 72, met: 128, imp: 180, chk: 186 };
@@ -213,6 +226,7 @@ function gpCompletar(data) {
   meses.forEach(function (m) {
     porMes[m].filas.forEach(function (f) {
       var key = gpLimpio(f.rubro).toLowerCase();
+      if (ultimo[key]) { f.prev = ultimo[key].imp; f.prevMes = ultimo[key].mes; }
       if (f.importe != null) ultimo[key] = { imp: f.importe, mes: m };
       else if (ultimo[key]) { f.ref = ultimo[key].imp; f.refMes = ultimo[key].mes; }
     });
@@ -416,7 +430,7 @@ function gpDesdeStore(st) {
     var filas = (m.filas || []).map(function (f) {
       var imp = gpNumONull(f.importe);
       return { id: f.id, rubro: f.rubro || "", detalle: f.detalle || "", importe: imp, metodo: f.metodo || "",
-               fecha: f.fecha || "", comp: f.comp || "", nota: f.nota || "", banco: f.banco || "", estado: gpEstado(f.metodo, imp) };
+               fecha: f.fecha || "", comp: f.comp || "", nota: f.nota || "", banco: f.banco || "", fijo: !!f.fijo, estado: gpEstado(f.metodo, imp, f.fecha, id) };
     });
     var emp = (m.emp || []).map(function (e) {
       var sa = gpNumONull(e.sa), sb = gpNumONull(e.sb);
@@ -730,7 +744,7 @@ function gpsCrearMes(st, mes) {
     .sort(function (a, b) { return gpMesOrden(b) - gpMesOrden(a); })[0];
   var b = prev ? st.meses[prev] : { filas: [], emp: [], sec: {} };
   st.meses[mes] = {
-    filas: (b.filas || []).map(function (f) { return { id: gpsNid(), rubro: f.rubro, detalle: f.detalle || "", importe: null, metodo: f.metodo || "", fecha: "", comp: "", nota: "" }; }),
+    filas: (b.filas || []).map(function (f) { return { id: gpsNid(), rubro: f.rubro, detalle: f.detalle || "", importe: null, metodo: f.metodo || "", fecha: "", comp: "", nota: "", fijo: !!f.fijo }; }),
     emp: (b.emp || []).map(function (e) { return { nombre: e.nombre, sa: null, sb: null }; }),
     sec: {}, recibido: []
   };
@@ -765,6 +779,30 @@ function gpSetFila(mes, fid, campo, el) {
   });
 }
 function gpUsarRef(mes, fid, monto) { gpsEditar(mes, function (m) { var f = gpFila(m, fid); if (!f) return false; f.importe = monto; }); }
+// Gastos fijos (📌): se marcan una vez, la marca pasa a los meses siguientes y
+// un solo botón les copia el último importe a todos.
+function gpFijo(mes, fid) { gpsEditar(mes, function (m) { var f = gpFila(m, fid); if (!f) return false; f.fijo = !f.fijo; }); }
+function gpFijosListos(mes) {
+  return GP_DATA.porMes[mes].filas.filter(function (f) { return f.fijo && gpFalta(f) && f.ref != null; });
+}
+function gpCopiarFijos(mes) {
+  var l = gpFijosListos(mes);
+  gpsEditar(mes, function (m) { l.forEach(function (r) { var f = gpFila(m, r.id); if (f && f.importe == null) f.importe = r.ref; }); });
+}
+function gpHoy() { var h = new Date(); return h.getFullYear() + "-" + ("0" + (h.getMonth() + 1)).slice(-2) + "-" + ("0" + h.getDate()).slice(-2); }
+function gpPague(mes, fid, si) { gpsEditar(mes, function (m) { var f = gpFila(m, fid); if (!f) return false; f.fecha = si ? gpHoy() : ""; }); }
+// Cuánto cambió contra el último importe anterior. raro: conviene mirarlo.
+function gpVariacion(f) {
+  if (f.importe == null || !(f.prev > 0)) return null;
+  var r = f.importe / f.prev, p = Math.round((r - 1) * 100);
+  return { pct: p, cero: r >= 5 || r <= 0.2, raro: r >= 1.5 || r <= 0.65 };
+}
+// Secciones plegables: recuerdan si estaban abiertas aunque se repinte.
+var _gpAbierto = {};
+function gpDet(k, titulo, cuerpo, abierto) {
+  var op = _gpAbierto[k] != null ? _gpAbierto[k] : !!abierto;
+  return '<details style="margin-top:12px"' + (op ? ' open' : '') + '><summary onclick="_gpAbierto[\'' + k + '\']=!this.parentNode.open" style="cursor:pointer;font-size:.78rem;font-weight:700;color:rgba(32,36,31,.65)">' + titulo + '</summary>' + cuerpo + '</details>';
+}
 function gpAgregarRubro(mes) {
   var n = prompt("Nombre del gasto nuevo (ej: «⚡ EDEA - Consultorio 3»):");
   if (!n || !n.trim()) return;
@@ -1065,6 +1103,15 @@ function gpRender(mes) {
         (sinRes ? ' <span style="font-size:.7rem;color:rgba(32,36,31,.5)">— falta importar el resumen BBVA de ' + gpCap(mes) + ' en <a href="javascript:void(0)" onclick="renderConciliacion()">Conciliación</a></span>'
                 : ' <span style="font-size:.7rem;color:rgba(32,36,31,.5)">débitos automáticos y transferencias</span>');
     }
+    var fij = gpFijosListos(mes).length;
+    if (fij) debMsg = '<button class="gp-btn pri" onclick="gpCopiarFijos(\'' + mes + '\')">📌 Copiar ' + fij + (fij === 1 ? ' gasto fijo' : ' gastos fijos') + '</button> ' + debMsg;
+    var raros = d.filas.filter(function (f) { var v = gpVariacion(f); return v && v.raro; });
+    if (raros.length) debMsg += '<div style="font-size:.74rem;color:#8a5a00;margin-top:6px"><b>⚠ Para revisar, cambiaron mucho:</b> ' + raros.map(function (f) {
+      var v = gpVariacion(f); return gpEsc(gpLimpio(f.rubro)) + ' (' + (v.pct > 0 ? '+' : '−') + Math.abs(v.pct) + ' %)'; }).join(' · ') + '</div>';
+    var tr = gpTotalDividir(mes), pub = typeof gastosAPubAvisosHtml === "function" && periodoAnterior(mes) ? gastosAPubAvisosHtml(periodoAnterior(mes)) : '';
+    var resumen = tr ? '<div id="gpResumen" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid rgba(32,36,31,.1)">' +
+      '<span>Total a dividir <b>' + (tr.estimado ? '≈ ' : '') + fmt(tr.total) + '</b> · por profesional <b>' + (tr.estimado ? '≈ ' : '') + fmt(Math.round(tr.total / 13)) + '</b></span>' +
+      '<button class="gp-btn" onclick="gastosTabReparto()">Ir al reparto →</button></div>' + pub : '';
     var pct = nTot ? Math.round(nCarg / nTot * 100) : 100;
     h += '<div class="gp-card" style="margin-bottom:12px">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
@@ -1072,25 +1119,27 @@ function gpRender(mes) {
         '<label style="font-size:.72rem;cursor:pointer;color:rgba(32,36,31,.65)"><input type="checkbox" ' + (_gpSoloFalta ? 'checked ' : '') + 'onchange="gpSoloFalta(this.checked)" style="vertical-align:-2px"> Ver solo lo que falta</label>' +
       '</div>' +
       '<div style="height:5px;background:rgba(32,36,31,.08);border-radius:3px;margin:7px 0 ' + (debMsg ? '8px' : '0') + '"><div style="height:100%;width:' + pct + '%;background:' + (nFalta ? '#d9a028' : '#16a34a') + ';border-radius:3px"></div></div>' +
-      debMsg + '</div>';
+      debMsg + resumen + '</div>';
   }
 
   // ── A pagar (efectivo / pago fácil / transferencias) ──
-  var gAP = gpAPagar(mes);
+  var gAP = gpPorPagar(mes), pidePago = real && gpPidePago(mes);
+  var nPag = pidePago ? d.filas.filter(function (f) { return f.estado === "pagado" && !gpEsDebitoAut(f.metodo); }).length : 0;
   var nAP = gAP.efectivo.length + gAP.pagofacil.length + gAP.transf.length;
   var nDeb = d.filas.filter(function (f) { return gpEsDebitoAut(f.metodo); }).length;
   h += '<div style="background:rgba(31,58,46,.06);border:1px solid rgba(31,58,46,.18);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.76rem">' +
     '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
-      '<span><b>A pagar ' + gpCap(mes) + ':</b> ' + GP_GRUPOS.map(function (gr) {
+      '<span><b>' + (pidePago ? 'Falta pagar ' : 'A pagar ') + gpCap(mes) + ':</b> ' + (nPag && !nAP ? '✓ nada, está todo pagado ' : '') + GP_GRUPOS.map(function (gr) {
         return gr.lbl + ' <b>' + (gpHayEstim(gAP[gr.k]) ? '≈ ' : '') + fmt(gpSuma(gAP[gr.k])) + '</b> (' + gAP[gr.k].length + ')';
       }).join(' · ') +
+      (nPag ? ' <span style="color:#16a34a">· ' + nPag + ' ya pagado' + (nPag === 1 ? '' : 's') + '</span>' : '') +
       (nDeb ? ' <span style="color:rgba(32,36,31,.5)">· ' + nDeb + ' por débito automático, no incluidos</span>' : '') + '</span>' +
       '<button class="gp-btn pri" onclick="gpExportarAPagar(\'' + mes + '\')"' + (nAP ? '' : ' disabled') + '>⬇ Listado a pagar (PDF)</button>' +
     '</div></div>';
 
   // ── Tabla de gastos ──
-  var stColor = { pagado: "#16a34a", pendiente: "#b13a2c", sindato: "rgba(32,36,31,.35)" };
-  var stLbl = { pagado: "Pagado", pendiente: "Pendiente", sindato: "Sin dato" };
+  var stColor = { pagado: "#16a34a", pendiente: "#b13a2c", sindato: "rgba(32,36,31,.35)", apagar: "#8a5a00", debito: "rgba(32,36,31,.5)" };
+  var stLbl = { pagado: "Pagado", pendiente: "Pendiente", sindato: "Sin dato", apagar: "A pagar", debito: "Débito aut." };
   var puedeEditar = edit && real;
   var fmtN = function (n) { return n == null ? "" : Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }); };
   var filasVer = d.filas.filter(function (f) { return !(_gpSoloFalta && real && !gpFalta(f)); });
@@ -1116,16 +1165,24 @@ function gpRender(mes) {
     var on = function (campo) { return ' id="gpi_' + f.id + '_' + campo + '" onchange="gpSetFila(\'' + mes + '\',\'' + f.id + '\',\'' + campo + '\',this)"'; };
     var refBtn = (f.importe == null && f.ref != null)
       ? '<button class="gp-x" style="color:#1f3a2e;font-size:.68rem;white-space:nowrap" title="Usar el último importe (' + periodoNombre(f.refMes) + ')" onclick="gpUsarRef(\'' + mes + '\',\'' + f.id + '\',' + f.ref + ')">= ' + fmt(f.ref) + '</button>' : '';
+    if (pidePago && f.importe != null) {
+      if (f.estado === "pagado") st += ' <button class="gp-x" title="Deshacer: todavía no lo pagué" onclick="gpPague(\'' + mes + '\',\'' + f.id + '\',false)">↩</button>';
+      else if (f.estado !== "debito") st = '<button class="gp-btn" style="padding:3px 9px;font-size:.68rem" title="Marca el pago con la fecha de hoy" onclick="gpPague(\'' + mes + '\',\'' + f.id + '\',true)">Pagué</button>';
+    }
+    var va = gpVariacion(f), vaHtml = va && (va.raro || Math.abs(va.pct) >= 10)
+      ? '<div title="' + periodoNombre(f.prevMes) + ': ' + fmt(f.prev) + '" style="font-size:.66rem;text-align:right;' + (va.raro ? 'color:#b13a2c;font-weight:700' : 'color:rgba(32,36,31,.5)') + '">' +
+        (va.raro ? '⚠ ' : '') + (va.pct > 0 ? '+' : '−') + Math.abs(va.pct) + ' % vs. ' + periodoNombre(f.prevMes) + (va.cero ? ' · ¿un cero de más o de menos?' : '') + '</div>' : '';
     var compLink = /^https?:\/\//.test(f.comp || "") ? ' <a href="' + gpEsc(f.comp) + '" target="_blank" title="Abrir comprobante" style="text-decoration:none">🔗</a>' : '';
     return '<tr' + (deb ? ' title="Débito automático — no entra en el listado a pagar"' : '') + '>' +
       '<td style="min-width:150px"><input class="gp-in" value="' + gpEsc(f.rubro) + '"' + on("rubro") + '></td>' +
       '<td style="min-width:120px"><input class="gp-in" style="font-size:.72rem;color:rgba(32,36,31,.6)" value="' + gpEsc(f.detalle) + '"' + on("detalle") + '></td>' +
-      '<td style="min-width:150px"><input class="gp-in gp-num' + (falta ? ' falta' : '') + '" inputmode="decimal" style="font-weight:700" placeholder="' + (f.ref != null ? '≈ ' + fmtN(f.ref) : '') + '" value="' + fmtN(f.importe) + '"' + on("importe") + '>' + refBtn + bbvaSel(f) + '</td>' +
+      '<td style="min-width:150px"><input class="gp-in gp-num' + (falta ? ' falta' : '') + '" inputmode="decimal" style="font-weight:700" placeholder="' + (f.ref != null ? '≈ ' + fmtN(f.ref) : '') + '" value="' + fmtN(f.importe) + '"' + on("importe") + '>' + refBtn + bbvaSel(f) + vaHtml + '</td>' +
       '<td style="min-width:130px"><input class="gp-in" list="gpMetodos" style="font-size:.72rem" value="' + gpEsc(f.metodo) + '"' + on("metodo") + '></td>' +
       '<td style="min-width:120px"><input class="gp-in" type="date" style="font-size:.72rem" value="' + gpEsc(f.fecha) + '"' + on("fecha") + '></td>' +
       '<td style="min-width:110px;white-space:nowrap"><input class="gp-in" style="font-size:.72rem;width:calc(100% - 20px)" placeholder="N° factura o link" value="' + gpEsc(f.comp) + '"' + on("comp") + '>' + compLink + '</td>' +
       '<td style="text-align:center;font-size:.68rem;font-weight:700">' + st + '</td>' +
-      '<td><button class="gp-x" title="Sacar este gasto de ' + gpCap(mes) + '" onclick="gpBorrarFila(\'' + mes + '\',\'' + f.id + '\')">✕</button></td></tr>';
+      '<td style="white-space:nowrap"><button class="gp-x" aria-pressed="' + !!f.fijo + '" style="' + (f.fijo ? 'opacity:1' : 'opacity:.3;filter:grayscale(1)') + '" title="' + (f.fijo ? 'Gasto fijo: se copia con «Copiar gastos fijos». Tocá para desmarcarlo' : 'Marcar como gasto fijo (mismo importe todos los meses)') + '" onclick="gpFijo(\'' + mes + '\',\'' + f.id + '\')">📌</button>' +
+      '<button class="gp-x" title="Sacar este gasto de ' + gpCap(mes) + '" onclick="gpBorrarFila(\'' + mes + '\',\'' + f.id + '\')">✕</button></td></tr>';
   }).join("");
   var metodos = {};
   GP_METODOS_BASE.forEach(function (x) { metodos[x] = 1; });
@@ -1174,21 +1231,22 @@ function gpRender(mes) {
         '<td><button class="gp-x" onclick="gpBorrarEmp(\'' + mes + '\',' + i + ')">✕</button></td></tr>';
     }).join("");
     var nSinSueldo = emp.filter(function (e) { return e.sa == null && e.sb == null; }).length;
-    h += '<details style="margin-top:14px"' + (puedeEditar && nSinSueldo ? ' open' : '') + '><summary style="cursor:pointer;font-size:.78rem;font-weight:700;color:rgba(32,36,31,.65)">Sueldos (' + emp.length + ')' + (real && nSinSueldo ? ' — <span style="color:#b7791f">' + nSinSueldo + ' sin cargar</span>' : '') + '</summary>' +
+    h += gpDet('sueldos', 'Sueldos (' + emp.length + ')' + (real && nSinSueldo ? ' — <span style="color:#b7791f">' + nSinSueldo + ' sin cargar</span>' : ''),
       '<div class="adm-table-wrap" style="margin-top:8px"><table class="adm-table"><thead><tr><th>Empleado</th><th style="text-align:right">Sueldo A</th><th style="text-align:right">Sueldo B</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>' + empRows + '</tbody></table></div>' +
       (puedeEditar ? '<button class="gp-btn" style="margin-top:6px" onclick="gpAgregarEmp(\'' + mes + '\')">＋ Agregar persona</button>' +
-        ' <button class="gp-btn" style="margin-top:6px" onclick="gpTraerSueldoB(\'' + mes + '\')">⏱ Traer Sueldo B de la planilla de horarios</button>' : '') + '</details>';
+        ' <button class="gp-btn" style="margin-top:6px" onclick="gpTraerSueldoB(\'' + mes + '\')">⏱ Traer Sueldo B de la planilla de horarios</button>' : ''), puedeEditar && nSinSueldo);
   }
 
   // ── Efectivo que dejaron médicos (lo usa Retiro de efectivo) ──
   var rec = d.recibido || [];
   if (rec.length || puedeEditar) {
-    h += '<details style="margin-top:10px"' + (rec.length ? ' open' : '') + '><summary style="cursor:pointer;font-size:.78rem;font-weight:700;color:rgba(32,36,31,.65)">Efectivo que dejaron médicos (' + rec.length + ')</summary><div class="gp-card" style="margin-top:6px">' +
+    var recTot = rec.reduce(function (a, r) { return a + (r.monto || 0); }, 0);
+    h += gpDet('recibido', 'Efectivo que dejaron médicos (' + rec.length + ')' + (recTot ? ' — ' + fmt(recTot) : ''), '<div class="gp-card" style="margin-top:6px">' +
       (rec.length ? rec.map(function (r, i) {
         return '<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0">' + gpEsc(r.quien) + '<span><b>' + (r.monto != null ? fmt(r.monto) : '—') + '</b>' +
           (puedeEditar ? ' <button class="gp-x" onclick="gpBorrarRec(\'' + mes + '\',' + i + ')">✕</button>' : '') + '</span></div>';
       }).join("") : '<span style="color:rgba(32,36,31,.5)">Nada este mes.</span>') +
-      (puedeEditar ? '<div style="margin-top:6px"><button class="gp-btn" onclick="gpAgregarRec(\'' + mes + '\')">＋ Agregar</button></div>' : '') + '</div></details>';
+      (puedeEditar ? '<div style="margin-top:6px"><button class="gp-btn" onclick="gpAgregarRec(\'' + mes + '\')">＋ Agregar</button></div>' : '') + '</div>');
   }
 
   // ── Excel para el estudio ──
@@ -1196,18 +1254,18 @@ function gpRender(mes) {
     return reales.map(function (m) { return '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + gpCap(m) + '</option>'; }).join("");
   };
   var hasta = real ? mes : reales[reales.length - 1];
-  h += '<div style="margin-top:18px"><div class="adm-sec-title" style="font-size:.8rem">Para el estudio contable</div><div class="gp-card">' +
+  h += gpDet('estudio', 'Excel para el estudio contable', '<div class="gp-card" style="margin-top:6px">' +
     'Detalle de los gastos (importe, método, fecha de pago y comprobante), sueldos y resumen por mes, en Excel.' +
     '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">Desde <select id="gpExDesde" style="font-family:inherit">' + opts(hasta) + '</select>' +
     ' hasta <select id="gpExHasta" style="font-family:inherit">' + opts(hasta) + '</select>' +
-    ' <button class="gp-btn pri" onclick="gpExcelEstudio()">⬇ Excel para el estudio</button></div></div></div>';
+    ' <button class="gp-btn pri" onclick="gpExcelEstudio()">⬇ Excel para el estudio</button></div></div>');
 
-  h += '<div style="font-size:.66rem;color:rgba(32,36,31,.4);margin-top:16px">' +
+  h += gpDet('opciones', 'Origen de los datos e importación', '<div style="font-size:.72rem;color:rgba(32,36,31,.55);margin-top:6px">' +
     (edit ? 'Los datos están guardados en el panel y se sincronizan entre las PCs.' + (GP_DATA.importado ? ' Importados de la planilla el ' + new Date(GP_DATA.importado).toLocaleDateString("es-AR") + '; la planilla ya no se usa.' : '') +
             ' Cada mes lleva el nombre del mes en que se paga (la planilla los nombraba un mes antes).' +
             (localStorage.getItem(GPS_BACKUP_KEY) ? ' <a href="javascript:void(0)" onclick="gpsDeshacerCorrimiento()" style="color:rgba(32,36,31,.4)">Deshacer el corrimiento de meses</a> ·' : '') +
             ' <a href="javascript:void(0)" onclick="gpsImportar(null)" style="color:rgba(32,36,31,.4)">Volver a importar la planilla</a>'
-          : 'Fuente: planilla «GASTOS Y PAGOS CEOT» (solo lectura).') + '</div>';
+          : 'Fuente: planilla «GASTOS Y PAGOS CEOT» (solo lectura).') + '</div>');
 
   body.innerHTML = h;
   if (typeof coInitScrollFade === "function") coInitScrollFade("gpChipsScroll", "gpChipsWrap");
@@ -1231,7 +1289,7 @@ function gpExcelEstudio() {
       var falta = gpFalta(f); if (falta) faltan++;
       var fe = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.fecha || "");
       gastos.push([nom, gpLimpio(f.rubro), gpLimpio(f.detalle), f.importe, gpLimpio(f.metodo), fe ? fe[3] + "/" + fe[2] + "/" + fe[1] : "", f.comp || "",
-        gpSinDeuda(f) && f.importe == null ? "Sin deuda" : (falta ? "FALTA CARGAR" : ({ pagado: "Pagado", pendiente: "Pendiente", sindato: "" })[f.estado])]);
+        gpSinDeuda(f) && f.importe == null ? "Sin deuda" : (falta ? "FALTA CARGAR" : ({ pagado: "Pagado", pendiente: "Pendiente", sindato: "", apagar: "A pagar", debito: "Débito automático" })[f.estado])]);
     });
     (d.emp || []).forEach(function (e) { sueldos.push([nom, gpLimpio(e.nombre), e.sa, e.sb, e.tot]); });
     resumen.push([nom, d.total, sc.sueldoA, sc.sueldoB, sc.cargas, sc.sindicatos, sc.cajaChica, sc.extra, d.filas.filter(gpFalta).length]);
