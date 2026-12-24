@@ -1,7 +1,7 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-23-firmar-recibos",
+  "version": "2026-12-23-firmar-duplicados",
   "generado": "2026-12-24",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
@@ -463,7 +463,7 @@
     {
       "ruta": "js/recibos-firma.js",
       "rol": "Firmar recibos de sueldo: agrega la firma del empleador al PDF del estudio, en el navegador. La imagen de la firma queda solo en esa computadora (no se sincroniza).",
-      "lineas": 267
+      "lineas": 324
     },
     {
       "ruta": "js/retencion-reporte.js",
