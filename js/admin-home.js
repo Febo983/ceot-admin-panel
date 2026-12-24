@@ -47,6 +47,12 @@ var ADM_SUBTABS = {
   liquidaciones: [
     { k:"liquidaciones", lbl:"Liquidación",        fn:"renderAdminPanelPage(tabMesActual())", tambien:["totalceot","fondoiibb"] }
   ],
+  // 24/12/2026: Gastos A dejó de ser un módulo aparte (pedido de Marcelo). Se
+  // cargan los gastos y, al lado, se reparten contra los cheques.
+  gastos: [
+    { k:"gastospagos",  lbl:"Gastos del mes",       fn:"gastosTabDelMes()" },
+    { k:"gastosa",      lbl:"Reparto (Gastos A)",   fn:"gastosTabReparto()" }
+  ],
   licencias: [
     { k:"licencias",    lbl:"Del personal", fn:"renderLicencias()" },
     { k:"coberturas",   lbl:"Coberturas",   fn:"renderCoberturas()" }

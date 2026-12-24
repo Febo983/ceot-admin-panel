@@ -1,8 +1,8 @@
 {
   "app": "CEOT — Panel Admin y Portal Profesional",
   "descripcion": "Aplicación web de una sola página (sin build) para CEOT, clínica de traumatología de Mar del Plata. Liquida honorarios, cheques y gastos de los profesionales, lleva la administración de la casa/obra y muestra a cada profesional su portal con netos mes a mes.",
-  "version": "2026-12-22-leon-lunes",
-  "generado": "2026-12-22",
+  "version": "2026-12-23-gastos-a-dentro-de-gastos-y-pagos",
+  "generado": "2026-12-24",
   "hosting": {
     "tipo": "GitHub Pages (estático)",
     "repo": "Febo983/ceot-admin-panel",
@@ -171,8 +171,8 @@
       "archivo": "index.html"
     },
     {
-      "grupo": "Transferencias del Mes",
-      "nombre": "Gastos A",
+      "grupo": "Casa",
+      "nombre": "Gastos A (pestaña Reparto de Gastos y Pagos)",
       "funcion": "abrirSdVista('gastosa')",
       "archivo": "index.html"
     },
@@ -363,7 +363,7 @@
     {
       "ruta": "index.html",
       "rol": "Shell de la app: HTML de login/admin/portal, CSS, y script principal (login, liquidaciones, Total CEOT, Retención, Transferencias del Mes, Préstamos, Licencias Hon., versión).",
-      "lineas": 10888
+      "lineas": 10964
     },
     {
       "ruta": "js/datos.js",
@@ -378,17 +378,17 @@
     {
       "ruta": "js/importar-liquidacion.js",
       "rol": "Modal de importación de liquidación: parseo Excel/CSV, MAPE_MAP, validación, preview y guardado.",
-      "lineas": 2503
+      "lineas": 2515
     },
     {
       "ruta": "js/admin-home.js",
       "rol": "Home del admin: accesos, fondo retro, checklist mensual, pendientes, agenda Google.",
-      "lineas": 1956
+      "lineas": 1964
     },
     {
       "ruta": "js/accesos-debitos.js",
       "rol": "Accesos (links), WhatsApp Gastos A, Débitos (importador + auditor) y CPSM / nota constancia CEM.",
-      "lineas": 2234
+      "lineas": 2238
     },
     {
       "ruta": "js/gastos-casa.js",
@@ -398,7 +398,7 @@
     {
       "ruta": "js/gastos-pagos.js",
       "rol": "Gastos y Pagos: carga mensual de servicios, alquiler, honorarios y sueldos (guardado en el panel, clave ceot_gastos_pagos; la planilla Gastos y Pagos CEOT solo para la importación única), débitos desde el BBVA y Excel para el estudio.",
-      "lineas": 1031
+      "lineas": 1257
     },
     {
       "ruta": "js/gastos-obra.js",
@@ -428,7 +428,7 @@
     {
       "ruta": "js/aguinaldo.js",
       "rol": "Aguinaldo: lectura del PDF de recibos del estudio con todo el personal (por CUIL/nombre, S.A.C. y neto, vista previa; omite profesionales y páginas resumen), aguinaldo B desde Gastos y Pagos, CSV, recibos imprimibles, aviso en Tareas de hoy.",
-      "lineas": 798
+      "lineas": 801
     },
     {
       "ruta": "js/gasto-equipo-anual.js",
@@ -458,7 +458,7 @@
     {
       "ruta": "js/retiro-efectivo.js",
       "rol": "Retiro de efectivo de fin de mes: cálculo desde Gastos y Pagos (+ horarios y Aguinaldo), pendientes de la planilla, importes de débitos automáticos desde el resumen BBVA (conc_mov_*), registro del retiro y aviso en Tareas de hoy.",
-      "lineas": 480
+      "lineas": 517
     },
     {
       "ruta": "js/retencion-reporte.js",
@@ -468,7 +468,7 @@
     {
       "ruta": "js/gasto-destiempo.js",
       "rol": "Cargar un gasto después de importada la liquidación, repartido en cheques no acreditados.",
-      "lineas": 445
+      "lineas": 692
     },
     {
       "ruta": "js/dla.js",
@@ -563,7 +563,7 @@
     {
       "ruta": "PUBLICAR.md",
       "rol": "Pasos para publicar.",
-      "lineas": 53
+      "lineas": 54
     },
     {
       "ruta": "version.txt",
@@ -593,7 +593,7 @@
     {
       "ruta": "js/horarios-consultorios.js",
       "rol": "Horarios de consultorios: grilla semanal (lunes a viernes) con las dos sedes (14 de julio y Consul 11) y los profesionales por hora de entrada; tocar un nombre marca sus turnos (ceot_horarios_sel). Editable (agregar, cambiar, borrar turnos; ceot_horarios_consultorios con syncPush/syncPull, base en HC_HORARIOS) y PDF A4 apaisado de la semana o de una sola sede. Sección «Consultorios libres» (22/12/2026): por sede, cuántos consultorios quedan libres en cada franja del día, buscador «¿Hay lugar?» y PDF; cantidad y horario de cada sede en ceot_horarios_sedes (14 de julio: 4 consultorios, 8 a 16).",
-      "lineas": 368
+      "lineas": 545
     }
   ],
   "backends": [

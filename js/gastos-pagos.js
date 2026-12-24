@@ -942,6 +942,7 @@ function renderGastosPagos() {
   admDesactivarSidebar();
   var b = document.getElementById("adm-sidenav-gastospagos");
   if (b) b.className = "adm-sidenav-btn active";
+  admSubtabs("gastos", "gastospagos");
   document.getElementById("adm-content").innerHTML =
     '<style>.gp-in{width:100%;box-sizing:border-box;border:1px solid transparent;background:transparent;font:inherit;padding:3px 5px;border-radius:5px;color:inherit}' +
     '.gp-in:hover{border-color:rgba(32,36,31,.15)}.gp-in:focus{border-color:#1f3a2e;background:#fff;outline:none}' +
@@ -991,8 +992,9 @@ function gpTotalDividirHtml(mes) {
     fila('Por profesional', ap + fmt(Math.round(t.total / 13))) +
     '<div style="font-weight:400;font-size:.7rem;color:rgba(32,36,31,.6);margin-top:4px">' +
       (t.manual != null ? (t.manual !== t.suma ? 'La suma automática da ' + fmt(t.suma) + '. Borrá el importe a mano para usarla.' : '')
-        : (t.faltan.length ? '<b style="color:#8a5a00">Falta cargar ' + gpEsc(t.faltan.join(', ')) + '.</b> Después pasa solo a «Gastos A».'
-          : '✓ Pasa solo a la pantalla «Gastos A».' + (t.estimado ? ' Lo marcado con ≈ es estimado.' : ''))) + '</div></div>';
+        : (t.faltan.length ? '<b style="color:#8a5a00">Falta cargar ' + gpEsc(t.faltan.join(', ')) + '.</b> Después pasa solo al reparto.'
+          : '✓ Pasa solo al reparto.' + (t.estimado ? ' Lo marcado con ≈ es estimado.' : ''))) +
+      ' <a href="javascript:void(0)" onclick="gastosTabReparto()" style="color:#1f3a2e;font-weight:700">Ir al reparto →</a></div></div>';
 }
 function gpRender(mes) {
   if (!GP_DATA) return;
