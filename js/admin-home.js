@@ -108,48 +108,59 @@ function admHomeModulosEnHome() {
 
 // 20/11/2026: Gastos A, Inversiones, Préstamos Casa, Fondo CEOT, Gasto de
 // Equipos, Facturas y Copia de seguridad salieron del Inicio (home:false) por
-// poco uso según el contador; siguen en el menú lateral y en el buscador.
+// poco uso según el contador; siguen en el buscador y al filtrar por grupo.
+// 25/12/2026 (pedido de Marcelo): el orden de esta lista ES el orden de los
+// mosaicos dentro de cada grupo del Inicio y al filtrar por grupo. Ya no se
+// mueven según el uso; el uso solo arma "Lo que más usás" y ordena la búsqueda.
 var ADM_HOME_MODULOS = [
+  // ── El mes ──
   { key:"liquidaciones",    ico:"bar-chart-3",     lbl:"Liquidaciones", cat:"mes", fn:"renderAdminPanelPage(tabMesActual())" },
   { key:"sueldodirector",   ico:"banknote",        lbl:"Transferencias del Mes", cat:"mes", fn:"abrirSueldoDirectorMesActual()" },
-  // Antes eran secciones plegables dentro de "Transferencias del Mes" (ver SD_VISTAS en index.html).
+  { key:"pendientes",       ico:"clipboard-list",  lbl:"Pendientes",    cat:"mes", fn:"renderPendientes()" },
+  { key:"facturas",         ico:"receipt",         lbl:"Facturas",      cat:"mes", home:false, fn:"renderFacturas()" },
+  // Gastos A, Inversiones, Préstamos Casa, Fondo CEOT y Gasto de Equipos: antes eran secciones plegables dentro de "Transferencias del Mes" (ver SD_VISTAS en index.html).
   { key:"gastosa",          ico:"file-text",       lbl:"Gastos A",      cat:"mes", home:false, fn:"abrirSdVista('gastosa')" },
-  { key:"inv",              ico:"piggy-bank",      lbl:"Inversiones",   cat:"mes", home:false, fn:"abrirSdVista('inv')" },
-  { key:"prestamoscasa",    ico:"building-2",      lbl:"Préstamos Casa", cat:"casa", home:false, fn:"abrirSdVista('prestamos')" },
-  { key:"fondoceot",        ico:"landmark",        lbl:"Fondo CEOT",    cat:"mes", home:false, fn:"abrirSdVista('fondoceot')" },
-  { key:"gastoequipo",      ico:"settings",        lbl:"Gasto de Equipos", cat:"clinica", home:false, fn:"abrirSdVista('gastoequipo')" },
-  { key:"gastoequipoanual", ico:"wrench",          lbl:"Gastos de equipo (anual)", cat:"clinica", fn:"renderGastoEquipoAnual()" },
-  { key:"aporteceot",       ico:"percent",         lbl:"Retención Ganancias",   cat:"mes", fn:"renderAporteCeot()" },
-  { key:"cpsm",             ico:"landmark",        lbl:"CPSM",          cat:"mes", fn:"renderCpsm()" },
-  { key:"redsom",           ico:"stethoscope",     lbl:"Seguimiento REDSOM", cat:"mes", fn:"renderSeguimientoRedsom()" },
+  { key:"debitos",          ico:"alert-triangle",  lbl:"Débitos",       cat:"mes", fn:"renderDebitos()" },
   // 21/12/2026: cirugías realizadas (Estadísticas) ↔ liquidado (CEOT + ART):
   // qué se cobró y qué falta (js/seguimiento-cobro.js).
   { key:"cobro",            ico:"hand-coins",      lbl:"Seguimiento de cobro", cat:"mes", fn:"renderSeguimientoCobro()" },
-  { key:"debitos",          ico:"alert-triangle",  lbl:"Débitos",       cat:"mes", fn:"renderDebitos()" },
-  { key:"conciliacion",     ico:"scale",           lbl:"Conciliación bancaria", cat:"casa", fn:"renderConciliacion()" },
-  { key:"facturas",         ico:"receipt",         lbl:"Facturas",      cat:"mes", home:false, fn:"renderFacturas()" },
+  { key:"redsom",           ico:"stethoscope",     lbl:"Seguimiento REDSOM", cat:"mes", fn:"renderSeguimientoRedsom()" },
+  { key:"cpsm",             ico:"landmark",        lbl:"CPSM",          cat:"mes", fn:"renderCpsm()" },
+  { key:"aporteceot",       ico:"percent",         lbl:"Retención Ganancias",   cat:"mes", fn:"renderAporteCeot()" },
+  { key:"fondoiibb",        ico:"landmark",        lbl:"Fondo IIBB",    cat:"mes", home:false, fn:"renderFondoIibb()" },
+  { key:"fondoceot",        ico:"landmark",        lbl:"Fondo CEOT",    cat:"mes", home:false, fn:"abrirSdVista('fondoceot')" },
+  { key:"inv",              ico:"piggy-bank",      lbl:"Inversiones",   cat:"mes", home:false, fn:"abrirSdVista('inv')" },
+  { key:"notas",            ico:"notebook-pen",    lbl:"Mis notas",     cat:"mes", fn:"renderNotas()" },
+  // ── Personal ──
   { key:"sueldob",          ico:"briefcase",       lbl:"Sueldo B",      cat:"gente", fn:"renderSueldoB()" },
   { key:"premios",          ico:"award",           lbl:"Premios",       cat:"gente", fn:"renderPremios()" },
   { key:"aguinaldo",        ico:"gift",            lbl:"Aguinaldo",     cat:"gente", fn:"renderAguinaldo()" },
+  { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", fn:"renderLicencias()" },
   // 15/12/2026: pedido de Marcelo, "ponelo como una opción más ahí". Se abre
   // dentro del panel; desde ahí el botón ↗ lo pasa a la página aparte para la TV.
   { key:"encuestastv",      ico:"tv",              lbl:"Encuestas en vivo", cat:"gente", fn:"abrirEncuestasTv()" },
-  { key:"licencias",        ico:"calendar-heart",  lbl:"Licencias",     cat:"gente", fn:"renderLicencias()" },
-  { key:"gastoscasa",       ico:"home",            lbl:"Gastos Casa",   cat:"casa", fn:"renderGastosCasa()" },
+  // ── Casa y gastos ──
   { key:"gastospagos",      ico:"wallet",          lbl:"Gastos y Pagos",cat:"casa", fn:"renderGastosPagos()" },
+  // No es una pantalla: abre el importador en su formulario (js/importador-pasos.js).
+  { key:"gastodestiempo",   ico:"calendar-minus",  lbl:"Gasto a destiempo", cat:"casa", fn:"abrirGastoDestiempo()" },
+  { key:"gastoscasa",       ico:"home",            lbl:"Gastos Casa",   cat:"casa", fn:"renderGastosCasa()" },
+  { key:"conciliacion",     ico:"scale",           lbl:"Conciliación bancaria", cat:"casa", fn:"renderConciliacion()" },
   { key:"retiro",           ico:"coins",           lbl:"Retiro de efectivo", cat:"casa", fn:"renderRetiroEfectivo()" },
-  { key:"convenios",        ico:"file-check",      lbl:"Convenios",     cat:"clinica", fn:"renderConvenios()" },
-  { key:"protocolos",       ico:"clipboard-check", lbl:"Protocolos NUN", cat:"clinica", fn:"renderProtocolosNun()" },
+  { key:"prestamoscasa",    ico:"building-2",      lbl:"Préstamos Casa", cat:"casa", home:false, fn:"abrirSdVista('prestamos')" },
+  // ── Clínica ──
   { key:"cxprog",           ico:"calendar-clock",  lbl:"Cirugías programadas", cat:"clinica", fn:"renderCxProgramadas()" },
   // 21/12/2026: estado de cada cirugía según el color de la planilla de
   // quirófano + pendientes (js/control-cx.js).
   { key:"ctrlcx",           ico:"list-checks",     lbl:"Control de cirugías", cat:"clinica", fn:"renderControlCx()" },
+  { key:"protocolos",       ico:"clipboard-check", lbl:"Protocolos NUN", cat:"clinica", fn:"renderProtocolosNun()" },
+  { key:"convenios",        ico:"file-check",      lbl:"Convenios",     cat:"clinica", fn:"renderConvenios()" },
   // 22/12/2026: grilla semanal de consultorios por sede (js/horarios-consultorios.js).
   { key:"horarios",         ico:"clock",           lbl:"Horarios de consultorios", cat:"clinica", fn:"renderHorariosConsultorios()" },
+  { key:"gastoequipo",      ico:"settings",        lbl:"Gasto de Equipos", cat:"clinica", home:false, fn:"abrirSdVista('gastoequipo')" },
+  { key:"gastoequipoanual", ico:"wrench",          lbl:"Gastos de equipo (anual)", cat:"clinica", fn:"renderGastoEquipoAnual()" },
   { key:"estadisticas",     ico:"line-chart",      lbl:"Estadísticas CEOT", cat:"clinica", fn:"renderEstadisticasCeot()" },
   { key:"buzon",            ico:"mail",            lbl:"Buzón",         cat:"clinica", fn:"renderBuzon()" },
-  { key:"notas",            ico:"notebook-pen",    lbl:"Mis notas",     cat:"mes", fn:"renderNotas()" },
-  { key:"fondoiibb",        ico:"landmark",        lbl:"Fondo IIBB",    cat:"mes", home:false, fn:"renderFondoIibb()" },
+  // ── Sistema ──
   { key:"totalceot",        ico:"trending-up",     lbl:"Total CEOT",    cat:"sistema", home:false, fn:"renderTotalCeot()" },
   { key:"backup",           ico:"download",        lbl:"Copia de seguridad", cat:"sistema", home:false, fn:"backupExportar()" },
 ];
@@ -463,9 +474,11 @@ function admHomeRenderResults() {
   // único camino era acordarse del menú lateral. La franja de destacados sigue
   // saliendo de admHomeModulosEnHome(), así un home:false no se gana un mosaico
   // en la home por mucho que se lo busque.
-  var modMatch = admHomeOrdenarPorUso(ADM_HOME_MODULOS.filter(function(m) {
+  var modMatch = ADM_HOME_MODULOS.filter(function(m) {
     return (homeSearchCat === "Todos" || homeSearchCat === m.cat) && (!q || admHomeModLabel(m).toLowerCase().indexOf(q) !== -1);
-  }), function(m) { return "mod:" + m.key; });
+  });
+  // Al buscar, primero lo más usado; al filtrar por grupo, el orden fijo de la lista.
+  if (q) modMatch = admHomeOrdenarPorUso(modMatch, function(m) { return "mod:" + m.key; });
   var accMatch = admHomeOrdenarPorUso(ACCESOS_DATA.filter(function(a) {
     return (homeSearchCat === "Todos" || homeSearchCat === admHomeCat(a.cat).k) && (!q || a.title.toLowerCase().indexOf(q) !== -1 || (a.desc || "").toLowerCase().indexOf(q) !== -1);
   }), function(a) { return "acc:" + a.id; });
@@ -531,7 +544,7 @@ function admHomeRenderResults() {
     var mostrarResto = !hayFranja || homeVerTodo;
     var ocultos = 0;
     ADM_HOME_CATS.forEach(function(g) {
-      var mods = admHomeOrdenarPorUso(admHomeModulosEnHome().filter(function(m) { return m.cat === g.k && destKeys.indexOf(m.key) === -1; }), function(m) { return "mod:" + m.key; });
+      var mods = admHomeModulosEnHome().filter(function(m) { return m.cat === g.k && destKeys.indexOf(m.key) === -1; });
       var accs = admHomeOrdenarPorUso(ACCESOS_DATA.filter(function(a) { return admHomeCat(a.cat).k === g.k && atajoIds.indexOf(a.id) === -1; }), function(a) { return "acc:" + a.id; });
       ocultos += mods.length + accs.length;
       if (!mostrarResto) return;

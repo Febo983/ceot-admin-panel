@@ -11,8 +11,9 @@
 // Las claves son las de ADM_HOME_MODULOS (js/admin-home.js). El botón
 // "↗ Abrir aparte" del encabezado arma el link del módulo que se está viendo.
 
-// Copia de seguridad no es una pantalla y Encuestas ya tiene su página (encuestas/).
-var MODULO_SOLO_NO = ["backup", "encuestastv"];
+// Copia de seguridad no es una pantalla, Gasto a destiempo es una ventana del
+// importador y Encuestas ya tiene su página (encuestas/).
+var MODULO_SOLO_NO = ["backup", "encuestastv", "gastodestiempo"];
 
 function moduloSoloBuscar(key) {
   if (!key || MODULO_SOLO_NO.indexOf(key) >= 0) return null;
