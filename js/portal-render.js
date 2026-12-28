@@ -201,15 +201,23 @@ function portalEstadoChequeHtml(fecha) {
 }
 
 // Fila de una acreditación con el NETO como número principal y, debajo y
-// chico, el bruto y lo que se le descontó.
-function portalFilaNetoHtml(clsExtra, fechaTxt, lblHtml, neto, bruto, descPartes) {
-  var det = descPartes && descPartes.length
-    ? '<div class="cl-det">bruto ' + fmt(bruto) + '  ·  ' + descPartes.join('  ·  ') + '</div>'
+// chico, a lo ancho de la fila: un renglón con el bruto y lo que se le
+// descontó, y otro con lo que ya venía descontado en ese bruto (yaDesc).
+// Cada concepto va entero: el importe nunca se corta en dos renglones.
+function portalFilaNetoHtml(clsExtra, fechaTxt, lblHtml, neto, bruto, descPartes, yaDesc) {
+  function renglon(partes) {
+    return '<div class="cl-det-ren">' + partes.map(function(p) { return '<span class="cl-det-it">' + p + '</span>'; }).join('') + '</div>';
+  }
+  var hay = descPartes && descPartes.length, hayYa = yaDesc && yaDesc.length;
+  var det = hay || hayYa
+    ? '<div class="cl-det cl-det-ancho">' + renglon(['bruto ' + fmt(bruto)].concat(descPartes || []))
+      + (hayYa ? renglon(['Ya restado del bruto:'].concat(yaDesc)) : '') + '</div>'
     : '';
-  return '<div class="cl-row' + clsExtra + '">'
+  return '<div class="cl-row' + clsExtra + (det ? ' cl-con-det' : '') + '">'
     + '<span class="cl-date">' + fechaTxt + '</span>'
     + '<span class="cl-lbl" style="flex:0 0 auto;white-space:nowrap;margin-right:10px">' + lblHtml + '</span>'
-    + '<span class="cl-amt" style="flex:1' + (neto < 0 ? ';color:#b13a2c' : '') + '">' + fmt(neto) + det + '</span>'
+    + '<span class="cl-amt" style="flex:1' + (neto < 0 ? ';color:#b13a2c' : '') + '">' + fmt(neto) + '</span>'
+    + det
     + '</div>';
 }
 
@@ -233,7 +241,7 @@ function portalGastosAHtml(periodo, g, fechas) {
   }
   var sigLbl = periodoSigLabel(periodo) || 'el mes siguiente', partes = g.partes || [], usados = g.usados || [];
   var html = '<div class="ga-cuenta" style="margin:4px 0 2px;padding:9px 12px;background:rgba(146,97,15,.10);border-radius:8px;font-size:.72rem;color:#92610f;line-height:1.6">'
-    + (partes.length ? 'Se cubre con: ' + partes.map(function(p) { return etq(p.clave) + ' ' + fmt(p.monto); }).join('  +  ')
+    + (partes.length ? 'Se cubre con: ' + partes.map(function(p) { return '<span style="white-space:nowrap">' + etq(p.clave) + ' ' + fmt(p.monto) + '</span>'; }).join('  +  ')
       + (g.faltante ? '  ·  resto ' + fmt(g.faltante) : '') + '<br>' : '')
     + '<span style="opacity:.8">Se descuenta este mes para cubrir ' + sigLbl.toLowerCase() + '.</span>';
   if (usados.length) {
@@ -241,7 +249,7 @@ function portalGastosAHtml(periodo, g, fechas) {
     if (g.deudaAnt) html += '<br>También se descuenta el saldo pendiente de ' + (ant ? periodoNombre(ant).toLowerCase() : 'el mes anterior') + ': ' + fmt(g.deudaAnt);
     // Si alguna acreditación no hizo falta para Gastos A, se aclara de cuáles sale el remanente.
     var de = usados.length > partes.length ? ' (' + usados.map(function(u) { return etq(u.clave); }).join(' + ') + ')' : '';
-    html += '<div style="margin-top:3px;font-size:.8rem;' + (g.aTransferir >= 0 ? 'color:#0f7a37">Se transfiere el remanente' + de + ' de: ' : 'color:#b13a2c">No alcanza. Queda para descontar en ' + sigLbl.toLowerCase() + ': ')
+    html += '<div class="' + (g.aTransferir >= 0 ? 'ga-remanente' : 'ga-no-alcanza') + '" style="margin-top:3px;font-size:.8rem;' + (g.aTransferir >= 0 ? 'color:#0f7a37">Se transfiere el remanente' + de + ' de: ' : 'color:#b13a2c">No alcanza. Queda para descontar en ' + sigLbl.toLowerCase() + ': ')
       + '<b>' + fmt(Math.abs(g.aTransferir)) + '</b></div>';
   }
   return html + '</div>';
@@ -532,7 +540,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     var fecha = fechas[idx];
     var acred = chequeAcreditado(fecha);
     // Debajo del neto, chico: bruto y cada descuento/crédito de este cheque.
-    var descPartes = [];
+    var descPartes = [], yaDesc = [];
     if (idx === 0) prestamoLineasCheq.forEach(function(l) {
       var nom = /^Reintegro torre/.test(l.txt) ? 'reintegro torre' : 'préstamo casa';
       descPartes.push(l.monto > 0
@@ -552,12 +560,12 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     // planilla; acá solo se dice, discreto, de qué fue. Pedido de Marcelo, 09/12/2026.
     if (typeof tsDescuentosCheque === "function") {
       tsDescuentosCheque(periodo, doctor.apellido, fecha).forEach(function(x) {
-        descPartes.push('<span style="color:rgba(32,36,31,.5)">ya descontado: ' + escAttr(x.concepto) + ' −' + fmt(x.monto) + '</span>');
+        yaDesc.push(escAttr(x.concepto) + ' ' + fmt(x.monto));
       });
     }
     html += portalFilaNetoHtml(acred ? ' cl-acreditado' : ' cl-pendiente', fecha,
       'Cheque ' + (idx+1) + gaChipFor(fecha) + portalEstadoChequeHtml(fecha),
-      netosPorFecha[fecha], monto, descPartes);
+      netosPorFecha[fecha], monto, descPartes, yaDesc);
   });
   // OSDE — siempre presente
   html += filaExtra("OSDE", osdeExt, osdeValTotal, retOsde, gaChipFor("Cheque OSDE"));
