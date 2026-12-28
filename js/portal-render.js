@@ -213,6 +213,48 @@ function portalFilaNetoHtml(clsExtra, fechaTxt, lblHtml, neto, bruto, descPartes
     + '</div>';
 }
 
+// ── Gastos A en el portal: de dónde sale (pedido de Marcelo, 28/12/2026) ────
+// Lee lo que se publicó desde la calculadora de Gastos A. Con la cuenta
+// completa (g.usados) muestra lo mismo que ve Marcelo: las acreditaciones que
+// se juntan − Gastos A − lo que quedó debiendo del mes anterior = lo que se
+// transfiere. Las publicaciones viejas solo dicen con qué se cubre.
+function portalGastosAUsa(g, clave) {
+  var lista = g ? (g.usados && g.usados.length ? g.usados : g.partes) || [] : [];
+  return lista.some(function(p) {
+    // El CEM que se muestra al final del mes es el que la calculadora llama "Adelantar CEM".
+    return p.clave === clave || (clave === "CEM fin de mes" && /Adelantar CEM/.test(p.clave));
+  });
+}
+function portalGastosAHtml(periodo, pub, g, fechas) {
+  if (!g || !((g.partes && g.partes.length) || (g.usados && g.usados.length))) return '';
+  function etq(clave) {
+    if (clave === "Cheque OSDE") return "OSDE";
+    if (/CEM/.test(clave)) return "Centro Médico";
+    var i = (fechas || []).indexOf(clave);
+    return i === -1 ? "Cheque " + clave : "Cheque " + (i + 1) + " (" + clave + ")";
+  }
+  var sigLbl = periodoSigLabel(periodo) || 'el mes siguiente';
+  var caja = '<div class="ga-cuenta" style="margin:4px 0 2px;padding:9px 12px;background:rgba(146,97,15,.10);border-radius:8px;font-size:.72rem;color:#92610f;line-height:1.6">';
+  if (!g.usados || !g.usados.length) {
+    return caja + 'Se cubre con: ' + g.partes.map(function(p) { return etq(p.clave) + ' ' + fmt(p.monto); }).join('  +  ')
+      + (g.faltante ? '  ·  resto ' + fmt(g.faltante) : '')
+      + '<br><span style="opacity:.8">Se descuenta este mes para cubrir ' + sigLbl.toLowerCase() + '.</span></div>';
+  }
+  function fila(lbl, val, extra) {
+    return '<div style="display:flex;justify-content:space-between;gap:12px;' + (extra || '') + '"><span>' + lbl + '</span><span style="white-space:nowrap">' + val + '</span></div>';
+  }
+  var html = caja + '<div style="font-weight:700;margin-bottom:3px">De dónde se descuenta Gastos A</div>';
+  g.usados.forEach(function(u, i) { html += fila((i ? '+ ' : '') + etq(u.clave), fmt(u.neto)); });
+  html += fila('− Gastos A · ' + sigLbl, '−' + fmt(pub.share), 'color:#b13a2c');
+  var ant = periodoAnterior(periodo);
+  if (g.deudaAnt) html += fila('− Saldo pendiente de ' + (ant ? periodoNombre(ant) : 'el mes anterior'), '−' + fmt(g.deudaAnt), 'color:#b13a2c');
+  var estilo = 'border-top:1px solid rgba(146,97,15,.35);margin-top:4px;padding-top:4px;font-weight:700;font-size:.8rem;';
+  html += g.aTransferir >= 0
+    ? fila('= Se te transfiere', fmt(g.aTransferir), estilo + 'color:#0f7a37')
+    : fila('= No alcanza: queda para descontar en ' + sigLbl, '−' + fmt(-g.aTransferir), estilo + 'color:#b13a2c');
+  return html + '</div>';
+}
+
 // ── CEM a fin de mes en el portal (pedido de Marcelo, 09/12/2026) ──────────
 // Igual que en Transferencias (ver transfDetalleCheques en index.html): desde
 // Diciembre 26 el CEM de cada mes es la liquidación DE ESE MES y se acredita
@@ -302,12 +344,9 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     var gaPPSC    = gaTotalSC ? Math.round(gaTotalSC / 13) : null;
     var gaPubSC   = (typeof gastosAPublicadoCargar === "function") ? gastosAPublicadoCargar(periodo) : null;
     var gaProfSC  = (gaPubSC && gaPubSC.porProfesional && gaPubSC.porProfesional[doctor.apellido]) || null;
-    var gaPartesSC = gaProfSC && gaProfSC.partes && gaProfSC.partes.length ? gaProfSC.partes : null;
-    var gaFaltanteSC = gaProfSC ? (gaProfSC.faltante || 0) : 0;
     var gaLabelMesSC = periodoSigLabel(periodo) ? " · " + periodoSigLabel(periodo) : "";
     function gaChipForSC(clave) {
-      if (!gaPartesSC) return '';
-      if (!gaPartesSC.filter(function(p){ return p.clave === clave; })[0]) return '';
+      if (!portalGastosAUsa(gaProfSC, clave)) return '';
       return ' <span style="display:inline-block;font-size:.6rem;font-weight:700;background:rgba(146,97,15,.14);color:#92610f;border-radius:9px;padding:1px 7px;margin-left:5px;vertical-align:1px;text-transform:uppercase;letter-spacing:.03em">Gastos A</span>';
     }
 
@@ -328,7 +367,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
     }
     html += filaExtraSC("OSDE", osdeExtSC, osdeValSC, retOsdeSC, gaChipForSC("Cheque OSDE"));
     html += cmExtSC.alFinal
-      ? portalCemFinFilaHtml(cmExtSC, cmValSC, retCmSC, pctApSC, gaChipForSC("Acreditación CEM"))
+      ? portalCemFinFilaHtml(cmExtSC, cmValSC, retCmSC, pctApSC, gaChipForSC("CEM fin de mes"))
       : filaExtraSC("Centro Médico", cmExtSC, cmValSC, retCmSC, gaChipForSC("Acreditación CEM"));
     if (gaPPSC) {
       html += '<div class="cl-row cl-sep-row cl-neg">'
@@ -337,17 +376,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
         + '<span class="cl-amt">−' + fmt(gaPPSC) + '</span>'
         + '</div>';
     }
-    if (gaPPSC && gaPartesSC) {
-      var gaResumenSC = gaPartesSC.map(function(p){
-        var etq = p.clave === "Cheque OSDE" ? "OSDE" : (p.clave === "Acreditación CEM" ? "CEM" : "Cheque " + p.clave);
-        return etq + ' ' + fmt(p.monto);
-      }).join('  +  ');
-      if (gaFaltanteSC) gaResumenSC += '  ·  resto ' + fmt(gaFaltanteSC);
-      html += '<div style="margin:4px 0 2px;padding:7px 10px;background:rgba(146,97,15,.10);border-radius:8px;font-size:.66rem;color:#92610f;line-height:1.5">'
-        + 'Se cubre con: ' + gaResumenSC
-        + '<br><span style="opacity:.8">Se descuenta este mes para cubrir ' + ((periodoSigLabel(periodo) || 'el mes siguiente').toLowerCase()) + '.</span>'
-        + '</div>';
-    }
+    if (gaPPSC) html += portalGastosAHtml(periodo, gaPubSC, gaProfSC, null);
     html += '</div>';
     html += '<div class="mini-disc">⚠ Todavía no tenés cheques Colón este mes — solo ' + subPartesSC.join(" y ") + '.</div>';
     container.innerHTML = html;
@@ -365,17 +394,13 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
 
   // Gastos A — de qué acreditación sale la parte de este profesional (snapshot
   // publicado desde el panel admin, calculadora de Gastos A). Solo informativo:
-  // no cambia ningún total. gaAporteAnot(clave) devuelve la línea "↳ $X aporta
-  // a Gastos A" para el cheque/OSDE/CEM que corresponda.
+  // no cambia ningún total (ver portalGastosAHtml).
   var gaPub    = (typeof gastosAPublicadoCargar === "function") ? gastosAPublicadoCargar(periodo) : null;
   var gaProf   = (gaPub && gaPub.porProfesional && gaPub.porProfesional[doctor.apellido]) || null;
-  var gaPartes = gaProf && gaProf.partes && gaProf.partes.length ? gaProf.partes : null;
-  var gaFaltante = gaProf ? (gaProf.faltante || 0) : 0;
   // Chip discreto al lado de la acreditación que aporta a Gastos A (sin monto —
-  // los montos van consolidados en un solo recuadro debajo de la línea Gastos A).
+  // los montos van en un solo recuadro debajo de la línea Gastos A).
   function gaChipFor(clave) {
-    if (!gaPartes) return '';
-    if (!gaPartes.filter(function(p){ return p.clave === clave; })[0]) return '';
+    if (!portalGastosAUsa(gaProf, clave)) return '';
     return ' <span style="display:inline-block;font-size:.6rem;font-weight:700;background:rgba(146,97,15,.14);color:#92610f;border-radius:9px;padding:1px 7px;margin-left:5px;vertical-align:1px;text-transform:uppercase;letter-spacing:.03em">Gastos A</span>';
   }
 
@@ -544,7 +569,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
   });
   // OSDE — siempre presente
   html += filaExtra("OSDE", osdeExt, osdeValTotal, retOsde, gaChipFor("Cheque OSDE"));
-  if (cmExt.alFinal) html += portalCemFinFilaHtml(cmExt, cmValTotal, retCm, pctApCheq, gaChipFor("Acreditación CEM"));
+  if (cmExt.alFinal) html += portalCemFinFilaHtml(cmExt, cmValTotal, retCm, pctApCheq, gaChipFor("CEM fin de mes"));
   // Gastos A — se descuenta del cheque actual para cubrir gastos del mes
   // siguiente. Mientras no esté cargado no se muestra (antes aparecía una fila
   // "Gastos A · pendiente" que al profesional no le decía nada).
@@ -556,17 +581,7 @@ function renderIndividualCore_(rawData, fechas, periodo, containerId, doctor) {
       + '<span class="cl-amt">−' + fmt(gaPP) + '</span>'
       + '</div>';
   }
-  if (gaPP && gaPartes) {
-    var gaResumen = gaPartes.map(function(p){
-      var etq = p.clave === "Cheque OSDE" ? "OSDE" : (p.clave === "Acreditación CEM" ? "CEM" : "Cheque " + p.clave);
-      return etq + ' ' + fmt(p.monto);
-    }).join('  +  ');
-    if (gaFaltante) gaResumen += '  ·  resto ' + fmt(gaFaltante);
-    html += '<div style="margin:4px 0 2px;padding:7px 10px;background:rgba(146,97,15,.10);border-radius:8px;font-size:.66rem;color:#92610f;line-height:1.5">'
-      + 'Se cubre con: ' + gaResumen
-      + '<br><span style="opacity:.8">Se descuenta este mes para cubrir ' + ((periodoSigLabel(periodo) || 'el mes siguiente').toLowerCase()) + '.</span>'
-      + '</div>';
-  }
+  if (gaPP) html += portalGastosAHtml(periodo, gaPub, gaProf, fechas);
   html += '</div>';
 
   // ── Resumen de descuentos del período ─────────────────────────────────
