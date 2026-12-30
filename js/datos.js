@@ -927,7 +927,11 @@ function prestamoPeriodoParse(pid, anio) {
 // Préstamo Casa (después de IIBB/CPSM/retención: no es ingreso).
 // El plan se arma en Gasto de Equipos → informe anual → la torre.
 // Plan = { desde: período de la cuota 1, cuotas, paga: {APELLIDO: total},
-//          recibe: {APELLIDO: total}, creado }.
+//          recibe: {APELLIDO: total}, creado, pausado }.
+// EN PAUSA (pedido de Marcelo, 30/12/2026: "por ahora no lo vamos a hacer"):
+// el plan se conserva pero no mueve ningún neto ni sale en los portales. Corre
+// solo si tiene pausado === false, que se graba al reanudarlo desde la
+// pantalla: así quedan en pausa también los planes guardados antes.
 var REINTEGRO_TORRE_KEY = "ceot_reintegro_torre";
 // Plan acordado (Marcelo, 15/12/2026): 3 cuotas desde enero 2027. A cada uno
 // de los 7 socios se le devuelve $1.958.509 y a Garmendia $269.621 (lo que
@@ -945,7 +949,7 @@ var REINTEGRO_TORRE = null;
 function reintegroTorreNormalizar(p) {
   if (!p || !p.desde || !(Number(p.cuotas) >= 1) || !p.paga || !p.recibe) return null;
   var num = function(o) { var r = {}; Object.keys(o || {}).forEach(function(k) { var v = Number(o[k]) || 0; if (v > 0) r[k] = v; }); return r; };
-  var out = { desde: String(p.desde), cuotas: Math.round(Number(p.cuotas)), paga: num(p.paga), recibe: num(p.recibe), creado: p.creado || null };
+  var out = { desde: String(p.desde), cuotas: Math.round(Number(p.cuotas)), paga: num(p.paga), recibe: num(p.recibe), creado: p.creado || null, pausado: p.pausado !== false };
   if (!Object.keys(out.paga).length || !Object.keys(out.recibe).length) return null;
   return out;
 }
@@ -981,7 +985,7 @@ function reintegroTorreCuotas(plan) {
 }
 // Cuota del período para un socio: { monto (>0 descuento, <0 crédito), n, de } o null.
 function reintegroTorreDelMes(pid, apellido, anio) {
-  if (!REINTEGRO_TORRE) return null;
+  if (!REINTEGRO_TORRE || REINTEGRO_TORRE.pausado) return null;
   var per = prestamoPeriodoParse(pid, anio), ini = prestamoPeriodoParse(REINTEGRO_TORRE.desde);
   if (!per || !ini) return null;
   var n = (per.anio * 12 + per.idx) - (ini.anio * 12 + ini.idx) + 1;
