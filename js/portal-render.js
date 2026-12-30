@@ -273,7 +273,7 @@ function portalCemExt(periodo, apellido) {
     return e0;
   }
   var sig = periodoSiguiente(periodo);
-  // Hasta el último día hábil no hay importe (ver transfCemFinLlego, index.html).
+  // Hasta que se carga o llega el último día hábil no hay importe (ver transfCemFinLlego, index.html).
   var llego = typeof transfCemFinLlego !== "function" || transfCemFinLlego(periodo);
   var e = sig && llego ? getExtra(sig, "cm", apellido) : { val: null, pendiente: true, fecha: "" };
   if (e.pendiente && sig && llego) {
