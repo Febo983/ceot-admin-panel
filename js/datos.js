@@ -1324,8 +1324,8 @@ const LIQUIDACION_ENDPOINT = "https://script.google.com/macros/s/AKfycbyTQSTf6gQ
 // general lo muestra en el período siguiente (columna dic-2026 → Enero 27).
 // Pero action=import / action=leer con tipo=cm usan la columna del mes que se
 // les pasa, sin correrlo: el importador mandaba el mes de acreditación y cada
-// CEM caía una columna adelante (Enero 27 mostraba los 18 millones de
-// noviembre en vez de los 31 de diciembre). Todo lo que lee o graba el CEM de
+// CEM caía una columna adelante (Enero 27 mostraba la liquidación de
+// noviembre en vez de la de diciembre). Todo lo que lee o graba el CEM de
 // un período por esa vía tiene que pasar por cmClaveSheet().
 // Los meses 2026 no se dan por sabidos: se comparan las dos columnas con lo que
 // muestra el panel y, si no queda claro cuál es, da error y no se graba nada.
