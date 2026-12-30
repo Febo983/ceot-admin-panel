@@ -2241,6 +2241,8 @@ function impPayloadCarga(tipo) {
 }
 
 async function impEscribirSheet(tipo, mes, payload) {
+  // El CEM se graba en la columna de la liquidación, no en la de acreditación.
+  if (tipo === 'cm') mes = await cmClaveSheet(mes);
   var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=' + tipo + '&mes=' + mes;
   if (payload.cheques) url += '&cheques=' + encodeURIComponent(JSON.stringify(payload.cheques));
   else                 url += '&valores=' + encodeURIComponent(JSON.stringify(payload.valores || {}));
@@ -2260,7 +2262,8 @@ async function cargarTodoEnSheet() {
 
   // Backups (lo que hay hoy en el Sheet, para Deshacer) — en paralelo.
   var backups = await Promise.all(items.map(function(it) {
-    return fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=' + it.tipo + '&mes=' + it.mes))
+    return (it.tipo === 'cm' ? cmClaveSheet(it.mes) : Promise.resolve(it.mes))
+      .then(function(mesSheet) { return fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=' + it.tipo + '&mes=' + mesSheet)); })
       .then(function(r) { return r.json(); })
       .then(function(d) { return d && d.ok ? (d.valores || d.cheques || (it.tipo === 'dist' ? [] : {})) : null; })
       .catch(function() { return null; });
@@ -2290,6 +2293,11 @@ async function cargarTodoEnSheet() {
         }
         if (backups[i] !== null) undo.push({ tipo: it.tipo, mes: it.mes, label: it.label, data: backups[i], gdLote: gdLote });
         impPostCarga(it);
+        if (it.tipo === 'cm') {
+          msgEl.textContent = 'Verificando el Centro Médico en el panel…';
+          var avisoCM = await impVerificarCM(it.mes);
+          if (avisoCM) { hayError = true; lineas.push(avisoCM); }
+        }
       } else if (data.ok) {
         hayError = true;
         lineas.push('⚠ ' + it.label + ' (' + periodoNombre(it.mes) + '): 0 celdas escritas — revisá que el mes/fecha coincida con las columnas de esa pestaña');
@@ -2311,6 +2319,23 @@ async function cargarTodoEnSheet() {
     undoArea.style.display = 'block';
   }
   impRenderBarraCarga();
+}
+
+// Relee la planilla y controla que el panel muestre en ese período lo que se
+// acaba de cargar. Devuelve un aviso, o '' si está bien.
+async function impVerificarCM(mes) {
+  try {
+    if (typeof CEM_CRUDO_CACHE !== 'undefined') delete CEM_CRUDO_CACHE[mes];
+    var data = await (await fetch(authURL(LIQUIDACION_ENDPOINT))).json();
+    if (data.error) throw new Error(data.error);
+    var ve = cmDelPanel(data, mes);
+    if (typeof cargarLiquidacionRemota === 'function') cargarLiquidacionRemota();
+    if (cmIguales(ve, impCMTotales)) return '';
+    var suma = ve ? Object.keys(ve).reduce(function(s, k) { return s + (parseFloat(ve[k]) || 0); }, 0) : 0;
+    return '⚠ Centro Médico: se grabó, pero el panel muestra ' + (ve ? fmtImp(suma) : 'pendiente') + ' en ' + periodoNombre(mes) + '. Revisá la planilla antes de distribuir.';
+  } catch (e) {
+    return '⚠ Centro Médico: se grabó, pero no pude controlar cómo lo muestra el panel (' + e.message + '). Actualizá y revisá ' + periodoNombre(mes) + ' antes de distribuir.';
+  }
 }
 
 // Lo que se guarda en el panel cuando cada cosa se grabó bien en el Sheet.

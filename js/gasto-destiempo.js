@@ -130,7 +130,7 @@ async function gdLeerMes(mes) {
 
 // Acreditación CM de un período: {PROFESIONAL: importe}.
 async function gdLeerCM(mes) {
-  var resp = await fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=cm&mes=' + mes));
+  var resp = await fetch(authURL(LIQUIDACION_ENDPOINT + '?action=leer&tipo=cm&mes=' + await cmClaveSheet(mes)));
   var data = await resp.json();
   if (!data.ok) throw new Error(data.error || 'error leyendo CM de ' + mes);
   var v = data.valores || {}, out = {};
@@ -138,7 +138,7 @@ async function gdLeerCM(mes) {
   return out;
 }
 async function gdEscribirCM(mes, valores) {
-  var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=cm&mes=' + mes
+  var url = LIQUIDACION_ENDPOINT + '?action=import&tipo=cm&mes=' + await cmClaveSheet(mes)
     + '&valores=' + encodeURIComponent(JSON.stringify(valores));
   var data = await (await fetch(authURL(url))).json();
   if (!data.ok) throw new Error(data.error || 'error escribiendo CM de ' + mes);
